@@ -1,25 +1,43 @@
 import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
+import { toNodeHandler } from "better-auth/node";
 
 import { env } from "@backtrack/config";
 
+import { auth } from "./auth/index.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
+import {
+  githubCallbackRouter,
+  workspaceGithubRouter
+} from "./routes/github.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
+import { repositoryRouter } from "./routes/repository.routes.js";
+import { workspaceRouter } from "./routes/workspace.routes.js";
 
 const app: Express = express();
 
+app.disable("x-powered-by");
 app.use(helmet());
 
 app.use(
   cors({
-    origin: env.CORS_ORIGIN
+    origin: env.CORS_ORIGIN,
+    credentials: true
   })
 );
+
+// Better Auth must see the raw request stream, so it is mounted before
+// express.json(). Express 5 uses the named wildcard syntax.
+app.all("/api/auth/*splat", toNodeHandler(auth));
 
 app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/v1/health", healthRouter);
+app.use("/api/v1/workspaces", workspaceRouter);
+app.use("/api/v1/workspaces", workspaceGithubRouter);
+app.use("/api/v1/workspaces", repositoryRouter);
+app.use("/api/v1", githubCallbackRouter);
 
 app.use((_req, res) => {
   res.status(404).json({

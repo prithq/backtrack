@@ -1,0 +1,295 @@
+import type { Request } from "express";
+
+import { prisma, type Prisma, type PrismaClient } from "@backtrack/database";
+import { logger } from "@backtrack/logger";
+
+import { ApiError } from "../errors.js";
+import { getAuthContext } from "../middleware/auth.middleware.js";
+import { requireGitHubManagement, requireMembership } from "../auth/workspace.js";
+import {
+  fetchInstallationDetails,
+  isGitHubAppConfigured,
+  listInstallationRepositories,
+  type NormalizedRepository
+} from "./app.js";
+
+export interface SerializedRepository {
+  id: string;
+  githubRepositoryId: string;
+  installationId: string;
+  organizationId: string;
+  name: string;
+  fullName: string;
+  ownerLogin: string;
+  defaultBranch: string;
+  isPrivate: boolean;
+  isArchived: boolean;
+  htmlUrl: string;
+  isActive: boolean;
+  lastSyncedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+type RepositoryRow = {
+  id: string;
+  githubRepositoryId: bigint;
+  installationId: string;
+  organizationId: string;
+  name: string;
+  fullName: string;
+  ownerLogin: string;
+  defaultBranch: string;
+  isPrivate: boolean;
+  isArchived: boolean;
+  htmlUrl: string;
+  isActive: boolean;
+  lastSyncedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+const serializeRepository = (row: RepositoryRow): SerializedRepository => ({
+  ...row,
+  githubRepositoryId: row.githubRepositoryId.toString()
+});
+
+export const listRepositories = async (
+  request: Request,
+  organizationId: string
+): Promise<SerializedRepository[]> => {
+  const context = getAuthContext(request);
+  await requireMembership(context.user.id, organizationId);
+
+  const repositories = await prisma.repository.findMany({
+    where: { organizationId },
+    orderBy: { fullName: "asc" }
+  });
+
+  return repositories.map(serializeRepository);
+};
+
+export const getRepository = async (
+  request: Request,
+  organizationId: string,
+  repositoryId: string
+): Promise<SerializedRepository> => {
+  const context = getAuthContext(request);
+  await requireMembership(context.user.id, organizationId);
+
+  const repository = await prisma.repository.findFirst({
+    where: { id: repositoryId, organizationId }
+  });
+
+  if (!repository) {
+    throw new ApiError(404, "NOT_FOUND", "Repository not found");
+  }
+
+  return serializeRepository(repository);
+};
+
+export interface SyncResult {
+  added: number;
+  updated: number;
+  deactivated: number;
+  total: number;
+}
+
+export interface ReconcileInput {
+  organizationId: string;
+  installationId: string;
+  repositories: NormalizedRepository[];
+  syncedAt: Date;
+}
+
+/**
+ * Pure persistence/reconciliation step. Kept separate from the GitHub API call
+ * so it can be exercised without network access, and so a GitHub failure can
+ * never run half of it: the caller only invokes this after a successful fetch.
+ */
+export const reconcileRepositories = async (
+  client: PrismaClient | Prisma.TransactionClient,
+  input: ReconcileInput
+): Promise<SyncResult> => {
+  const { organizationId, installationId, repositories, syncedAt } = input;
+
+  return client.$transaction(async (tx) => {
+    let added = 0;
+    let updated = 0;
+
+    for (const repository of repositories) {
+      const existing = await tx.repository.findUnique({
+        where: {
+          organizationId_githubRepositoryId: {
+            organizationId,
+            githubRepositoryId: repository.githubRepositoryId
+          }
+        },
+        select: { id: true }
+      });
+
+      await tx.repository.upsert({
+        where: {
+          organizationId_githubRepositoryId: {
+            organizationId,
+            githubRepositoryId: repository.githubRepositoryId
+          }
+        },
+        create: {
+          githubRepositoryId: repository.githubRepositoryId,
+          installationId,
+          organizationId,
+          name: repository.name,
+          fullName: repository.fullName,
+          ownerLogin: repository.ownerLogin,
+          defaultBranch: repository.defaultBranch,
+          isPrivate: repository.isPrivate,
+          isArchived: repository.isArchived,
+          htmlUrl: repository.htmlUrl,
+          lastSyncedAt: syncedAt
+        },
+        update: {
+          installationId,
+          name: repository.name,
+          fullName: repository.fullName,
+          ownerLogin: repository.ownerLogin,
+          defaultBranch: repository.defaultBranch,
+          isPrivate: repository.isPrivate,
+          isArchived: repository.isArchived,
+          htmlUrl: repository.htmlUrl,
+          lastSyncedAt: syncedAt
+        }
+      });
+
+      if (existing) {
+        updated += 1;
+      } else {
+        added += 1;
+      }
+    }
+
+    // Anything previously synced from this installation but absent now is
+    // inaccessible: deactivate without deleting.
+    const remoteIds = repositories.map((repository) => repository.githubRepositoryId);
+    const deactivated = await tx.repository.updateMany({
+      where: {
+        organizationId,
+        installationId,
+        githubRepositoryId: { notIn: remoteIds }
+      },
+      data: { isActive: false, lastSyncedAt: syncedAt }
+    });
+
+    return {
+      added,
+      updated,
+      deactivated: deactivated.count,
+      total: repositories.length
+    };
+  });
+};
+
+/**
+ * Pulls every repository the installation can reach and reconciles the local
+ * records. All writes happen in one transaction *after* GitHub responds
+ * successfully, so an API failure cannot leave partial data behind.
+ *
+ * Repositories that disappear from GitHub are marked inactive and unsynced
+ * rather than deleted, preserving any Part 3 history attached to them.
+ */
+export const syncInstallationRepositories = async (
+  request: Request,
+  organizationId: string,
+  installationId: string
+): Promise<SyncResult> => {
+  if (!isGitHubAppConfigured()) {
+    throw new ApiError(
+      503,
+      "GITHUB_UNAVAILABLE",
+      "GitHub App is not configured on this server"
+    );
+  }
+
+  const context = getAuthContext(request);
+  await requireGitHubManagement(context.user.id, organizationId);
+
+  const installation = await prisma.gitHubInstallation.findFirst({
+    where: { id: installationId, organizationId }
+  });
+
+  if (!installation) {
+    throw new ApiError(404, "NOT_FOUND", "Installation not found");
+  }
+
+  // Re-verify with GitHub: the installation may have been revoked.
+  const details = await fetchInstallationDetails(
+    Number(installation.githubInstallationId)
+  );
+
+  if (!details) {
+    await prisma.gitHubInstallation.update({
+      where: { id: installation.id },
+      data: { status: "DELETED" }
+    });
+
+    throw new ApiError(
+      409,
+      "CONFLICT",
+      "The GitHub installation is no longer accessible; reconnect it"
+    );
+  }
+
+  let remoteRepositories;
+  try {
+    remoteRepositories = await listInstallationRepositories(
+      Number(installation.githubInstallationId)
+    );
+  } catch (error) {
+    logger.error(
+      { err: error, installationId: installation.id },
+      "GitHub repository listing failed"
+    );
+    throw new ApiError(
+      502,
+      "GITHUB_ERROR",
+      "Unable to list repositories from GitHub"
+    );
+  }
+
+  return reconcileRepositories(prisma, {
+    organizationId,
+    installationId: installation.id,
+    repositories: remoteRepositories,
+    syncedAt: new Date()
+  });
+};
+
+/**
+ * Explicit activation toggle. Repositories are inactive by default, so nothing
+ * enters maintenance analysis merely because the App can read it.
+ */
+export const setRepositoryActive = async (
+  request: Request,
+  organizationId: string,
+  repositoryId: string,
+  isActive: boolean
+): Promise<SerializedRepository> => {
+  const context = getAuthContext(request);
+  await requireGitHubManagement(context.user.id, organizationId);
+
+  const repository = await prisma.repository.findFirst({
+    where: { id: repositoryId, organizationId },
+    select: { id: true }
+  });
+
+  if (!repository) {
+    throw new ApiError(404, "NOT_FOUND", "Repository not found");
+  }
+
+  const updated = await prisma.repository.update({
+    where: { id: repository.id },
+    data: { isActive }
+  });
+
+  return serializeRepository(updated);
+};
