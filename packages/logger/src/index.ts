@@ -1,16 +1,20 @@
-
+import { env } from "@backtrack/config";
 import pino from "pino";
 
 export const logger = pino({
-  level: process.env.LOG_LEVEL ?? "info",
+  level: env.LOG_LEVEL,
 
+  // Pretty output is a development convenience only. Production always emits
+  // newline-delimited JSON so log shippers can parse it.
   transport:
-    process.env.NODE_ENV !== "production"
-      ? {
+    env.NODE_ENV === "production"
+      ? undefined
+      : {
           target: "pino-pretty",
           options: {
-            colorize: true
+            colorize: true,
+            translateTime: "SYS:standard",
+            ignore: "pid,hostname"
           }
         }
-      : undefined
 });

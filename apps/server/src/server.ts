@@ -1,27 +1,36 @@
-
-import "dotenv/config";
+import { env } from "@backtrack/config";
+import { logger } from "@backtrack/logger";
 
 import { app } from "./app.js";
 
-const PORT = Number(process.env.PORT ?? 4000);
-
-const server = app.listen(PORT, () => {
-  console.log(`Backtrack API running on port ${PORT}`);
+const server = app.listen(env.PORT, () => {
+  logger.info(
+    { port: env.PORT, environment: env.NODE_ENV },
+    "Backtrack API listening"
+  );
 });
 
-const shutdown = (signal: string) => {
-  console.log(`${signal} received. Shutting down...`);
+let shuttingDown = false;
+
+const shutdown = (signal: NodeJS.Signals): void => {
+  if (shuttingDown) {
+    return;
+  }
+
+  shuttingDown = true;
+
+  logger.info({ signal }, "Shutting down API");
 
   server.close((error) => {
     if (error) {
-      console.error("Error during shutdown:", error);
-      process.exitCode = 1;
-      return;
+      logger.error({ err: error }, "Failed to close HTTP server");
+      process.exit(1);
     }
 
-    process.exitCode = 0;
+    logger.info("API shutdown complete");
+    process.exit(0);
   });
 };
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

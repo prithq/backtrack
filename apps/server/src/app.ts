@@ -1,18 +1,19 @@
-
-import express from "express";
 import cors from "cors";
+import express, { type Express } from "express";
 import helmet from "helmet";
 
-import { healthRouter } from "./routes/health.routes.js";
-import { errorMiddleware } from "./middleware/error.middleware.js";
+import { env } from "@backtrack/config";
 
-const app:Express= express();
+import { errorMiddleware } from "./middleware/error.middleware.js";
+import { healthRouter } from "./routes/health.routes.js";
+
+const app: Express = express();
 
 app.use(helmet());
 
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN ?? "http://localhost:5173"
+    origin: env.CORS_ORIGIN
   })
 );
 
@@ -26,5 +27,7 @@ app.use((_req, res) => {
     message: "Route not found"
   });
 });
+
 app.use(errorMiddleware);
+
 export { app };

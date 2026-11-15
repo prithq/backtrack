@@ -1,15 +1,12 @@
-
 import { PrismaNeon } from "@prisma/adapter-neon";
-import { PrismaClient } from "../generated/prisma/client";
 
-const connectionString = process.env.DATABASE_URL;
+import { env } from "@backtrack/config";
 
-if (!connectionString) {
-  throw new Error("DATABASE_URL is not configured");
-}
+import { PrismaClient } from "./generated/prisma/client.js";
 
+// Application connections must go through Neon's pooled endpoint.
 const adapter = new PrismaNeon({
-  connectionString
+  connectionString: env.DATABASE_URL
 });
 
 export const prisma = new PrismaClient({

@@ -1,10 +1,11 @@
-
-import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
-import { defineConfig, env } from "prisma/config";
 
-dotenv.config({
-  path: fileURLToPath(new URL("../../.env", import.meta.url))
+import { config as loadDotenv } from "dotenv";
+import { defineConfig } from "prisma/config";
+
+loadDotenv({
+  path: fileURLToPath(new URL("../../.env", import.meta.url)),
+  quiet: true
 });
 
 export default defineConfig({
@@ -13,6 +14,10 @@ export default defineConfig({
     path: "prisma/migrations"
   },
   datasource: {
-    url: env("DIRECT_URL")
+    // Migrations and introspection must use the direct (non-pooled) URL.
+    // Read straight from process.env so `prisma generate` and `prisma validate`
+    // keep working without database credentials; migrate commands still fail
+    // loudly when DIRECT_URL is missing.
+    url: process.env.DIRECT_URL
   }
 });

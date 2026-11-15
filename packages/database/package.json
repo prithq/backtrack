@@ -3,24 +3,33 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
   "scripts": {
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "build": "pnpm db:generate && tsup src/index.ts --format esm --dts",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "clean": "rm -rf dist generated"
-  },
-  "devDependencies": {
-    "dotenv": "^18.0.10",
-    "prisma": "^7.10.1",
-    "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "build": "pnpm db:generate && tsc -p tsconfig.json",
+    "typecheck": "pnpm db:generate && tsc --noEmit -p tsconfig.json",
+    "clean": "rm -rf dist src/generated"
   },
   "dependencies": {
-    "@prisma/adapter-neon": "7",
-    "@prisma/client": "7"
+    "@backtrack/config": "workspace:*",
+    "@prisma/adapter-neon": "^7.10.1",
+    "@prisma/client": "^7.10.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "dotenv": "^18.0.10",
+    "prisma": "^7.10.1",
+    "typescript": "^5.9.3"
   }
 }
