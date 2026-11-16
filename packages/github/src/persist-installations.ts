@@ -88,6 +88,14 @@ export const applyInstallationEvent = async (
           data: { status: "DELETED", deletedAt: new Date() }
         });
 
+        // Remember the opt-in BEFORE deactivating, otherwise the subsequent
+        // `isActive: false` would erase the only evidence that the user had
+        // enabled the repository and a reinstall could not restore it.
+        await tx.repository.updateMany({
+          where: { installationId: existing.id, isActive: true },
+          data: { wasActiveBeforeRemoval: true }
+        });
+
         // Deactivate and mark unavailable, but never delete: history and
         // metrics must survive a removal.
         await tx.repository.updateMany({
@@ -97,13 +105,6 @@ export const applyInstallationEvent = async (
             availability: "REMOVED",
             removedAt: new Date()
           }
-        });
-
-        // Remember which repositories the user had opted in, so a reinstall can
-        // restore exactly those.
-        await tx.repository.updateMany({
-          where: { installationId: existing.id, isActive: true },
-          data: { wasActiveBeforeRemoval: true }
         });
       });
 

@@ -1,7 +1,13 @@
 import type { PrismaClient } from "@backtrack/database";
 import { logger } from "@backtrack/logger";
 
-import { githubConcurrency, mapWithConcurrency, RateLimiter, withGitHubRetry } from "./client.js";
+import {
+  githubConcurrency,
+  mapWithConcurrency,
+  RateLimiter,
+  withGitHubRetry,
+  type InstallationOctokit
+} from "./client.js";
 import {
   normalizeCommit,
   normalizeIssue,
@@ -84,26 +90,24 @@ const sleep = (ms: number): Promise<void> =>
   });
 
 /**
- * Fetches every page of a paginated endpoint with bounded per-page work.
- * Returns all items; callers persist in batches, not one giant transaction.
+ * Drains a paginated endpoint.
+ *
+ * `paginate.iterator` is Octokit's supported pagination primitive. The caller
+ * supplies a factory returning that iterator, so each call site keeps Octokit's
+ * precise overload resolution instead of the helper erasing it through a
+ * generic method parameter.
  */
 const collectPages = async <T>(
-  octokit: Awaited<ReturnType<typeof getClient>>,
-  method: (...args: never[]) => unknown,
-  params: Record<string, unknown>,
+  pages: () => AsyncIterable<{ data: readonly unknown[] }> | null,
   map: (raw: unknown) => T | null
 ): Promise<T[]> => {
-  if (!octokit) {
+  const iterator = pages();
+
+  if (!iterator) {
     return [];
   }
 
   const items: T[] = [];
-
-  // `paginate.iterator` is the supported Octokit pagination primitive.
-  const iterator = octokit.paginate.iterator(
-    method as never,
-    { per_page: 100, ...params } as never
-  ) as unknown as AsyncIterable<{ data: unknown[] }>;
 
   for await (const page of iterator) {
     for (const raw of page.data) {
@@ -183,22 +187,24 @@ export const runRepositorySync = async (
   // Phase 1: issues (excluding PR-backed issues from the issue row's own write,
   // which is handled by the PR phase).
   // -------------------------------------------------------------------------
-  const issueParams: Record<string, unknown> = {
+  // Typed from the endpoint itself so Octokit validates the parameters.
+  const issueParams: Parameters<
+    InstallationOctokit["rest"]["issues"]["listForRepo"]
+  >[0] = {
     owner: names.owner,
     repo: names.repo,
     state: "all",
     sort: "updated",
-    direction: "asc"
+    direction: "asc",
+    ...(since ? { since: since.toISOString() } : {})
   };
 
-  if (since) {
-    issueParams.since = since.toISOString();
-  }
-
   const rawIssues = await collectPages(
-    octokit,
-    octokit.rest.issues.listForRepo,
-    issueParams,
+    () =>
+      octokit.paginate.iterator(octokit.rest.issues.listForRepo, {
+        ...issueParams,
+        per_page: 100
+      }),
     (raw) => {
       const parsed = githubIssueSchema.safeParse(raw);
       return parsed.success ? parsed.data : null;
@@ -236,22 +242,23 @@ export const runRepositorySync = async (
     .filter((raw) => raw.pull_request !== undefined)
     .map((raw) => raw.number);
 
-  const pullParams: Record<string, unknown> = {
+  const pullParams: Parameters<
+    InstallationOctokit["rest"]["pulls"]["list"]
+  >[0] = {
     owner: names.owner,
     repo: names.repo,
     state: "all",
     sort: "updated",
-    direction: "asc"
+    direction: "asc",
+    ...(since ? { since: since.toISOString() } : {})
   };
 
-  if (since) {
-    pullParams.since = since.toISOString();
-  }
-
   const rawPulls = await collectPages(
-    octokit,
-    octokit.rest.pulls.list,
-    pullParams,
+    () =>
+      octokit.paginate.iterator(octokit.rest.pulls.list, {
+        ...pullParams,
+        per_page: 100
+      }),
     (raw) => {
       const parsed = githubPullRequestSchema.safeParse(raw);
       return parsed.success ? parsed.data : null;
@@ -341,52 +348,51 @@ export const runRepositorySync = async (
   // -------------------------------------------------------------------------
   // Phase 3: issue comments (repo-wide endpoint, no per-issue fan-out).
   // -------------------------------------------------------------------------
-  const commentParams: Record<string, unknown> = {
+  const commentParams: Parameters<
+    InstallationOctokit["rest"]["issues"]["listCommentsForRepo"]
+  >[0] = {
     owner: names.owner,
     repo: names.repo,
     sort: "updated",
-    direction: "asc"
+    direction: "asc",
+    ...(since ? { since: since.toISOString() } : {})
   };
 
-  if (since) {
-    commentParams.since = since.toISOString();
-  }
-
   const rawComments = await collectPages(
-    octokit,
-    octokit.rest.issues.listCommentsForRepo,
-    commentParams,
+    () =>
+      octokit.paginate.iterator(
+        octokit.rest.issues.listCommentsForRepo,
+        { ...commentParams, per_page: 100 }
+      ),
     (raw) => {
       const parsed = githubIssueCommentSchema.safeParse(raw);
       return parsed.success ? parsed.data : null;
     }
   );
 
-  // Map GitHub issue id -> local issue id in one query.
+  // One query builds the number -> local issue id map, so the comment loop below
+  // never issues a query per comment (no N+1).
   const issueRows = await client.issue.findMany({
     where: { repositoryId: repository.id },
-    select: { id: true, githubIssueId: true }
+    select: { id: true, number: true }
   });
-  const issueIdByGithubId = new Map(
-    issueRows.map((row) => [row.githubIssueId.toString(), row.id])
+  const issueIdByNumber = new Map(
+    issueRows.map((row) => [row.number, row.id])
   );
 
   let commentCount = 0;
 
   for (const rawComment of rawComments) {
-    // The comment payload's `issue_url` identifies the issue; we resolve by the
-    // comment's own issue reference when present.
     const issueNumber = extractIssueNumber(rawComment);
     if (issueNumber === null) {
       continue;
     }
 
-    const issue = await client.issue.findFirst({
-      where: { repositoryId: repository.id, number: issueNumber },
-      select: { id: true }
-    });
+    const issueId = issueIdByNumber.get(issueNumber);
 
-    if (!issue) {
+    // A comment whose issue is outside the synchronized window is skipped; the
+    // next run picks it up once the issue is stored.
+    if (!issueId) {
       continue;
     }
 
@@ -396,7 +402,7 @@ export const runRepositorySync = async (
       await upsertIssueComment(tx, {
         organizationId: repository.organizationId,
         repositoryId: repository.id,
-        issueId: issue.id,
+        issueId,
         comment
       });
     });
@@ -407,8 +413,8 @@ export const runRepositorySync = async (
   progress.comments = commentCount;
   await options.onPhaseComplete?.("ISSUE_COMMENTS", progress);
   logger.debug(
-    { mappedIssues: issueIdByGithubId.size },
-    "issue comment mapping ready"
+    { mappedIssues: issueIdByNumber.size },
+    "issue comment phase complete"
   );
 
   // -------------------------------------------------------------------------
@@ -505,24 +511,19 @@ export const runRepositorySync = async (
   // -------------------------------------------------------------------------
   // Phase 6: commit metadata.
   // -------------------------------------------------------------------------
-  const commitParams: Record<string, unknown> = {
+  const commitParams: Parameters<
+    InstallationOctokit["rest"]["repos"]["listCommits"]
+  >[0] = {
     owner: names.owner,
     repo: names.repo,
-    per_page: 100
+    per_page: 100,
+    ...(branch ? { sha: branch } : {}),
+    ...(since ? { since: since.toISOString() } : {})
   };
 
-  if (branch) {
-    commitParams.sha = branch;
-  }
-
-  if (since) {
-    commitParams.since = since.toISOString();
-  }
-
   const rawCommits = await collectPages(
-    octokit,
-    octokit.rest.repos.listCommits,
-    commitParams,
+    () =>
+      octokit.paginate.iterator(octokit.rest.repos.listCommits, commitParams),
     (raw) => {
       const parsed = githubCommitSchema.safeParse(raw);
       return parsed.success ? parsed.data : null;

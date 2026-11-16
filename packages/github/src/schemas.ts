@@ -259,12 +259,17 @@ export type GitHubPushCommit = z.infer<typeof githubPushCommitSchema>;
 /**
  * Webhook envelope. Only headers we trust are extracted before this point; the
  * body is validated per event family.
+ *
+ * Deliberately lenient: it only requires numeric ids. Events we do not process
+ * are still recorded (as ignored), and they must not be rejected merely because
+ * their resource shape differs. Each processor validates its own nested
+ * resource strictly.
  */
 export const webhookEnvelopeSchema = z
   .object({
     action: z.string().optional(),
-    installation: githubInstallationRefSchema.optional(),
-    repository: githubRepoRefSchema.optional(),
+    installation: z.object({ id: z.number().int().positive() }).passthrough().optional(),
+    repository: z.object({ id: z.number().int().positive() }).passthrough().optional(),
     sender: githubUserSchema.optional()
   })
   .passthrough();

@@ -73,9 +73,12 @@ const upsertMilestone = async (
 };
 
 /**
- * Upserts a repository label. GitHub payloads for an issue embed label objects
- * that carry no numeric id, so those are matched by name; the repository label
- * endpoint supplies ids and is used to backfill them.
+ * Upserts a repository label.
+ *
+ * Issue payloads embed label objects without a numeric id, so those are matched
+ * by name. The id is only supplied by repository label events and by label
+ * reconciliation. A placeholder row (id 0) is reused rather than created again,
+ * and is upgraded in place when a real id arrives, so names never duplicate.
  */
 export const upsertLabel = async (
   client: DbClient,
@@ -83,6 +86,31 @@ export const upsertLabel = async (
   label: NormalizedLabel
 ): Promise<string> => {
   if (label.githubLabelId !== null) {
+    // A real id may collide with an earlier placeholder row for the same name;
+    // promote that row instead of inserting a second one.
+    const placeholder = await client.repositoryLabel.findFirst({
+      where: {
+        repositoryId: context.repositoryId,
+        name: label.name,
+        githubLabelId: 0n
+      },
+      select: { id: true }
+    });
+
+    if (placeholder) {
+      await client.repositoryLabel.update({
+        where: { id: placeholder.id },
+        data: {
+          githubLabelId: label.githubLabelId,
+          description: label.description,
+          color: label.color,
+          deletedAt: null
+        }
+      });
+
+      return placeholder.id;
+    }
+
     const row = await client.repositoryLabel.upsert({
       where: {
         repositoryId_githubLabelId: {
@@ -128,13 +156,13 @@ export const upsertLabel = async (
     return existingByName.id;
   }
 
-  // A label without an id cannot be created reliably; use a placeholder id of 0
-  // only when GitHub genuinely omits it, and let the label sync backfill it.
   const created = await client.repositoryLabel.create({
     data: {
       organizationId: context.organizationId,
       repositoryId: context.repositoryId,
-      githubLabelId: BigInt(0),
+      // Placeholder id: uniqueness is (repositoryId, githubLabelId), so this row
+      // is promoted in place by the branch above once GitHub supplies the id.
+      githubLabelId: 0n,
       name: label.name,
       description: label.description,
       color: label.color

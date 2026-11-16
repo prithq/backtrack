@@ -405,6 +405,61 @@ describeIntegration("github webhook ingestion", () => {
     await cleanup();
   });
 
+  it("promotes an id-less label placeholder instead of duplicating it", async () => {
+    // The issues payload embeds a label without an id; the label event supplies
+    // the real id. Both must resolve to exactly one repository label row.
+    const issuePayloadNoLabelId = issuePayload(fixture);
+    (issuePayloadNoLabelId.issue as { labels: unknown[] }).labels = [
+      { name: "bug", color: "cb1f00", description: "Bug" }
+    ];
+
+    await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "issues",
+      action: "opened",
+      payload: issuePayloadNoLabelId
+    });
+
+    const afterIssue = await modules.prisma.repositoryLabel.findMany({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(afterIssue.length, 1);
+    assert.equal(afterIssue[0].githubLabelId, 0n, "placeholder id is used");
+
+    await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "label",
+      action: "created",
+      payload: {
+        action: "created",
+        label: { id: 5_001, name: "bug", color: "cb1f00", description: "Bug" },
+        repository: {
+          id: Number(fixture.githubRepositoryId),
+          name: "fixture-repo",
+          full_name: "fixture-org/fixture-repo",
+          owner: { login: "fixture-org" }
+        },
+        installation: { id: Number(fixture.githubInstallationId) }
+      }
+    });
+
+    const afterLabel = await modules.prisma.repositoryLabel.findMany({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(afterLabel.length, 1, "the placeholder must be promoted in place");
+    assert.equal(afterLabel[0].githubLabelId, 5_001n);
+
+    // The issue-label join must still point at the same row.
+    const joins = await modules.prisma.issueLabel.count({
+      where: { labelId: afterLabel[0].id }
+    });
+    assert.equal(joins, 1);
+
+    await cleanup();
+  });
+
   it("ignores a delivery for a repository that is not linked", async () => {
     const unlinked = issuePayload(fixture);
     unlinked.repository.id = 999_999_999;
