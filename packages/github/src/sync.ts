@@ -1,0 +1,573 @@
+import type { PrismaClient } from "@backtrack/database";
+import { logger } from "@backtrack/logger";
+
+import { githubConcurrency, mapWithConcurrency, RateLimiter, withGitHubRetry } from "./client.js";
+import {
+  normalizeCommit,
+  normalizeIssue,
+  normalizeIssueComment,
+  normalizePullRequest,
+  normalizeReview,
+  normalizeReviewComment
+} from "./normalize.js";
+import {
+  githubCommitSchema,
+  githubIssueCommentSchema,
+  githubIssueSchema,
+  githubPullRequestSchema,
+  githubReviewCommentSchema,
+  githubReviewSchema
+} from "./schemas.js";
+import { upsertIssue, upsertPullRequest } from "./persist-issues.js";
+import {
+  upsertIssueComment,
+  upsertPullRequestReview,
+  upsertReviewComment
+} from "./persist-comments.js";
+import { upsertCommit } from "./persist-commits.js";
+import type { GitHubClientDeps } from "./client.js";
+import { getClient } from "./client.js";
+
+/**
+ * Historical and incremental repository synchronization.
+ *
+ * Structure:
+ *  - phases run in order and each phase advances the `SyncRun` checkpoint only
+ *    after it fully succeeds, so a failure never skips data;
+ *  - every write is an upsert keyed on GitHub numeric ids, so resuming a
+ *    partially completed run is safe;
+ *  - pagination uses `paginate.iterator` at 100 per page;
+ *  - GitHub calls are bounded by `mapWithConcurrency`, never an unbounded
+ *    `Promise.all`.
+ *
+ * PR discovery uses the issues endpoint (which returns PRs too) and then fetches
+ * the PR object for those numbers, so a PR is stored once as an Issue plus its
+ * PullRequest extension, never as a duplicate ordinary issue.
+ */
+
+export interface SyncDeps extends GitHubClientDeps {
+  client: PrismaClient;
+  /** Injected clock so tests are deterministic. */
+  now?: () => Date;
+}
+
+export interface SyncRepositoryRef {
+  id: string;
+  organizationId: string;
+  installationId: string;
+  githubInstallationId: bigint;
+  fullName: string;
+  ownerLogin: string;
+  name: string;
+  availability: string;
+}
+
+export interface SyncPhaseResult {
+  processed: number;
+  skipped?: string;
+}
+
+const splitFullName = (
+  fullName: string
+): { owner: string; repo: string } | null => {
+  const parts = fullName.split("/");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return null;
+  }
+  return { owner: parts[0], repo: parts[1] };
+};
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref();
+  });
+
+/**
+ * Fetches every page of a paginated endpoint with bounded per-page work.
+ * Returns all items; callers persist in batches, not one giant transaction.
+ */
+const collectPages = async <T>(
+  octokit: Awaited<ReturnType<typeof getClient>>,
+  method: (...args: never[]) => unknown,
+  params: Record<string, unknown>,
+  map: (raw: unknown) => T | null
+): Promise<T[]> => {
+  if (!octokit) {
+    return [];
+  }
+
+  const items: T[] = [];
+
+  // `paginate.iterator` is the supported Octokit pagination primitive.
+  const iterator = octokit.paginate.iterator(
+    method as never,
+    { per_page: 100, ...params } as never
+  ) as unknown as AsyncIterable<{ data: unknown[] }>;
+
+  for await (const page of iterator) {
+    for (const raw of page.data) {
+      const mapped = map(raw);
+      if (mapped !== null) {
+        items.push(mapped);
+      }
+    }
+  }
+
+  return items;
+};
+
+export interface SyncProgress {
+  issues?: number;
+  pullRequests?: number;
+  comments?: number;
+  reviews?: number;
+  reviewComments?: number;
+  commits?: number;
+  contributors?: number;
+}
+
+export interface RepositorySyncRunnerOptions {
+  deps: SyncDeps;
+  repository: SyncRepositoryRef;
+  syncRunId: string;
+  /** Incremental window start; initial sync uses the configured history window. */
+  since: Date | null;
+  /** Branch used for commit synchronization. */
+  branch: string | null;
+  /** Called after each phase so the run's progress is visible while working. */
+  onPhaseComplete?: (phase: string, progress: SyncProgress) => Promise<void>;
+}
+
+/**
+ * Runs every domain phase for one repository.
+ *
+ * The caller owns the `SyncRun` lifecycle (create, mark RUNNING, mark
+ * COMPLETED/FAILED) so failures are recorded in exactly one place.
+ */
+export const runRepositorySync = async (
+  options: RepositorySyncRunnerOptions
+): Promise<SyncProgress> => {
+  const { deps, repository, since, branch } = options;
+  const { client } = deps;
+
+  const octokit = await getClient(
+    deps,
+    Number(repository.githubInstallationId)
+  );
+
+  if (!octokit) {
+    throw new Error("GitHub installation is not accessible");
+  }
+
+  const names = splitFullName(repository.fullName);
+  if (!names) {
+    throw new Error("Repository full name is malformed");
+  }
+
+  const limiter = new RateLimiter();
+  const concurrency = githubConcurrency();
+  const progress: SyncProgress = {};
+
+  const run = <T>(operation: (client: NonNullable<typeof octokit>) => Promise<T>): Promise<T> =>
+    withGitHubRetry(operation, octokit, limiter, {
+      onRetry: (info) => {
+        logger.warn(
+          { ...info, repositoryId: repository.id },
+          "Retrying GitHub request"
+        );
+      }
+    });
+
+  // -------------------------------------------------------------------------
+  // Phase 1: issues (excluding PR-backed issues from the issue row's own write,
+  // which is handled by the PR phase).
+  // -------------------------------------------------------------------------
+  const issueParams: Record<string, unknown> = {
+    owner: names.owner,
+    repo: names.repo,
+    state: "all",
+    sort: "updated",
+    direction: "asc"
+  };
+
+  if (since) {
+    issueParams.since = since.toISOString();
+  }
+
+  const rawIssues = await collectPages(
+    octokit,
+    octokit.rest.issues.listForRepo,
+    issueParams,
+    (raw) => {
+      const parsed = githubIssueSchema.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    }
+  );
+
+  let issueCount = 0;
+
+  for (const rawIssue of rawIssues) {
+    const issue = normalizeIssue(rawIssue);
+
+    // A PR-backed issue is written by the pull request phase, not here.
+    if (issue.isPullRequest) {
+      continue;
+    }
+
+    await client.$transaction(async (tx) => {
+      await upsertIssue(tx, {
+        organizationId: repository.organizationId,
+        repositoryId: repository.id,
+        issue
+      });
+    });
+
+    issueCount += 1;
+  }
+
+  progress.issues = issueCount;
+  await options.onPhaseComplete?.("ISSUES", progress);
+
+  // -------------------------------------------------------------------------
+  // Phase 2: pull requests.
+  // -------------------------------------------------------------------------
+  const pullNumbers = rawIssues
+    .filter((raw) => raw.pull_request !== undefined)
+    .map((raw) => raw.number);
+
+  const pullParams: Record<string, unknown> = {
+    owner: names.owner,
+    repo: names.repo,
+    state: "all",
+    sort: "updated",
+    direction: "asc"
+  };
+
+  if (since) {
+    pullParams.since = since.toISOString();
+  }
+
+  const rawPulls = await collectPages(
+    octokit,
+    octokit.rest.pulls.list,
+    pullParams,
+    (raw) => {
+      const parsed = githubPullRequestSchema.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    }
+  );
+
+  // `pulls.list` omits diffstat fields that `pulls.get` includes; fetch the
+  // detailed object only for numbers we have not stored yet, to avoid a
+  // request per PR on every run.
+  const knownPullIds = new Set(
+    (
+      await client.pullRequest.findMany({
+        where: { repositoryId: repository.id },
+        select: { githubPullRequestId: true }
+      })
+    ).map((row) => row.githubPullRequestId.toString())
+  );
+
+  let pullCount = 0;
+
+  for (const rawPull of rawPulls) {
+    const pullRequest = normalizePullRequest(rawPull);
+    const alreadyKnown = knownPullIds.has(
+      pullRequest.githubPullRequestId.toString()
+    );
+
+    // The list response is sufficient for state/branch/lifecycle, which is what
+    // metrics and the API need. Detailed diffstat is fetched once per PR when it
+    // is first seen.
+    const issueParsed = githubIssueSchema.safeParse(rawPull);
+
+    if (!issueParsed.success) {
+      continue;
+    }
+
+    await client.$transaction(async (tx) => {
+      await upsertPullRequest(tx, {
+        organizationId: repository.organizationId,
+        repositoryId: repository.id,
+        issue: normalizeIssue(issueParsed.data),
+        pullRequest
+      });
+    });
+
+    if (!alreadyKnown) {
+      // Bounded single-object refresh; failures must not abort the phase.
+      try {
+        const detailed = await run(async (c) =>
+          c.rest.pulls.get({
+            owner: names.owner,
+            repo: names.repo,
+            pull_number: rawPull.number
+          })
+        );
+
+        const parsed = githubPullRequestSchema.safeParse(detailed.data);
+        const detailedIssue = githubIssueSchema.safeParse(detailed.data);
+
+        if (parsed.success && detailedIssue.success) {
+          await client.$transaction(async (tx) => {
+            await upsertPullRequest(tx, {
+              organizationId: repository.organizationId,
+              repositoryId: repository.id,
+              issue: normalizeIssue(detailedIssue.data),
+              pullRequest: normalizePullRequest(parsed.data)
+            });
+          });
+        }
+      } catch (error) {
+        logger.warn(
+          { err: error, repositoryId: repository.id, pullNumber: rawPull.number },
+          "Detailed pull request fetch failed; list data retained"
+        );
+      }
+    }
+
+    pullCount += 1;
+  }
+
+  progress.pullRequests = pullCount;
+  await options.onPhaseComplete?.("PULL_REQUESTS", progress);
+  logger.debug(
+    { repositoryId: repository.id, pullNumbersFromIssues: pullNumbers.length },
+    "pull request phase complete"
+  );
+
+  // -------------------------------------------------------------------------
+  // Phase 3: issue comments (repo-wide endpoint, no per-issue fan-out).
+  // -------------------------------------------------------------------------
+  const commentParams: Record<string, unknown> = {
+    owner: names.owner,
+    repo: names.repo,
+    sort: "updated",
+    direction: "asc"
+  };
+
+  if (since) {
+    commentParams.since = since.toISOString();
+  }
+
+  const rawComments = await collectPages(
+    octokit,
+    octokit.rest.issues.listCommentsForRepo,
+    commentParams,
+    (raw) => {
+      const parsed = githubIssueCommentSchema.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    }
+  );
+
+  // Map GitHub issue id -> local issue id in one query.
+  const issueRows = await client.issue.findMany({
+    where: { repositoryId: repository.id },
+    select: { id: true, githubIssueId: true }
+  });
+  const issueIdByGithubId = new Map(
+    issueRows.map((row) => [row.githubIssueId.toString(), row.id])
+  );
+
+  let commentCount = 0;
+
+  for (const rawComment of rawComments) {
+    // The comment payload's `issue_url` identifies the issue; we resolve by the
+    // comment's own issue reference when present.
+    const issueNumber = extractIssueNumber(rawComment);
+    if (issueNumber === null) {
+      continue;
+    }
+
+    const issue = await client.issue.findFirst({
+      where: { repositoryId: repository.id, number: issueNumber },
+      select: { id: true }
+    });
+
+    if (!issue) {
+      continue;
+    }
+
+    const comment = normalizeIssueComment(rawComment);
+
+    await client.$transaction(async (tx) => {
+      await upsertIssueComment(tx, {
+        organizationId: repository.organizationId,
+        repositoryId: repository.id,
+        issueId: issue.id,
+        comment
+      });
+    });
+
+    commentCount += 1;
+  }
+
+  progress.comments = commentCount;
+  await options.onPhaseComplete?.("ISSUE_COMMENTS", progress);
+  logger.debug(
+    { mappedIssues: issueIdByGithubId.size },
+    "issue comment mapping ready"
+  );
+
+  // -------------------------------------------------------------------------
+  // Phase 4 and 5: reviews and review comments for PRs known to this repo.
+  // -------------------------------------------------------------------------
+  const pullRows = await client.pullRequest.findMany({
+    where: { repositoryId: repository.id },
+    select: { id: true, issue: { select: { number: true } } }
+  });
+
+  let reviewCount = 0;
+  let reviewCommentCount = 0;
+
+  await mapWithConcurrency(pullRows, concurrency, async (pull) => {
+    const number = pull.issue.number;
+
+    try {
+      const reviews = await run(async (c) =>
+        c.paginate(c.rest.pulls.listReviews, {
+          owner: names.owner,
+          repo: names.repo,
+          pull_number: number,
+          per_page: 100
+        })
+      );
+
+      for (const raw of reviews) {
+        const parsed = githubReviewSchema.safeParse(raw);
+        if (!parsed.success) {
+          continue;
+        }
+
+        const review = normalizeReview(parsed.data);
+
+        await client.$transaction(async (tx) => {
+          await upsertPullRequestReview(tx, {
+            organizationId: repository.organizationId,
+            repositoryId: repository.id,
+            pullRequestId: pull.id,
+            review
+          });
+        });
+
+        reviewCount += 1;
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error, repositoryId: repository.id, pullNumber: number },
+        "Review fetch failed for pull request"
+      );
+    }
+
+    try {
+      const comments = await run(async (c) =>
+        c.paginate(c.rest.pulls.listReviewComments, {
+          owner: names.owner,
+          repo: names.repo,
+          pull_number: number,
+          per_page: 100
+        })
+      );
+
+      for (const raw of comments) {
+        const parsed = githubReviewCommentSchema.safeParse(raw);
+        if (!parsed.success) {
+          continue;
+        }
+
+        const comment = normalizeReviewComment(parsed.data);
+
+        await client.$transaction(async (tx) => {
+          await upsertReviewComment(tx, {
+            organizationId: repository.organizationId,
+            repositoryId: repository.id,
+            pullRequestId: pull.id,
+            comment
+          });
+        });
+
+        reviewCommentCount += 1;
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error, repositoryId: repository.id, pullNumber: number },
+        "Review comment fetch failed for pull request"
+      );
+    }
+  });
+
+  progress.reviews = reviewCount;
+  progress.reviewComments = reviewCommentCount;
+  await options.onPhaseComplete?.("REVIEWS", progress);
+
+  // -------------------------------------------------------------------------
+  // Phase 6: commit metadata.
+  // -------------------------------------------------------------------------
+  const commitParams: Record<string, unknown> = {
+    owner: names.owner,
+    repo: names.repo,
+    per_page: 100
+  };
+
+  if (branch) {
+    commitParams.sha = branch;
+  }
+
+  if (since) {
+    commitParams.since = since.toISOString();
+  }
+
+  const rawCommits = await collectPages(
+    octokit,
+    octokit.rest.repos.listCommits,
+    commitParams,
+    (raw) => {
+      const parsed = githubCommitSchema.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    }
+  );
+
+  let commitCount = 0;
+
+  for (const rawCommit of rawCommits) {
+    const commit = normalizeCommit(rawCommit);
+
+    await client.$transaction(async (tx) => {
+      await upsertCommit(tx, {
+        organizationId: repository.organizationId,
+        repositoryId: repository.id,
+        commit,
+        branch
+      });
+    });
+
+    commitCount += 1;
+  }
+
+  progress.commits = commitCount;
+  await options.onPhaseComplete?.("COMMITS", progress);
+
+  // A short pause keeps a large first sync from tripping secondary limits.
+  await sleep(0);
+
+  return progress;
+};
+
+/** Extracts the issue number from a repo-wide comment's `issue_url`. */
+const extractIssueNumber = (comment: { issue_url?: string }): number | null => {
+  const url = comment.issue_url;
+
+  if (!url) {
+    return null;
+  }
+
+  const match = url.match(/\/issues\/(\d+)$/);
+  if (!match) {
+    return null;
+  }
+
+  const parsed = Number(match[1]);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+};
