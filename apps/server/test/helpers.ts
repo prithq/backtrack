@@ -6,12 +6,71 @@
  * database: the URL is overridden *before* any application module (which reads
  * `env` at import time) is loaded, so these tests can never write to Neon.
  *
- * If `TEST_DATABASE_URL` is not set, the suite skips instead of silently
- * passing against the wrong database.
+ * Gating (Part 3):
+ *  - by default, a missing `TEST_DATABASE_URL` skips integration suites so a
+ *    contributor can still run unit tests;
+ *  - with `REQUIRE_INTEGRATION=1` (used by `pnpm test:integration`), a missing
+ *    database, or Redis where required, fails loudly instead of skipping. This
+ *    is what stops "0 tests, 0 failures" from looking like a pass.
  */
+
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL?.trim() ?? "";
 
 export const hasTestDatabase = TEST_DATABASE_URL.length > 0;
+
+/** Explicit integration mode: missing infrastructure is a failure. */
+export const REQUIRE_INTEGRATION =
+  process.env.REQUIRE_INTEGRATION === "1" ||
+  process.env.REQUIRE_INTEGRATION === "true";
+
+export const TEST_REDIS_URL =
+  process.env.TEST_REDIS_URL?.trim() ??
+  process.env.REDIS_URL?.trim() ??
+  "redis://127.0.0.1:6379";
+
+/**
+ * Throws when integration mode is requested but its prerequisites are absent.
+ * Called from each suite's `before` hook so the failure is attributed to that
+ * suite rather than to an import.
+ */
+export const assertIntegrationPrerequisites = (options?: {
+  requireRedis?: boolean;
+}): void => {
+  if (!REQUIRE_INTEGRATION) {
+    return;
+  }
+
+  if (!hasTestDatabase) {
+    throw new Error(
+      "REQUIRE_INTEGRATION is set but TEST_DATABASE_URL is empty. Point it at a disposable PostgreSQL database."
+    );
+  }
+
+  if (options?.requireRedis && !TEST_REDIS_URL) {
+    throw new Error(
+      "REQUIRE_INTEGRATION is set but no Redis URL is configured (TEST_REDIS_URL)."
+    );
+  }
+};
+
+/**
+ * Gate for integration suites.
+ *
+ * - normal runs: skipped when no test database is configured, so unit tests
+ *   still run on a machine without PostgreSQL;
+ * - `REQUIRE_INTEGRATION=1`: the suite is NOT skipped, so its `before` hook
+ *   throws and the run fails loudly. This is what prevents an entire suite from
+ *   silently reporting zero tests as a success.
+ *
+ * This is a function rather than a constant because `node:test` globals are not
+ * defined in the module scope that imports this helper; the caller must pass its
+ * own `describe`/`describe.skip`.
+ */
+export const integrationGate = (options: {
+  describe: typeof describe;
+  describeSkip: typeof describe.skip;
+}): typeof describe =>
+  REQUIRE_INTEGRATION ? options.describe : hasTestDatabase ? options.describe : options.describeSkip;
 
 if (hasTestDatabase) {
   process.env.DATABASE_URL = TEST_DATABASE_URL;
@@ -27,10 +86,19 @@ if (hasTestDatabase) {
   process.env.FRONTEND_URL =
     process.env.FRONTEND_URL ?? "http://localhost:3000";
 
-  // The production driver is Neon's WebSocket client. A local PostgreSQL has
-  // no WebSocket endpoint, so tests point it at a Neon wsproxy. This keeps the
-  // exact production adapter and driver in the test path.
-  if (process.env.TEST_NEON_WS_PROXY) {
+  // Part 3 tests use a plain PostgreSQL connection by default. The Neon driver
+  // remains the production path and can still be exercised by supplying
+  // TEST_DATABASE_ADAPTER=neon together with TEST_NEON_WS_PROXY.
+  if (process.env.TEST_DATABASE_ADAPTER !== "neon") {
+    process.env.DATABASE_ADAPTER = "postgres";
+  }
+
+  // A fixed webhook secret keeps signature tests deterministic.
+  process.env.GITHUB_WEBHOOK_SECRET =
+    process.env.GITHUB_WEBHOOK_SECRET ??
+    "test-webhook-secret-value-for-hmac-verification";
+
+  if (process.env.TEST_DATABASE_ADAPTER === "neon" && process.env.TEST_NEON_WS_PROXY) {
     const { neonConfig } = await import("@neondatabase/serverless");
     // The standalone wsproxy image speaks the v1 route; the driver defaults to
     // v2. Supplying the full path keeps the driver's normal code path intact.
@@ -42,7 +110,6 @@ if (hasTestDatabase) {
     neonConfig.pipelineConnect = false;
   }
 }
-
 
 let cached: Promise<TestModules> | null = null;
 
@@ -99,4 +166,96 @@ export const uniqueEmail = (): string => `${uniqueId("user")}@example.test`;
 export const uniqueSlug = (prefix: string): string => {
   idCounter += 1;
   return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
+};
+
+/**
+ * Creates an isolated workspace (organization + owner membership + installation
+ * + repository) for Part 3 tests. Returns the ids needed by the callers.
+ */
+export interface Fixture {
+  userId: string;
+  organizationId: string;
+  installationId: string;
+  repositoryId: string;
+  githubInstallationId: bigint;
+  githubRepositoryId: bigint;
+}
+
+export const createFixture = async (
+  prisma: TestModules["prisma"],
+  options: { githubIdOffset?: number; active?: boolean } = {}
+): Promise<Fixture> => {
+  const userId = uniqueId("user");
+  const organizationId = uniqueId("org");
+  const installationId = uniqueId("inst");
+  const offset = options.githubIdOffset ?? Math.floor(Math.random() * 1_000_000);
+  const githubInstallationId = BigInt(Date.now() * 1000 + offset);
+  const githubRepositoryId = BigInt(Date.now() * 1000 + offset + 1_000_000);
+
+  await prisma.user.create({
+    data: { id: userId, name: "Fixture Owner", email: uniqueEmail() }
+  });
+
+  await prisma.organization.create({
+    data: {
+      id: organizationId,
+      name: "Fixture Workspace",
+      slug: uniqueSlug("fixture"),
+      createdAt: new Date()
+    }
+  });
+
+  await prisma.member.create({
+    data: {
+      id: uniqueId("member"),
+      organizationId,
+      userId,
+      role: "owner",
+      createdAt: new Date()
+    }
+  });
+
+  await prisma.gitHubInstallation.create({
+    data: {
+      id: installationId,
+      githubInstallationId,
+      organizationId,
+      accountLogin: "fixture-org",
+      accountType: "ORGANIZATION",
+      connectedByUserId: userId
+    }
+  });
+
+  const repository = await prisma.repository.create({
+    data: {
+      githubRepositoryId,
+      installationId,
+      organizationId,
+      name: "fixture-repo",
+      fullName: "fixture-org/fixture-repo",
+      ownerLogin: "fixture-org",
+      defaultBranch: "main",
+      htmlUrl: "https://github.com/fixture-org/fixture-repo",
+      isActive: options.active ?? true
+    },
+    select: { id: true }
+  });
+
+  return {
+    userId,
+    organizationId,
+    installationId,
+    repositoryId: repository.id,
+    githubInstallationId,
+    githubRepositoryId
+  };
+};
+
+/** Removes a fixture and everything that cascades from it. */
+export const destroyFixture = async (
+  prisma: TestModules["prisma"],
+  fixture: Fixture
+): Promise<void> => {
+  await prisma.organization.deleteMany({ where: { id: fixture.organizationId } });
+  await prisma.user.deleteMany({ where: { id: fixture.userId } });
 };
