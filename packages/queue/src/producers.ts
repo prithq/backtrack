@@ -64,6 +64,14 @@ export const enqueue = async <T extends JobName>(
 ): Promise<void> => {
   const queue = getQueue(JOB_QUEUE[jobName]);
 
+  // BullMQ rejects custom ids containing `:` and other reserved characters.
+  // Failing loudly here is better than a swallowed dispatch error later.
+  if (options.jobId !== undefined && !/^[A-Za-z0-9_-]+$/.test(options.jobId)) {
+    throw new Error(
+      `Invalid job id for ${jobName}: only A-Z a-z 0-9 _ - are allowed`
+    );
+  }
+
   await queue.add(jobName, payload, {
     jobId: options.jobId,
     delay: options.delayMs

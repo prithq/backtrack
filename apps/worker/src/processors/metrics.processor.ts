@@ -99,13 +99,13 @@ const fanOutDailyMetrics = async (): Promise<void> => {
     take: 500
   });
 
-  const { enqueue } = await import("@backtrack/queue");
+  const { buildJobId, enqueue } = await import("@backtrack/queue");
 
   for (const repository of repositories) {
     await enqueue(
       JOB_NAMES.calculateRepositoryMetrics,
       { repositoryId: repository.id, snapshotDate, window: "30d" },
-      { jobId: `metrics:${repository.id}:${snapshotDate}:30d` }
+      { jobId: buildJobId("metrics", repository.id, snapshotDate, "30d") }
     );
   }
 

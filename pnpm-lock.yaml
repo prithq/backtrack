@@ -212,6 +212,9 @@ importers:
       '@backtrack/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@backtrack/github':
+        specifier: workspace:*
+        version: link:../../packages/github
       '@backtrack/logger':
         specifier: workspace:*
         version: link:../../packages/logger

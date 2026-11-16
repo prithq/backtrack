@@ -30,6 +30,20 @@ export const JOB_NAMES = {
 
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
+/**
+ * Builds a stable, deduplication-safe job id.
+ *
+ * BullMQ rejects custom ids containing `:`, so segments are joined with `-` and
+ * every part is restricted to characters BullMQ accepts. The id is derived only
+ * from stable identifiers, so the same logical unit of work always maps to the
+ * same id.
+ */
+export const buildJobId = (...parts: (string | number)[]): string =>
+  parts
+    .map((part) => String(part).replace(/[^A-Za-z0-9_-]/g, "_"))
+    .join("-")
+    .slice(0, 200);
+
 /** Which queue each job type belongs to. */
 export const JOB_QUEUE: Record<JobName, QueueName> = {
   [JOB_NAMES.dispatchOutbox]: QUEUE_NAMES.githubWebhooks,

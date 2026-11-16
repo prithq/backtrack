@@ -355,11 +355,11 @@ const fanOutReconciliation = async (): Promise<void> => {
       select: { id: true }
     });
 
-    const { enqueue } = await import("@backtrack/queue");
+    const { buildJobId, enqueue } = await import("@backtrack/queue");
     await enqueue(
       JOB_NAMES.reconcileRepository,
       { repositoryId: repository.id, syncRunId: syncRun.id },
-      { jobId: `reconcile:${syncRun.id}` }
+      { jobId: buildJobId("reconcile", syncRun.id) }
     );
   }
 

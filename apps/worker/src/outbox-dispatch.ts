@@ -6,7 +6,7 @@ import {
   OUTBOX_EVENT_TYPES,
   releaseOutboxForRetry
 } from "@backtrack/github";
-import { enqueue, JOB_NAMES, parseJobPayload } from "@backtrack/queue";
+import { buildJobId, enqueue, JOB_NAMES, parseJobPayload } from "@backtrack/queue";
 import { z } from "zod";
 
 /**
@@ -65,7 +65,7 @@ export const enqueueWebhookDelivery = async (
   await enqueue(
     JOB_NAMES.processWebhookDelivery,
     { webhookDeliveryId: parsed.data.webhookDeliveryId },
-    { jobId: `webhook:${parsed.data.webhookDeliveryId}` }
+    { jobId: buildJobId("webhook", parsed.data.webhookDeliveryId) }
   );
 
   await markOutboxPublished(prisma, input.outboxEventId);

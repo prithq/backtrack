@@ -258,9 +258,21 @@ export const listInstallations = async (
 };
 
 /**
- * Disconnects an installation from the workspace. Repositories cascade via the
- * foreign keys, so they disappear with the installation. GitHub itself is not
- * modified: that is an action the user performs on GitHub.
+ * Disconnects an installation from the workspace.
+ *
+ * Part 3 change (approved): this is now a soft removal. The installation row is
+ * marked DELETED and its repositories are deactivated and marked REMOVED, but
+ * nothing is deleted. Deleting would cascade away every repository and all
+ * ingested history (issues, pull requests, comments, reviews, commits, metrics),
+ * which would be unrecoverable.
+ *
+ * Consequences:
+ *  - repositories stop being synchronized immediately;
+ *  - a later reinstall of the same GitHub installation reattaches to these rows
+ *    (matching by GitHub numeric id) without creating duplicates;
+ *  - each repository's prior opt-in is remembered in `wasActiveBeforeRemoval`.
+ *
+ * GitHub itself is not modified: that is an action the user performs on GitHub.
  */
 export const disconnectInstallation = async (
   request: Request,
@@ -279,5 +291,31 @@ export const disconnectInstallation = async (
     throw new ApiError(404, "NOT_FOUND", "Installation not found");
   }
 
-  await prisma.gitHubInstallation.delete({ where: { id: installation.id } });
+  await prisma.$transaction(async (tx) => {
+    await tx.gitHubInstallation.update({
+      where: { id: installation.id },
+      data: { status: "DELETED", deletedAt: new Date() }
+    });
+
+    // Remember the opt-in before deactivating, so a reinstall can restore
+    // exactly the repositories the user had chosen.
+    await tx.repository.updateMany({
+      where: { installationId: installation.id, isActive: true },
+      data: { wasActiveBeforeRemoval: true }
+    });
+
+    await tx.repository.updateMany({
+      where: { installationId: installation.id, availability: { not: "REMOVED" } },
+      data: {
+        isActive: false,
+        availability: "REMOVED",
+        removedAt: new Date()
+      }
+    });
+  });
+
+  logger.info(
+    { installationId: installation.id, organizationId },
+    "GitHub installation disconnected (soft removal; history preserved)"
+  );
 };

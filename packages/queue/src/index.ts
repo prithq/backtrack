@@ -6,6 +6,7 @@ export {
 } from "./connection.js";
 
 export {
+  buildJobId,
   JOB_NAMES,
   JOB_QUEUE,
   QUEUE_NAMES,
