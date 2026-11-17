@@ -482,10 +482,12 @@ model Issue {
   comments    IssueComment[]
   pullRequest PullRequest?
 
-  @@unique([repositoryId, githubIssueId])
+  // A conversation is identified by its repository-scoped number. Issues and
+  // pull requests share one number sequence on GitHub, so this is the only key
+  // that can never split a PR from its issue-backed row.
+  @@unique([repositoryId, number])
   @@index([organizationId, repositoryId, state])
   @@index([repositoryId, remoteUpdatedAt])
-  @@index([repositoryId, number])
   @@index([authorId])
   @@index([milestoneId])
   @@map("issue")

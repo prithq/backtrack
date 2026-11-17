@@ -112,12 +112,19 @@ const actor = (id: number, login: string) => ({
 
 const issuePayload = (
   fixture: Fixture,
-  overrides: { action?: string; state?: "open" | "closed"; updatedAt?: string } = {}
+  overrides: {
+    action?: string;
+    state?: "open" | "closed";
+    updatedAt?: string;
+    number?: number;
+    issueId?: number;
+    asPullRequest?: boolean;
+  } = {}
 ) => ({
   action: overrides.action ?? "opened",
   issue: {
-    id: Number(fixture.githubRepositoryId) + 1,
-    number: 1,
+    id: overrides.issueId ?? Number(fixture.githubRepositoryId) + 1,
+    number: overrides.number ?? 1,
     title: "Disk usage grows without bound",
     body: "Logs are never rotated.",
     state: overrides.state ?? "open",
@@ -125,10 +132,19 @@ const issuePayload = (
     labels: [{ id: 5001, name: "bug", color: "cb1f00", description: "Bug" }],
     assignees: [],
     comments: 0,
-    html_url: "https://github.com/fixture-org/fixture-repo/issues/1",
+    html_url: `https://github.com/fixture-org/fixture-repo/issues/${overrides.number ?? 1}`,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: overrides.updatedAt ?? "2026-01-02T00:00:00Z",
-    closed_at: overrides.state === "closed" ? "2026-01-03T00:00:00Z" : null
+    closed_at: overrides.state === "closed" ? "2026-01-03T00:00:00Z" : null,
+    ...(overrides.asPullRequest
+      ? {
+          pull_request: {
+            url: `https://api.github.com/repos/fixture-org/fixture-repo/pulls/${overrides.number ?? 1}`,
+            html_url: `https://github.com/fixture-org/fixture-repo/pull/${overrides.number ?? 1}`,
+            merged_at: null
+          }
+        }
+      : {})
   },
   repository: {
     id: Number(fixture.githubRepositoryId),
@@ -139,6 +155,60 @@ const issuePayload = (
   installation: { id: Number(fixture.githubInstallationId) },
   sender: actor(900_001, "alice")
 });
+
+const pullRequestPayload = (
+  fixture: Fixture,
+  overrides: {
+    action?: string;
+    state?: "open" | "closed";
+    updatedAt?: string;
+    number?: number;
+    pullRequestId?: number;
+  } = {}
+) => {
+  const number = overrides.number ?? 7;
+  const state = overrides.state ?? "open";
+  const updatedAt = overrides.updatedAt ?? "2026-01-10T00:00:00Z";
+
+  return {
+    action: overrides.action ?? "opened",
+    pull_request: {
+      id: overrides.pullRequestId ?? Number(fixture.githubRepositoryId) + 700,
+      number,
+      title: "Fix unbounded logs",
+      body: "Rotate them.",
+      state,
+      user: actor(900_010, "bob"),
+      labels: [],
+      assignees: [],
+      comments: 0,
+      html_url: `https://github.com/fixture-org/fixture-repo/pull/${number}`,
+      created_at: "2026-01-05T00:00:00Z",
+      updated_at: updatedAt,
+      closed_at: state === "closed" ? updatedAt : null,
+      merged_at: null,
+      merge_commit_sha: null,
+      draft: false,
+      merged: false,
+      additions: 10,
+      deletions: 2,
+      changed_files: 3,
+      commits: 1,
+      review_comments: 0,
+      requested_reviewers: [],
+      base: { ref: "main" },
+      head: { ref: `feature-${number}` }
+    },
+    repository: {
+      id: Number(fixture.githubRepositoryId),
+      name: "fixture-repo",
+      full_name: "fixture-org/fixture-repo",
+      owner: { login: "fixture-org" }
+    },
+    installation: { id: Number(fixture.githubInstallationId) },
+    sender: actor(900_010, "bob")
+  };
+};
 
 describeIntegration("github webhook ingestion", () => {
   let modules: TestModules;
@@ -339,6 +409,196 @@ describeIntegration("github webhook ingestion", () => {
       where: { repositoryId: fixture.repositoryId }
     });
     assert.ok(contributor, "author must be recorded as a contributor");
+
+    await cleanup();
+  });
+
+  it("counts an issue as opened only once across replays", async () => {
+    const payload = issuePayload(fixture);
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await github.applyWebhookDelivery({
+        client: modules.prisma,
+        eventName: "issues",
+        action: "opened",
+        payload
+      });
+    }
+
+    const contributor = await modules.prisma.repositoryContributor.findFirst({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.ok(contributor);
+    assert.equal(
+      contributor.issuesOpened,
+      1,
+      "a repeated delivery is the same opened fact, not three new issues"
+    );
+
+    await cleanup();
+  });
+
+  it("counts a PR conversation as a pull request, never as an issue", async () => {
+    const payload = pullRequestPayload(fixture, {
+      number: 9,
+      pullRequestId: Number(fixture.githubRepositoryId) + 900
+    });
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await github.applyWebhookDelivery({
+        client: modules.prisma,
+        eventName: "pull_request",
+        action: "opened",
+        payload
+      });
+    }
+
+    const contributor = await modules.prisma.repositoryContributor.findFirst({
+      where: { repositoryId: fixture.repositoryId },
+      select: { issuesOpened: true, pullRequestsOpened: true }
+    });
+
+    assert.ok(contributor);
+    assert.equal(contributor.issuesOpened, 0);
+    assert.equal(
+      contributor.pullRequestsOpened,
+      1,
+      "a replayed PR event is the same opened fact"
+    );
+
+    await cleanup();
+  });
+
+  it("keeps one conversation row when a PR arrives through both payload shapes", async () => {
+    // GitHub's issue and pull_request REST objects for one conversation carry
+    // different numeric ids. Identity must therefore be (repositoryId, number).
+    const prId = Number(fixture.githubRepositoryId) + 700;
+    const issueId = prId + 1_000_000;
+
+    await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "pull_request",
+      action: "opened",
+      payload: pullRequestPayload(fixture, {
+        number: 7,
+        pullRequestId: prId
+      })
+    });
+
+    await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "issues",
+      action: "opened",
+      payload: issuePayload(fixture, {
+        number: 7,
+        issueId,
+        asPullRequest: true
+      })
+    });
+
+    const conversations = await modules.prisma.issue.findMany({
+      where: { repositoryId: fixture.repositoryId, number: 7 }
+    });
+
+    assert.equal(conversations.length, 1, "one PR conversation, one issue row");
+
+    const pull = await modules.prisma.pullRequest.findUnique({
+      where: {
+        repositoryId_githubPullRequestId: {
+          repositoryId: fixture.repositoryId,
+          githubPullRequestId: BigInt(prId)
+        }
+      }
+    });
+
+    assert.ok(pull);
+    assert.equal(pull.issueId, conversations[0].id);
+
+    // A comment delivered with the issue-facade id must attach to that same row.
+    await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "issue_comment",
+      action: "created",
+      payload: {
+        action: "created",
+        issue: (issuePayload(fixture, {
+          number: 7,
+          issueId,
+          asPullRequest: true
+        }).issue),
+        comment: {
+          id: 880_001,
+          body: "comment on the PR",
+          user: actor(900_020, "carol"),
+          html_url: "https://github.com/fixture-org/fixture-repo/pull/7#c1",
+          created_at: "2026-01-11T00:00:00Z",
+          updated_at: "2026-01-11T00:00:00Z"
+        },
+        repository: {
+          id: Number(fixture.githubRepositoryId),
+          name: "fixture-repo",
+          full_name: "fixture-org/fixture-repo",
+          owner: { login: "fixture-org" }
+        },
+        installation: { id: Number(fixture.githubInstallationId) }
+      }
+    });
+
+    const comments = await modules.prisma.issueComment.findMany({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(comments.length, 1);
+    assert.equal(comments[0].issueId, conversations[0].id);
+
+    await cleanup();
+  });
+
+  it("does not let an older pull_request payload reopen a closed PR", async () => {
+    const number = 8;
+    const pullRequestId = Number(fixture.githubRepositoryId) + 800;
+
+    await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "pull_request",
+      action: "closed",
+      payload: pullRequestPayload(fixture, {
+        action: "closed",
+        state: "closed",
+        number,
+        pullRequestId,
+        updatedAt: "2026-02-01T00:00:00Z"
+      })
+    });
+
+    await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "pull_request",
+      action: "opened",
+      payload: pullRequestPayload(fixture, {
+        action: "opened",
+        state: "open",
+        number,
+        pullRequestId,
+        updatedAt: "2026-01-10T00:00:00Z"
+      })
+    });
+
+    const issue = await modules.prisma.issue.findFirst({
+      where: { repositoryId: fixture.repositoryId, number }
+    });
+    const pull = await modules.prisma.pullRequest.findUnique({
+      where: {
+        repositoryId_githubPullRequestId: {
+          repositoryId: fixture.repositoryId,
+          githubPullRequestId: BigInt(pullRequestId)
+        }
+      }
+    });
+
+    assert.equal(issue?.state, "CLOSED", "stale issue state must be ignored");
+    assert.equal(pull?.state, "CLOSED", "stale PR state must not reopen the PR");
 
     await cleanup();
   });
@@ -647,6 +907,60 @@ describeIntegration("installation lifecycle", () => {
     });
     assert.equal(installation?.status, "ACTIVE");
     assert.equal(installation?.deletedAt, null);
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("applies installation events through the webhook dispatcher", async () => {
+    // Regression: these events were marked supported at ingest but fell through
+    // the dispatcher's default branch, so they were recorded as IGNORED and the
+    // installation state never changed.
+    const removed = await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "installation",
+      action: "deleted",
+      payload: installationPayload("deleted")
+    });
+
+    assert.equal(removed.outcome, "processed");
+
+    let installation = await modules.prisma.gitHubInstallation.findUnique({
+      where: { id: fixture.installationId }
+    });
+    assert.equal(installation?.status, "DELETED");
+    assert.ok(installation?.deletedAt);
+
+    const readded = await github.applyWebhookDelivery({
+      client: modules.prisma,
+      eventName: "installation_repositories",
+      action: "added",
+      payload: {
+        action: "added",
+        installation: { id: Number(fixture.githubInstallationId) },
+        repositories_added: [
+          {
+            id: Number(fixture.githubRepositoryId),
+            name: "fixture-repo",
+            full_name: "fixture-org/fixture-repo",
+            owner: { login: "fixture-org" }
+          }
+        ],
+        repositories_removed: []
+      }
+    });
+
+    assert.equal(readded.outcome, "processed");
+
+    const repository = await modules.prisma.repository.findUnique({
+      where: { id: fixture.repositoryId }
+    });
+    assert.equal(repository?.availability, "AVAILABLE");
+    assert.equal(repository?.isActive, true, "prior opt-in is restored on re-add");
+
+    installation = await modules.prisma.gitHubInstallation.findUnique({
+      where: { id: fixture.installationId }
+    });
+    assert.equal(installation?.status, "DELETED", "re-add does not revive the installation");
 
     await destroyFixture(modules.prisma, fixture);
   });

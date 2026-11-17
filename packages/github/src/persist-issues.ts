@@ -23,6 +23,11 @@ export interface UpsertContext {
 
 export interface UpsertIssueInput extends UpsertContext {
   issue: NormalizedIssue;
+  /**
+   * Set by `upsertPullRequest`: the same conversation is a pull request even
+   * when the payload shape itself has no `pull_request` marker.
+   */
+  isPullRequest?: boolean;
 }
 
 export interface UpsertedIssue {
@@ -185,17 +190,21 @@ export const upsertIssue = async (
   input: UpsertIssueInput
 ): Promise<UpsertedIssue> => {
   const { issue, organizationId, repositoryId } = input;
+  const isPullRequest = issue.isPullRequest || input.isPullRequest === true;
 
   const authorId = await upsertActorOrNull(client, issue.author);
   const milestoneId = issue.milestone
     ? await upsertMilestone(client, { organizationId, repositoryId }, issue.milestone)
     : null;
 
+  // Conversation identity is the repository-scoped number, not the REST object
+  // id: GitHub gives a pull request and its issue facade different ids even
+  // though they are the same conversation.
   const existing = await client.issue.findUnique({
     where: {
-      repositoryId_githubIssueId: {
+      repositoryId_number: {
         repositoryId,
-        githubIssueId: issue.githubIssueId
+        number: issue.number
       }
     },
     select: { id: true, remoteUpdatedAt: true }
@@ -220,9 +229,9 @@ export const upsertIssue = async (
 
   const row = await client.issue.upsert({
     where: {
-      repositoryId_githubIssueId: {
+      repositoryId_number: {
         repositoryId,
-        githubIssueId: issue.githubIssueId
+        number: issue.number
       }
     },
     create: {
@@ -244,6 +253,10 @@ export const upsertIssue = async (
       remoteClosedAt: issue.remoteClosedAt
     },
     update: {
+      // The id is metadata, not identity: an issues-payload delivery and a
+      // pull_request-payload delivery for the same conversation carry different
+      // GitHub object ids, and both must converge on this row.
+      githubIssueId: issue.githubIssueId,
       number: issue.number,
       title: issue.title,
       body: issue.body,
@@ -270,7 +283,11 @@ export const upsertIssue = async (
       repositoryId,
       actorId: authorId,
       seenAt: issue.remoteCreatedAt,
-      activity: issue.isPullRequest ? {} : { issuesOpened: 1 }
+      // Count only the first time this conversation is stored. Sync re-runs and
+      // every later issue event replay the same "opened" fact; incrementing on
+      // each call would inflate the contributor distribution without bound.
+      activity:
+        existing === null && !isPullRequest ? { issuesOpened: 1 } : {}
     });
   }
 
@@ -348,7 +365,15 @@ export const upsertPullRequest = async (
   const { organizationId, repositoryId, pullRequest } = input;
 
   // The shared Issue row is written first; a PR is never a separate identity.
-  const { issueId } = await upsertIssue(client, input);
+  // The explicit flag keeps contributor activity accurate: a `pull_request`
+  // payload has no issue-facade marker, so without it the PR would also count
+  // as an opened issue.
+  const { issueId } = await upsertIssue(client, {
+    organizationId,
+    repositoryId,
+    issue: input.issue,
+    isPullRequest: true
+  });
 
   const existing = await client.pullRequest.findUnique({
     where: {
@@ -357,8 +382,27 @@ export const upsertPullRequest = async (
         githubPullRequestId: pullRequest.githubPullRequestId
       }
     },
-    select: { id: true }
+    select: { id: true, remoteUpdatedAt: true, deletedAt: true }
   });
+
+  // Out-of-order safety, mirroring `upsertIssue`: a late "opened" delivery must
+  // never reopen a PR that a newer "closed"/"merged" delivery already updated.
+  const stale =
+    existing !== null &&
+    input.issue.remoteUpdatedAt.getTime() < existing.remoteUpdatedAt.getTime();
+
+  if (existing && stale) {
+    // The resource still exists upstream, so a tombstone may be cleared, but no
+    // lifecycle, diffstat or reviewer state may move backwards.
+    if (input.issue.state !== "CLOSED" && existing.deletedAt !== null) {
+      await client.pullRequest.update({
+        where: { id: existing.id },
+        data: { deletedAt: null }
+      });
+    }
+
+    return { issueId, pullRequestId: existing.id };
+  }
 
   const authorId = await upsertActorOrNull(client, input.issue.author);
 
@@ -470,12 +514,12 @@ const syncRequestedReviewers = async (
 /** Tombstones an issue that was deleted upstream. History is preserved. */
 export const tombstoneIssue = async (
   client: DbClient,
-  input: { repositoryId: string; githubIssueId: bigint; deletedAt: Date }
+  input: { repositoryId: string; number: number; deletedAt: Date }
 ): Promise<void> => {
   await client.issue.updateMany({
     where: {
       repositoryId: input.repositoryId,
-      githubIssueId: input.githubIssueId
+      number: input.number
     },
     data: { deletedAt: input.deletedAt }
   });

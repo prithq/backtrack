@@ -38,6 +38,10 @@ import {
 } from "./persist-comments.js";
 import { touchContributor, upsertPushCommit } from "./persist-commits.js";
 import {
+  applyInstallationEvent,
+  applyInstallationRepositoriesEvent
+} from "./persist-installations.js";
+import {
   resolveRepository,
   type DbClient,
   type ResolvedRepository
@@ -238,7 +242,7 @@ const applyIssuesEvent = async (
     await client.$transaction(async (tx) => {
       await tombstoneIssue(tx, {
         repositoryId: repository.id,
-        githubIssueId: issue.githubIssueId,
+        number: issue.number,
         deletedAt: new Date()
       });
     });
@@ -351,7 +355,7 @@ const applyPullRequestEvent = async (
     await client.$transaction(async (tx) => {
       await tombstoneIssue(tx, {
         repositoryId: repository.id,
-        githubIssueId: BigInt(pr.id),
+        number: pr.number,
         deletedAt: new Date()
       });
       await tx.pullRequest.updateMany({
@@ -667,8 +671,8 @@ const applyPushEvent = async (
 /**
  * Dispatch table.
  *
- * Installation events are applied by the installation service because they
- * change availability rather than domain data; `unsupported` is a recorded
+ * Installation events change repository availability rather than domain data,
+ * so they delegate to the installation service. `unsupported` is a recorded
  * outcome, never an error.
  */
 export const applyWebhookDelivery = async (
@@ -677,6 +681,23 @@ export const applyWebhookDelivery = async (
   const { client, eventName, action, payload } = context;
 
   switch (eventName) {
+    case "installation": {
+      const result = await applyInstallationEvent(client, { action, payload });
+
+      return result.outcome === "processed"
+        ? { outcome: "processed", detail: result.detail }
+        : { outcome: "ignored", reason: result.reason };
+    }
+    case "installation_repositories": {
+      const result = await applyInstallationRepositoriesEvent(client, {
+        action,
+        payload
+      });
+
+      return result.outcome === "processed"
+        ? { outcome: "processed", detail: result.detail }
+        : { outcome: "ignored", reason: result.reason };
+    }
     case "issues":
       return applyIssuesEvent(client, action, payload);
     case "issue_comment":
