@@ -206,8 +206,12 @@ advance only after the whole run succeeds, so a failed run cannot skip data.
 The default history window is 90 days (`GITHUB_SYNC_WINDOW_DAYS=90`).
 
 A pull request is stored as an `Issue` row plus a `PullRequest` extension keyed on
-the same `issueId`. The issues endpoint returns PR-backed issues too, and they are
-skipped in the issue phase so nothing is stored twice.
+the same `issueId`. A conversation's identity is `(repositoryId, number)`, not
+GitHub's REST object id: GitHub assigns a pull request and its issue facade
+different numeric ids even though they are one conversation. The issues endpoint
+returns PR-backed issues too, and they are skipped in the issue phase so nothing
+is stored twice. When an `issues`-shaped delivery and a `pull_request` delivery
+both describe the same number, they converge on the same row.
 
 ### Incremental
 
@@ -235,8 +239,10 @@ a **soft removal**:
   all survive.
 
 Reinstalling the same installation reattaches to the same rows (matched by GitHub
-numeric id) and restores the user's prior opt-in. Re-adding a repository does the
-same. No duplicates are created because uniqueness is
+numeric id) and restores the user's prior opt-in. The browser reconnect callback
+does the same: it clears the tombstone and restores repositories, but only for an
+installation that was actually removed or suspended. Re-adding a repository does
+the same. No duplicates are created because uniqueness is
 `(organizationId, githubRepositoryId)`.
 
 ---
@@ -247,14 +253,14 @@ All values are deterministic queries over persisted rows. No LLM, no scoring.
 
 | Metric | Definition |
 | --- | --- |
-| `openIssues` | issues with `state = OPEN` and no tombstone |
-| `closedIssuesInPeriod` | issues closed inside the window |
-| `staleOpenIssues` | open and untouched for `METRICS_STALE_ISSUE_DAYS` (default 30) — inactivity, not age |
-| `unassignedOpenIssues` | open with no assignees |
+| `openIssues` | issues with `state = OPEN` and no tombstone, excluding PR-backed conversations |
+| `closedIssuesInPeriod` | issues closed inside the window, excluding PR-backed conversations |
+| `staleOpenIssues` | open and untouched for `METRICS_STALE_ISSUE_DAYS` (default 30) — inactivity, not age; excluding PR-backed conversations |
+| `unassignedOpenIssues` | open with no assignees, excluding PR-backed conversations |
 | `openPullRequests` | PRs with `state = OPEN` |
 | `draftPullRequests` | open and `draft = true` |
 | `staleOpenPullRequests` | open and untouched for `METRICS_STALE_PULL_REQUEST_DAYS` (default 14) |
-| `avgIssueFirstResponseSeconds` | mean (creation → first comment) by a human who is not the author; bots excluded |
+| `avgIssueFirstResponseSeconds` | mean (creation → first comment) by a human who is not the author; bots excluded and PR-backed conversations excluded |
 | `avgPullRequestFirstReviewSeconds` | mean (creation → first submitted review) by a human who is not the author; bots and pending reviews excluded |
 | `avgPullRequestMergeCycleSeconds` | mean (creation → `mergedAt`) for PRs merged in the window |
 | `activeContributors30d` | distinct non-bot actors with activity in the last `METRICS_ACTIVE_CONTRIBUTOR_DAYS` (default 30) |

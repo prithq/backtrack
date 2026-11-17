@@ -259,6 +259,80 @@ describeIntegration("maintenance metrics", () => {
     await destroyFixture(modules.prisma, fixture);
   });
 
+  it("excludes pull-request-backed conversations from issue metrics", async () => {
+    const alice = await createActor(910_201, "alice");
+    const dave = await createActor(910_202, "dave");
+
+    // Real issues: one open, one closed in-window, one stale.
+    await seedIssue({
+      number: 1,
+      state: "OPEN",
+      createdAt: new Date(NOW.getTime() - 10 * DAY_MS),
+      updatedAt: new Date(NOW.getTime() - 1 * DAY_MS),
+      authorId: alice
+    });
+    await seedIssue({
+      number: 3,
+      state: "CLOSED",
+      createdAt: new Date(NOW.getTime() - 20 * DAY_MS),
+      updatedAt: new Date(NOW.getTime() - 2 * DAY_MS),
+      closedAt: new Date(NOW.getTime() - 2 * DAY_MS),
+      authorId: alice
+    });
+    await seedIssue({
+      number: 5,
+      state: "OPEN",
+      createdAt: new Date(NOW.getTime() - 60 * DAY_MS),
+      updatedAt: new Date(NOW.getTime() - 40 * DAY_MS),
+      authorId: alice
+    });
+
+    // PR-backed conversations with the same shapes must not contribute.
+    await seedPullRequest({
+      number: 2,
+      state: "OPEN",
+      createdAt: new Date(NOW.getTime() - 10 * DAY_MS),
+      updatedAt: new Date(NOW.getTime() - 1 * DAY_MS),
+      authorId: alice
+    });
+    await seedPullRequest({
+      number: 4,
+      state: "CLOSED",
+      createdAt: new Date(NOW.getTime() - 20 * DAY_MS),
+      updatedAt: new Date(NOW.getTime() - 2 * DAY_MS),
+      authorId: alice
+    });
+    const stalePull = await seedPullRequest({
+      number: 6,
+      state: "OPEN",
+      createdAt: new Date(NOW.getTime() - 60 * DAY_MS),
+      updatedAt: new Date(NOW.getTime() - 40 * DAY_MS),
+      authorId: alice
+    });
+
+    // A comment on a PR must not create an issue first-response sample.
+    await seedComment({
+      issueId: stalePull.issueId,
+      githubId: 9_500_001,
+      authorId: dave,
+      createdAt: new Date(NOW.getTime() - 39 * DAY_MS)
+    });
+
+    const metrics = await calculate();
+
+    assert.equal(metrics.openIssues, 2, "only real issues count");
+    assert.equal(metrics.closedIssuesInPeriod, 1);
+    assert.equal(metrics.staleOpenIssues, 1);
+    assert.equal(metrics.unassignedOpenIssues, 2);
+    assert.equal(
+      metrics.avgIssueFirstResponseSeconds,
+      null,
+      "a PR comment is not an issue first response"
+    );
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
   it("defines stale issues by inactivity, not creation age", async () => {
     const alice = await createActor(910_101, "alice");
 

@@ -109,7 +109,13 @@ export const calculateRepositoryMetrics = async (
   );
 
   const openIssues = await client.issue.count({
-    where: { repositoryId, state: "OPEN", deletedAt: null }
+    where: {
+      repositoryId,
+      state: "OPEN",
+      deletedAt: null,
+      // A PR-backed issue is a conversation, but it is not an issue metric.
+      pullRequest: { is: null }
+    }
   });
 
   const closedIssuesInPeriod = await client.issue.count({
@@ -117,6 +123,7 @@ export const calculateRepositoryMetrics = async (
       repositoryId,
       state: "CLOSED",
       deletedAt: null,
+      pullRequest: { is: null },
       remoteClosedAt: {
         not: null,
         ...(periodStart ? { gte: periodStart } : {}),
@@ -130,6 +137,7 @@ export const calculateRepositoryMetrics = async (
       repositoryId,
       state: "OPEN",
       deletedAt: null,
+      pullRequest: { is: null },
       remoteUpdatedAt: { lt: staleIssueBefore }
     }
   });
@@ -139,6 +147,7 @@ export const calculateRepositoryMetrics = async (
       repositoryId,
       state: "OPEN",
       deletedAt: null,
+      pullRequest: { is: null },
       assignees: { none: {} }
     }
   });
@@ -254,6 +263,7 @@ const averageFirstIssueResponse = async (
     where: {
       repositoryId,
       deletedAt: null,
+      pullRequest: { is: null },
       ...(periodStart
         ? { remoteCreatedAt: { gte: periodStart, lte: now } }
         : { remoteCreatedAt: { lte: now } })
