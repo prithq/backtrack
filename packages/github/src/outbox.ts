@@ -1,6 +1,7 @@
 import { Prisma, prisma, type PrismaClient } from "@backtrack/database";
 
 import { logger } from "@backtrack/logger";
+import { z } from "zod";
 
 /**
  * Transactional inbox + outbox.
@@ -17,8 +18,23 @@ import { logger } from "@backtrack/logger";
 
 /** Outbox event types dispatched by the worker. */
 export const OUTBOX_EVENT_TYPES = {
-  processWebhookDelivery: "webhook.delivery.received"
+  processWebhookDelivery: "webhook.delivery.received",
+  requestSync: "github.sync.requested"
 } as const;
+
+/**
+ * Payload of a user-triggered sync intent. It carries database identifiers
+ * only; the dispatcher re-reads the repository and SyncRun before enqueuing.
+ */
+export const syncRequestOutboxPayloadSchema = z.object({
+  repositoryId: z.string().min(1).max(128),
+  syncRunId: z.string().min(1).max(128),
+  syncType: z.enum(["initial", "incremental"])
+});
+
+export type SyncRequestOutboxPayload = z.infer<
+  typeof syncRequestOutboxPayloadSchema
+>;
 
 export interface RecordDeliveryInput {
   deliveryId: string;

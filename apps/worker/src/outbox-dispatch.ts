@@ -4,7 +4,9 @@ import {
   claimDueOutboxEvents as claimOutboxRows,
   markOutboxPublished,
   OUTBOX_EVENT_TYPES,
-  releaseOutboxForRetry
+  releaseOutboxForRetry,
+  syncRequestOutboxPayloadSchema,
+  type ClaimedOutboxEvent
 } from "@backtrack/github";
 import { buildJobId, enqueue, JOB_NAMES, parseJobPayload } from "@backtrack/queue";
 import { z } from "zod";
@@ -72,6 +74,84 @@ export const enqueueWebhookDelivery = async (
 };
 
 /**
+ * Releases a claimed row after a dispatch failure so it can be retried
+ * promptly instead of waiting for the lock TTL to expire.
+ */
+export const releaseClaimedOutboxEvent = async (
+  event: ClaimedOutboxEvent,
+  error: unknown
+): Promise<void> => {
+  await releaseOutboxForRetry(prisma, {
+    id: event.id,
+    error: error instanceof Error ? error.message : "unknown dispatch error",
+    attempts: event.attempts
+  });
+};
+
+/**
+ * Publishes one user-triggered sync intent.
+ *
+ * The job id is derived from the SyncRun id, so a dispatcher crash between
+ * `queue.add` and `markOutboxPublished` can only resubmit the same job, and the
+ * sync processor converges on the same run row.
+ */
+export const enqueueSyncRequest = async (input: {
+  outboxEventId: string;
+  payload: unknown;
+}): Promise<void> => {
+  const parsed = syncRequestOutboxPayloadSchema.safeParse(input.payload);
+
+  if (!parsed.success) {
+    throw new Error("Outbox payload is malformed");
+  }
+
+  const { repositoryId, syncRunId, syncType } = parsed.data;
+  const jobName =
+    syncType === "initial"
+      ? JOB_NAMES.initialRepositorySync
+      : JOB_NAMES.incrementalRepositorySync;
+
+  await enqueue(
+    jobName,
+    { repositoryId, syncRunId },
+    { jobId: buildJobId("sync", syncRunId) }
+  );
+
+  await markOutboxPublished(prisma, input.outboxEventId);
+};
+
+/**
+ * Publishes a claimed outbox row according to its event type.
+ *
+ * Callers own the failure policy (retry, backoff, dead-letter); this function
+ * only translates a durable intent into a queue job.
+ */
+export const dispatchOutboxEvent = async (
+  event: ClaimedOutboxEvent
+): Promise<void> => {
+  if (event.eventType === OUTBOX_EVENT_TYPES.processWebhookDelivery) {
+    await enqueueWebhookDelivery({
+      outboxEventId: event.id,
+      dedupeKey: event.dedupeKey,
+      payload: event.payload
+    });
+
+    return;
+  }
+
+  if (event.eventType === OUTBOX_EVENT_TYPES.requestSync) {
+    await enqueueSyncRequest({
+      outboxEventId: event.id,
+      payload: event.payload
+    });
+
+    return;
+  }
+
+  throw new Error(`Unsupported outbox event type: ${event.eventType}`);
+};
+
+/**
  * Dispatches every due outbox row. Used by the periodic scheduler and by the
  * immediate hint path.
  */
@@ -84,35 +164,19 @@ export const dispatchDueOutboxEvents = async (
   });
 
   for (const event of claimed) {
-    if (event.eventType !== OUTBOX_EVENT_TYPES.processWebhookDelivery) {
-      logger.warn(
-        { eventType: event.eventType, outboxEventId: event.id },
-        "Unknown outbox event type"
-      );
-
-      await releaseOutboxForRetry(prisma, {
-        id: event.id,
-        error: `unknown event type: ${event.eventType}`,
-        attempts: 5
-      });
-
-      continue;
-    }
-
     try {
-      await enqueueWebhookDelivery({
-        outboxEventId: event.id,
-        dedupeKey: event.dedupeKey,
-        payload: event.payload
-      });
+      await dispatchOutboxEvent(event);
     } catch (error) {
       logger.error(
         {
           outboxEventId: event.id,
+          eventType: event.eventType,
           err: { message: error instanceof Error ? error.message : "unknown" }
         },
-        "Outbox publish failed; will retry"
+        "Outbox publish failed; releasing row for retry"
       );
+
+      await releaseClaimedOutboxEvent(event, error);
     }
   }
 

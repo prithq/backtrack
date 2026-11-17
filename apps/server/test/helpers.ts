@@ -76,6 +76,9 @@ if (hasTestDatabase) {
   process.env.DATABASE_URL = TEST_DATABASE_URL;
   // Migrations/queries through the Prisma client use the same scratch DB.
   process.env.DIRECT_URL = TEST_DATABASE_URL;
+  // Queue producers read REDIS_URL at import time. Point them at the same Redis
+  // the test readiness checks use, never at a developer's or shared instance.
+  process.env.REDIS_URL = TEST_REDIS_URL;
   process.env.NODE_ENV = "test";
   process.env.LOG_LEVEL = "silent";
   process.env.BETTER_AUTH_SECRET =

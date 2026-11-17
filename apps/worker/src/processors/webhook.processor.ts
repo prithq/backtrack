@@ -16,7 +16,8 @@ import {
 
 import {
   claimDueOutboxEvents,
-  enqueueWebhookDelivery
+  dispatchOutboxEvent,
+  releaseClaimedOutboxEvent
 } from "../outbox-dispatch.js";
 
 /**
@@ -46,17 +47,20 @@ export const dispatchOutboxJob = async (job: Job): Promise<void> => {
 
   for (const event of claimed) {
     try {
-      await enqueueWebhookDelivery({
-        outboxEventId: event.id,
-        dedupeKey: event.dedupeKey,
-        payload: event.payload
-      });
+      await dispatchOutboxEvent(event);
     } catch (error) {
-      // The row stays PENDING with backoff, so no accepted webhook is lost.
+      // Release the claim with backoff so no accepted webhook is lost and the
+      // retry does not wait for the lock TTL.
       logger.error(
-        { err: { message: error instanceof Error ? error.message : "unknown" } },
+        {
+          outboxEventId: event.id,
+          eventType: event.eventType,
+          err: { message: error instanceof Error ? error.message : "unknown" }
+        },
         "Outbox dispatch failed; row released for retry"
       );
+
+      await releaseClaimedOutboxEvent(event, error);
     }
   }
 };

@@ -146,10 +146,12 @@ export {
   OUTBOX_EVENT_TYPES,
   recordDelivery,
   releaseOutboxForRetry,
+  syncRequestOutboxPayloadSchema,
   type ClaimedOutboxEvent,
   type ClaimOptions,
   type RecordDeliveryInput,
-  type RecordDeliveryResult
+  type RecordDeliveryResult,
+  type SyncRequestOutboxPayload
 } from "./outbox.js";
 
 export {
@@ -163,6 +165,7 @@ export {
 export {
   applyInstallationEvent,
   applyInstallationRepositoriesEvent,
+  restoreInstallationRepositories,
   upsertRepositoryFromGitHub,
   type InstallationEventInput,
   type InstallationEventOutcome,

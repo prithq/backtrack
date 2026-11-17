@@ -148,7 +148,7 @@ export const applyInstallationEvent = async (
           }
         });
 
-        await restoreRepositories(tx, existing.id);
+        await restoreInstallationRepositories(tx, existing.id);
       });
 
       return {
@@ -168,8 +168,12 @@ export const applyInstallationEvent = async (
 /**
  * Restores repositories after an unsuspend/reinstall. Opt-in is restored only
  * for repositories the user had explicitly activated before removal.
+ *
+ * Exported so the installation-callback path can reuse exactly the same rules:
+ * a browser reconnect and a GitHub `installation.created` delivery must never
+ * diverge.
  */
-const restoreRepositories = async (
+export const restoreInstallationRepositories = async (
   client: Prisma.TransactionClient,
   installationId: string
 ): Promise<void> => {

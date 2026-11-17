@@ -1,4 +1,5 @@
 import { prisma } from "@backtrack/database";
+import { OUTBOX_EVENT_TYPES } from "@backtrack/github";
 import { logger } from "@backtrack/logger";
 import type { Request } from "express";
 import { z } from "zod";
@@ -21,7 +22,7 @@ import { parseInput } from "../../http/validate.js";
  * an API instance can run without a Redis connection at all.
  */
 
-export const OUTBOX_SYNC_EVENT = "github.sync.requested";
+export const OUTBOX_SYNC_EVENT = OUTBOX_EVENT_TYPES.requestSync;
 
 const SYNC_TYPE_TO_EVENT: Record<"INITIAL" | "INCREMENTAL", string> = {
   INITIAL: "initial",
