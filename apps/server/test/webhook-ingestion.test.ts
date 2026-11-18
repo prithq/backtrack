@@ -216,7 +216,7 @@ describeIntegration("github webhook ingestion", () => {
   let fixture: Fixture;
 
   before(async () => {
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     github = await loadGithub();
     modules = await loadModules();
     api = await startApi(modules);
@@ -814,7 +814,7 @@ describeIntegration("installation lifecycle", () => {
   let fixture: Fixture;
 
   before(async () => {
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     github = await loadGithub();
     modules = await loadModules();
   });

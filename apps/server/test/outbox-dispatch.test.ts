@@ -37,7 +37,7 @@ describeIntegration("user-triggered sync dispatch", () => {
   let queue: Queue;
 
   before(async () => {
-    assertIntegrationPrerequisites({ requireRedis: true });
+    await assertIntegrationPrerequisites({ requireRedis: true });
 
     modules = await loadModules();
 

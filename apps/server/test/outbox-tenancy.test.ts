@@ -88,7 +88,7 @@ describeIntegration("transactional outbox", () => {
   let fixture: Fixture;
 
   before(async () => {
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     github = await loadGithub();
     modules = await loadModules();
   });
@@ -410,7 +410,7 @@ describeIntegration("api tenant isolation", () => {
   const createdUserIds: string[] = [];
 
   before(async () => {
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     github = await loadGithub();
     modules = await loadModules();
     api = await startApi(modules);

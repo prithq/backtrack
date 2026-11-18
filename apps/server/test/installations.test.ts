@@ -48,7 +48,7 @@ describeIntegration("installation callback reconnect", () => {
   let fixture: Fixture;
 
   before(async () => {
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     github = await loadGithub();
     modules = await loadModules();
   });

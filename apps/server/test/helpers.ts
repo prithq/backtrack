@@ -32,10 +32,14 @@ export const TEST_REDIS_URL =
  * Throws when integration mode is requested but its prerequisites are absent.
  * Called from each suite's `before` hook so the failure is attributed to that
  * suite rather than to an import.
+ *
+ * `requireRedis` performs a real ping, not just a URL check: a configured but
+ * unreachable Redis must fail the run instead of letting every Redis-backed
+ * case skip and report zero failures.
  */
-export const assertIntegrationPrerequisites = (options?: {
+export const assertIntegrationPrerequisites = async (options?: {
   requireRedis?: boolean;
-}): void => {
+}): Promise<void> => {
   if (!REQUIRE_INTEGRATION) {
     return;
   }
@@ -46,10 +50,23 @@ export const assertIntegrationPrerequisites = (options?: {
     );
   }
 
-  if (options?.requireRedis && !TEST_REDIS_URL) {
-    throw new Error(
-      "REQUIRE_INTEGRATION is set but no Redis URL is configured (TEST_REDIS_URL)."
-    );
+  if (options?.requireRedis) {
+    if (!TEST_REDIS_URL) {
+      throw new Error(
+        "REQUIRE_INTEGRATION is set but no Redis URL is configured (TEST_REDIS_URL)."
+      );
+    }
+
+    const { checkRedisReadiness } = await import("@backtrack/queue");
+    const readiness = await checkRedisReadiness(2_000);
+
+    if (!readiness.ok) {
+      throw new Error(
+        `REQUIRE_INTEGRATION is set but Redis is not reachable at TEST_REDIS_URL: ${
+          readiness.error ?? "unknown error"
+        }`
+      );
+    }
   }
 };
 

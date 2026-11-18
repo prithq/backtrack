@@ -274,7 +274,7 @@ describeIntegration("repository synchronization", () => {
   let fixture: Fixture;
 
   before(async () => {
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     github = await loadGithub();
     modules = await loadModules();
   });
@@ -669,7 +669,7 @@ describeIntegration("sync run checkpoints", () => {
   let fixture: Fixture;
 
   before(async () => {
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     github = await loadGithub();
     modules = await loadModules();
   });

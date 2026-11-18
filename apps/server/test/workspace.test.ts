@@ -25,7 +25,7 @@ describeIntegration("workspace authorization", () => {
 
   before(async () => {
     // Fails loudly when REQUIRE_INTEGRATION=1 but no scratch database is set.
-    assertIntegrationPrerequisites();
+    await assertIntegrationPrerequisites();
     modules = await loadModules();
     const { prisma } = modules;
 

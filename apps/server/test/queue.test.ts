@@ -3,6 +3,8 @@ import { after, before, describe, it } from "node:test";
 
 import { Queue, Worker } from "bullmq";
 
+import { assertIntegrationPrerequisites } from "./helpers.js";
+
 import {
   buildJobId,
   createRedisConnection,
@@ -135,6 +137,10 @@ describe("queue redis integration", () => {
   let queue: Queue;
 
   before(async () => {
+    // In required-integration mode an unreachable Redis must fail the run, not
+    // turn every Redis case into a skip. In normal mode the cases below skip.
+    await assertIntegrationPrerequisites({ requireRedis: true });
+
     reachable = await canReachRedis();
 
     if (reachable) {
