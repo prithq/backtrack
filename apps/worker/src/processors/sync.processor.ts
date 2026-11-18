@@ -67,7 +67,9 @@ const loadRepositoryRef = async (
     fullName: repository.fullName,
     ownerLogin: repository.ownerLogin,
     name: repository.name,
-    availability: repository.availability
+    availability: repository.availability,
+    installationStatus: repository.installation.status,
+    installationDeletedAt: repository.installation.deletedAt
   };
 };
 
@@ -82,20 +84,36 @@ const execute = async (context: RunContext): Promise<void> => {
     return;
   }
 
-  // A removed or suspended repository must not be synchronized further.
-  if (repository.availability === "REMOVED") {
+  // A removed or suspended repository, or one whose installation is no longer
+  // active, must not be synchronized further.
+  const installationInactive =
+    repository.installationStatus !== undefined &&
+    repository.installationStatus !== "ACTIVE";
+  const installationRemoved = repository.installationDeletedAt != null;
+
+  if (
+    repository.availability !== "AVAILABLE" ||
+    installationInactive ||
+    installationRemoved
+  ) {
+    const reason = installationRemoved
+      ? "installation was removed"
+      : installationInactive
+        ? "installation is suspended"
+        : "repository is no longer available through its installation";
+
     await prisma.syncRun.update({
       where: { id: context.syncRunId },
       data: {
         status: "CANCELLED",
         completedAt: new Date(),
-        error: "repository is no longer available through its installation"
+        error: reason
       }
     });
 
     logger.info(
-      { repositoryId: repository.id },
-      "Sync cancelled: repository removed from installation"
+      { repositoryId: repository.id, reason },
+      "Sync cancelled: repository is unavailable"
     );
     return;
   }

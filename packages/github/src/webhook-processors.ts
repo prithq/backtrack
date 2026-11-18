@@ -153,6 +153,22 @@ const requireRepository = async (
     throw new IgnorableDelivery("installation was removed");
   }
 
+  // Lifecycle guard: a delivery that arrived after the installation was
+  // suspended/deleted, after the repository was removed, or after it was
+  // archived must not mutate stored domain data. GitHub may redeliver an old
+  // event long after the state changed; retrying cannot make it valid.
+  if (repository.installationStatus !== "ACTIVE") {
+    throw new IgnorableDelivery("installation is not active");
+  }
+
+  if (repository.availability !== "AVAILABLE") {
+    throw new IgnorableDelivery("repository is not available");
+  }
+
+  if (repository.isArchived) {
+    throw new IgnorableDelivery("repository is archived");
+  }
+
   return repository;
 };
 

@@ -856,6 +856,98 @@ describeIntegration("installation lifecycle", () => {
     await destroyFixture(modules.prisma, fixture);
   });
 
+  it("ignores late repository webhooks after the installation is deleted", async () => {
+    await github.applyInstallationEvent(modules.prisma, {
+      action: "deleted",
+      payload: installationPayload("deleted")
+    });
+
+    await assert.rejects(
+      () =>
+        github.applyWebhookDelivery({
+          client: modules.prisma,
+          eventName: "issues",
+          action: "opened",
+          payload: issuePayload(fixture)
+        }),
+      (error: unknown) => {
+        assert.equal((error as { name?: string }).name, "IgnorableDelivery");
+        assert.match(
+          (error as { message?: string }).message ?? "",
+          /installation/
+        );
+        return true;
+      }
+    );
+
+    const issues = await modules.prisma.issue.count({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(issues, 0, "a removed installation must reject late mutations");
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("ignores late repository webhooks while the installation is suspended", async () => {
+    await github.applyInstallationEvent(modules.prisma, {
+      action: "suspend",
+      payload: installationPayload("suspend")
+    });
+
+    await assert.rejects(
+      () =>
+        github.applyWebhookDelivery({
+          client: modules.prisma,
+          eventName: "pull_request",
+          action: "opened",
+          payload: pullRequestPayload(fixture)
+        }),
+      (error: unknown) => {
+        assert.equal((error as { name?: string }).name, "IgnorableDelivery");
+        return true;
+      }
+    );
+
+    const pulls = await modules.prisma.pullRequest.count({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(pulls, 0, "a suspended installation must reject late mutations");
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("ignores late webhooks for an archived repository", async () => {
+    await modules.prisma.repository.update({
+      where: { id: fixture.repositoryId },
+      data: { isArchived: true }
+    });
+
+    await assert.rejects(
+      () =>
+        github.applyWebhookDelivery({
+          client: modules.prisma,
+          eventName: "issues",
+          action: "opened",
+          payload: issuePayload(fixture)
+        }),
+      (error: unknown) => {
+        assert.equal((error as { name?: string }).name, "IgnorableDelivery");
+        assert.match((error as { message?: string }).message ?? "", /archived/);
+        return true;
+      }
+    );
+
+    const issues = await modules.prisma.issue.count({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(issues, 0);
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
   it("restores the same rows on reinstall without duplicates", async () => {
     await github.applyInstallationEvent(modules.prisma, {
       action: "deleted",

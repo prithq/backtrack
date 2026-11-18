@@ -743,6 +743,43 @@ describeIntegration("sync run checkpoints", () => {
     await destroyFixture(modules.prisma, fixture);
   });
 
+  it("cancels a queued sync when the repository is no longer available", async () => {
+    await modules.prisma.repository.update({
+      where: { id: fixture.repositoryId },
+      data: { availability: "REMOVED", isActive: false }
+    });
+
+    const syncRun = await modules.prisma.syncRun.create({
+      data: {
+        organizationId: fixture.organizationId,
+        repositoryId: fixture.repositoryId,
+        type: "INITIAL",
+        status: "PENDING"
+      },
+      select: { id: true }
+    });
+
+    const processor = await import(
+      "../../worker/src/processors/sync.processor.ts"
+    );
+
+    await processor.initialSyncJob({
+      data: {
+        repositoryId: fixture.repositoryId,
+        syncRunId: syncRun.id
+      }
+    } as never);
+
+    const cancelled = await modules.prisma.syncRun.findUniqueOrThrow({
+      where: { id: syncRun.id }
+    });
+
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.match(cancelled.error ?? "", /no longer available/);
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
   it("refuses to synchronize a removed repository", async () => {
     await modules.prisma.repository.update({
       where: { id: fixture.repositoryId },
