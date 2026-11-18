@@ -82,6 +82,11 @@ const envSchema = z.object({
   /// small clock skew or late delivery cannot skip an update.
   GITHUB_SYNC_OVERLAP_HOURS: z.coerce.number().int().min(0).max(72).default(6),
 
+  /// Maximum dispatch attempts for one outbox row. When the next attempt would
+  /// reach this limit the row becomes FAILED and is no longer claimed, so a
+  /// permanently broken payload cannot spin forever.
+  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(8),
+
   /// How often active repositories are considered for reconciliation.
   GITHUB_RECONCILE_INTERVAL_HOURS: z.coerce
     .number()
@@ -89,6 +94,34 @@ const envSchema = z.object({
     .min(1)
     .max(168)
     .default(6),
+
+  /// Maximum repositories enqueued by one reconciliation sweep. The sweep
+  /// rotates by `reconcileAttemptedAt`, so failed repositories cannot starve
+  /// the rest.
+  GITHUB_RECONCILE_BATCH_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .default(25),
+
+  /// Maximum pull requests whose reviews/review comments are refreshed by one
+  /// sync run. Work is resumable per PR, so a large initial sync stays bounded.
+  GITHUB_REVIEW_BATCH_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .default(25),
+
+  /// Safety refresh for reviews whose PR `updated_at` did not change upstream.
+  /// PRs are re-read at least this often, oldest first, in bounded batches.
+  GITHUB_REVIEW_REFRESH_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(720)
+    .default(24),
 
   /// Maximum webhook payload size retained for replay, in megabytes.
   WEBHOOK_BODY_LIMIT_MB: z.coerce.number().min(0.1).max(25).default(2),
@@ -100,6 +133,16 @@ const envSchema = z.object({
     .min(1)
     .max(365)
     .default(14),
+
+  /// A worker that dies mid-delivery leaves the row in PROCESSING. After this
+  /// many minutes the retention sweep returns it to RECEIVED and schedules a
+  /// fresh dispatch, so the delivery cannot be stranded forever.
+  WEBHOOK_PROCESSING_STALE_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1_440)
+    .default(30),
 
   /// Stale thresholds used by deterministic maintenance metrics.
   METRICS_STALE_ISSUE_DAYS: z.coerce.number().int().min(1).max(365).default(30),
