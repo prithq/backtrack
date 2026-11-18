@@ -232,24 +232,85 @@ export const markOutboxPublished = async (
 };
 
 /**
+ * Mark a claimed event as terminally failed. Used for payloads that can never
+ * be dispatched (malformed) and for rows that exhausted their retry budget.
+ * The row is kept for inspection and is no longer claimable because the
+ * dispatcher only selects PENDING rows.
+ */
+export const failOutboxEvent = async (
+  client: PrismaClient,
+  input: { id: string; error: string }
+): Promise<void> => {
+  await client.outboxEvent.update({
+    where: { id: input.id },
+    data: {
+      status: "FAILED",
+      attempts: { increment: 1 },
+      lastError: input.error.slice(0, 1_000),
+      lockedAt: null,
+      lockedBy: null
+    }
+  });
+};
+
+/** A malformed outbox payload: retrying the same row can never succeed. */
+export class PermanentOutboxError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PermanentOutboxError";
+  }
+}
+
+/** Default retry budget when a caller does not supply a configured value. */
+export const OUTBOX_MAX_ATTEMPTS_DEFAULT = 8;
+
+export type OutboxReleaseOutcome = "retry" | "failed";
+
+/**
  * Releases a claim after a failed dispatch and schedules a retry with
- * exponential backoff. The event stays PENDING so no work is lost.
+ * exponential backoff. Once the attempt budget is exhausted the row becomes
+ * terminal `FAILED` instead of returning to PENDING forever.
  */
 export const releaseOutboxForRetry = async (
   client: PrismaClient,
-  input: { id: string; error: string; attempts: number }
-): Promise<void> => {
+  input: {
+    id: string;
+    error: string;
+    attempts: number;
+    maxAttempts?: number;
+  }
+): Promise<OutboxReleaseOutcome> => {
+  const maxAttempts = input.maxAttempts ?? OUTBOX_MAX_ATTEMPTS_DEFAULT;
+  const nextAttempts = input.attempts + 1;
+
+  if (nextAttempts >= maxAttempts) {
+    await client.outboxEvent.update({
+      where: { id: input.id },
+      data: {
+        status: "FAILED",
+        attempts: nextAttempts,
+        lastError: input.error.slice(0, 1_000),
+        lockedAt: null,
+        lockedBy: null
+      }
+    });
+
+    return "failed";
+  }
+
   const backoffMs = Math.min(1_000 * 2 ** input.attempts, 5 * 60_000);
 
   await client.outboxEvent.update({
     where: { id: input.id },
     data: {
       status: "PENDING",
-      attempts: { increment: 1 },
+      attempts: nextAttempts,
       availableAt: new Date(Date.now() + backoffMs),
       lastError: input.error.slice(0, 1_000),
       lockedAt: null,
       lockedBy: null
     }
   });
+
+  return "retry";
 };

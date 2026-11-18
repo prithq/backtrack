@@ -236,7 +236,7 @@ describeIntegration("transactional outbox", () => {
     await github.releaseOutboxForRetry(modules.prisma, {
       id: target.id,
       error: "simulated Redis outage",
-      attempts: 1
+      attempts: target.attempts
     });
 
     const row = await modules.prisma.outboxEvent.findUnique({
@@ -253,6 +253,114 @@ describeIntegration("transactional outbox", () => {
     await modules.prisma.outboxEvent.deleteMany({
       where: { dedupeKey: `webhook-delivery:${deliveryId}` }
     });
+    await modules.prisma.webhookDelivery.deleteMany({ where: { deliveryId } });
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("marks an outbox row FAILED when its retry budget is exhausted", async () => {
+    const deliveryId = randomUUID();
+
+    await github.recordDelivery(modules.prisma, {
+      deliveryId,
+      eventName: "issues",
+      action: "opened",
+      installationId: String(fixture.githubInstallationId),
+      githubInstallationId: fixture.githubInstallationId,
+      githubRepositoryId: fixture.githubRepositoryId,
+      payload: { action: "opened" },
+      payloadRetainedUntil: new Date(Date.now() + 86_400_000),
+      supported: true,
+      ignoreReason: null
+    });
+
+    const claimed = await github.claimDueOutboxEvents(modules.prisma, {
+      limit: 10,
+      lockedBy: "dispatcher-a"
+    });
+    const target = claimed.find((event) => event.dedupeKey.endsWith(deliveryId));
+
+    assert.ok(target);
+
+    const outcome = await github.releaseOutboxForRetry(modules.prisma, {
+      id: target.id,
+      error: "simulated permanent failure",
+      attempts: 1,
+      maxAttempts: 2
+    });
+
+    assert.equal(outcome, "failed");
+
+    const row = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { id: target.id }
+    });
+
+    assert.equal(row.status, "FAILED");
+    assert.equal(row.attempts, 2);
+    assert.equal(row.lockedAt, null);
+    assert.match(row.lastError ?? "", /permanent failure/);
+
+    const reclaimed = await github.claimDueOutboxEvents(modules.prisma, {
+      limit: 10,
+      lockedBy: "dispatcher-b"
+    });
+
+    assert.equal(
+      reclaimed.some((event) => event.id === target.id),
+      false,
+      "a terminal row must never be claimed again"
+    );
+
+    await modules.prisma.outboxEvent.deleteMany({
+      where: { dedupeKey: `webhook-delivery:${deliveryId}` }
+    });
+    await modules.prisma.webhookDelivery.deleteMany({ where: { deliveryId } });
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("fails a malformed outbox payload once, without double-releasing it", async () => {
+    const deliveryId = randomUUID();
+
+    await github.recordDelivery(modules.prisma, {
+      deliveryId,
+      eventName: "issues",
+      action: "opened",
+      installationId: String(fixture.githubInstallationId),
+      githubInstallationId: fixture.githubInstallationId,
+      githubRepositoryId: fixture.githubRepositoryId,
+      payload: { action: "opened" },
+      payloadRetainedUntil: new Date(Date.now() + 86_400_000),
+      supported: true,
+      ignoreReason: null
+    });
+
+    const outbox = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { dedupeKey: `webhook-delivery:${deliveryId}` }
+    });
+
+    // Corrupt the durable intent. It can never be translated into a job.
+    await modules.prisma.outboxEvent.update({
+      where: { id: outbox.id },
+      data: { payload: { unexpected: true }, status: "PENDING" }
+    });
+
+    const worker = await import("../../worker/src/outbox-dispatch.ts");
+    await worker.dispatchDueOutboxEvents();
+
+    const row = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { id: outbox.id }
+    });
+
+    assert.equal(row.status, "FAILED");
+    assert.equal(
+      row.attempts,
+      1,
+      "the malformed path must transition exactly once"
+    );
+    assert.match(row.lastError ?? "", /malformed/);
+
+    await modules.prisma.outboxEvent.delete({ where: { id: outbox.id } });
     await modules.prisma.webhookDelivery.deleteMany({ where: { deliveryId } });
 
     await destroyFixture(modules.prisma, fixture);

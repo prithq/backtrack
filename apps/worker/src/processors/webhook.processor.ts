@@ -52,17 +52,21 @@ export const dispatchOutboxJob = async (job: Job): Promise<void> => {
       await dispatchOutboxEvent(event);
     } catch (error) {
       // Release the claim with backoff so no accepted webhook is lost and the
-      // retry does not wait for the lock TTL.
+      // retry does not wait for the lock TTL. Permanent malformed payloads
+      // and exhausted retry budgets become FAILED instead of looping.
+      const outcome = await releaseClaimedOutboxEvent(event, error);
+
       logger.error(
         {
           outboxEventId: event.id,
           eventType: event.eventType,
+          outcome,
           err: { message: error instanceof Error ? error.message : "unknown" }
         },
-        "Outbox dispatch failed; row released for retry"
+        outcome === "failed"
+          ? "Outbox dispatch failed permanently"
+          : "Outbox dispatch failed; row released for retry"
       );
-
-      await releaseClaimedOutboxEvent(event, error);
     }
   }
 };

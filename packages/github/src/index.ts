@@ -142,13 +142,17 @@ export {
 
 export {
   claimDueOutboxEvents,
+  failOutboxEvent,
   markOutboxPublished,
   OUTBOX_EVENT_TYPES,
+  OUTBOX_MAX_ATTEMPTS_DEFAULT,
+  PermanentOutboxError,
   recordDelivery,
   releaseOutboxForRetry,
   syncRequestOutboxPayloadSchema,
   type ClaimedOutboxEvent,
   type ClaimOptions,
+  type OutboxReleaseOutcome,
   type RecordDeliveryInput,
   type RecordDeliveryResult,
   type SyncRequestOutboxPayload

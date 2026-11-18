@@ -1,12 +1,16 @@
 import { prisma } from "@backtrack/database";
+import { env } from "@backtrack/config";
 import { logger } from "@backtrack/logger";
 import {
   claimDueOutboxEvents as claimOutboxRows,
+  failOutboxEvent,
   markOutboxPublished,
   OUTBOX_EVENT_TYPES,
+  PermanentOutboxError,
   releaseOutboxForRetry,
   syncRequestOutboxPayloadSchema,
-  type ClaimedOutboxEvent
+  type ClaimedOutboxEvent,
+  type OutboxReleaseOutcome
 } from "@backtrack/github";
 import { buildJobId, enqueue, JOB_NAMES, parseJobPayload } from "@backtrack/queue";
 import { z } from "zod";
@@ -53,21 +57,26 @@ export const enqueueWebhookDelivery = async (
   const parsed = webhookOutboxPayloadSchema.safeParse(input.payload);
 
   if (!parsed.success) {
-    // A malformed outbox payload cannot ever be dispatched; mark it failed so it
-    // stops being claimed, and keep the error sanitized.
-    await releaseOutboxForRetry(prisma, {
-      id: input.outboxEventId,
-      error: "outbox payload is malformed",
-      attempts: 5
-    });
-
-    throw new Error("Outbox payload is malformed");
+    // A malformed outbox payload can never be dispatched. The caller owns the
+    // claim and marks this one FAILED exactly once; do not release it here or
+    // the row would transition twice.
+    throw new PermanentOutboxError("Outbox payload is malformed");
   }
 
   await enqueue(
     JOB_NAMES.processWebhookDelivery,
     { webhookDeliveryId: parsed.data.webhookDeliveryId },
-    { jobId: buildJobId("webhook", parsed.data.webhookDeliveryId) }
+    {
+      // The outbox row id is part of the job id so a durable recovery attempt
+      // is never deduplicated against an older failed/completed job for the
+      // same delivery. Re-claiming the same outbox row still produces the same
+      // id, so a dispatcher crash remains idempotent.
+      jobId: buildJobId(
+        "webhook",
+        parsed.data.webhookDeliveryId,
+        input.outboxEventId
+      )
+    }
   );
 
   await markOutboxPublished(prisma, input.outboxEventId);
@@ -75,16 +84,26 @@ export const enqueueWebhookDelivery = async (
 
 /**
  * Releases a claimed row after a dispatch failure so it can be retried
- * promptly instead of waiting for the lock TTL to expire.
+ * promptly instead of waiting for the lock TTL to expire. A permanent payload
+ * error, or exhausting `OUTBOX_MAX_ATTEMPTS`, marks the row terminal.
  */
 export const releaseClaimedOutboxEvent = async (
   event: ClaimedOutboxEvent,
   error: unknown
-): Promise<void> => {
-  await releaseOutboxForRetry(prisma, {
+): Promise<OutboxReleaseOutcome> => {
+  const message =
+    error instanceof Error ? error.message : "unknown dispatch error";
+
+  if (error instanceof PermanentOutboxError) {
+    await failOutboxEvent(prisma, { id: event.id, error: message });
+    return "failed";
+  }
+
+  return releaseOutboxForRetry(prisma, {
     id: event.id,
-    error: error instanceof Error ? error.message : "unknown dispatch error",
-    attempts: event.attempts
+    error: message,
+    attempts: event.attempts,
+    maxAttempts: env.OUTBOX_MAX_ATTEMPTS
   });
 };
 
@@ -102,7 +121,7 @@ export const enqueueSyncRequest = async (input: {
   const parsed = syncRequestOutboxPayloadSchema.safeParse(input.payload);
 
   if (!parsed.success) {
-    throw new Error("Outbox payload is malformed");
+    throw new PermanentOutboxError("Outbox payload is malformed");
   }
 
   const { repositoryId, syncRunId, syncType } = parsed.data;
@@ -167,16 +186,19 @@ export const dispatchDueOutboxEvents = async (
     try {
       await dispatchOutboxEvent(event);
     } catch (error) {
+      const outcome = await releaseClaimedOutboxEvent(event, error);
+
       logger.error(
         {
           outboxEventId: event.id,
           eventType: event.eventType,
+          outcome,
           err: { message: error instanceof Error ? error.message : "unknown" }
         },
-        "Outbox publish failed; releasing row for retry"
+        outcome === "failed"
+          ? "Outbox publish failed permanently"
+          : "Outbox publish failed; row released for retry"
       );
-
-      await releaseClaimedOutboxEvent(event, error);
     }
   }
 
