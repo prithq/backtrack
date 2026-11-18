@@ -227,6 +227,10 @@ model Repository {
   /// High-water mark for incremental/reconciliation windows. Advanced only
   /// after a phase succeeds, so a failed run never skips data.
   syncCheckpointAt    DateTime?
+  /// Last time a reconciliation job was *enqueued* for this repository. Updated
+  /// before the run, not after success, so a repository that keeps failing
+  /// rotates behind healthy ones instead of occupying the same batch forever.
+  reconcileAttemptedAt DateTime?
 
   issues                    Issue[]
   pullRequests              PullRequest[]
@@ -245,6 +249,7 @@ model Repository {
   @@index([organizationId, isActive])
   @@index([installationId])
   @@index([availability, syncCheckpointAt])
+  @@index([availability, isActive, reconcileAttemptedAt])
   @@map("repository")
 }
 
