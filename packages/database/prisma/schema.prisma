@@ -535,6 +535,14 @@ model PullRequest {
   changedFiles        Int              @default(0)
   commitsCount        Int              @default(0)
   reviewCommentsCount Int              @default(0)
+  /// Review synchronization work state. `reviewDirty` is set whenever the PR
+  /// is persisted from a webhook or a newer REST snapshot; the review phase
+  /// clears it only after both reviews and review comments for this PR have
+  /// been stored. `reviewAttemptedAt` rotates failures so one bad PR cannot
+  /// starve the rest, and `reviewSyncedAt` drives the periodic safety refresh.
+  reviewDirty         Boolean          @default(true)
+  reviewAttemptedAt   DateTime?
+  reviewSyncedAt      DateTime?
   htmlUrl             String
   remoteCreatedAt     DateTime
   remoteUpdatedAt     DateTime
@@ -550,6 +558,7 @@ model PullRequest {
   @@unique([repositoryId, githubPullRequestId])
   @@index([repositoryId, state])
   @@index([repositoryId, remoteUpdatedAt])
+  @@index([repositoryId, reviewDirty, reviewAttemptedAt])
   @@index([authorId])
   @@map("pull_request")
 }
