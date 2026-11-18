@@ -186,9 +186,6 @@ export const recordContributorActivity = async (
       commitsAuthored: activity.commitsAuthored ?? 0
     },
     update: {
-      // Never move `lastSeenAt` backwards: a late, older event must not shrink
-      // the activity window.
-      lastSeenAt: input.seenAt,
       ...(activity.issuesOpened
         ? { issuesOpened: { increment: activity.issuesOpened } }
         : {}),
@@ -206,6 +203,17 @@ export const recordContributorActivity = async (
         : {})
     }
   });
+
+  // `lastSeenAt` is monotonic. Prisma cannot express `GREATEST` in an upsert, so
+  // the conflict update above leaves the column untouched and this single
+  // statement applies the maximum atomically. A late, older delivery can
+  // therefore never shrink the contributor's activity window.
+  await client.$executeRaw`
+    UPDATE "repository_contributor"
+    SET "lastSeenAt" = GREATEST("lastSeenAt", ${input.seenAt})
+    WHERE "repositoryId" = ${input.repositoryId}
+      AND "actorId" = ${input.actorId}
+  `;
 };
 
 /**

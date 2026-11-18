@@ -470,6 +470,51 @@ describeIntegration("github webhook ingestion", () => {
     await cleanup();
   });
 
+  it("never moves contributor lastSeenAt backwards on an older event", async () => {
+    const actorId = await github.upsertActor(modules.prisma, {
+      githubId: BigInt(Date.now() * 1_000 + 17),
+      nodeId: null,
+      login: "late-actor",
+      avatarUrl: null,
+      profileUrl: null,
+      accountType: "USER"
+    });
+
+    const newer = new Date("2026-05-01T00:00:00Z");
+    const older = new Date("2026-04-01T00:00:00Z");
+
+    await github.recordContributorActivity(modules.prisma, {
+      organizationId: fixture.organizationId,
+      repositoryId: fixture.repositoryId,
+      actorId,
+      seenAt: newer
+    });
+
+    await github.recordContributorActivity(modules.prisma, {
+      organizationId: fixture.organizationId,
+      repositoryId: fixture.repositoryId,
+      actorId,
+      seenAt: older
+    });
+
+    const contributor = await modules.prisma.repositoryContributor.findUniqueOrThrow({
+      where: {
+        repositoryId_actorId: {
+          repositoryId: fixture.repositoryId,
+          actorId
+        }
+      }
+    });
+
+    assert.equal(
+      contributor.lastSeenAt.toISOString(),
+      newer.toISOString(),
+      "a late, older event must not shrink the activity window"
+    );
+
+    await cleanup();
+  });
+
   it("keeps one conversation row when a PR arrives through both payload shapes", async () => {
     // GitHub's issue and pull_request REST objects for one conversation carry
     // different numeric ids. Identity must therefore be (repositoryId, number).
