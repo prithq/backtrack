@@ -41,6 +41,8 @@ interface FakeCalls {
   pullsGet: number;
   listCommentsForRepo: number;
   listReviews: number;
+  listReviewComments: number;
+  reviewPullNumbers: number[];
 }
 
 /**
@@ -57,6 +59,8 @@ const createFakeOctokit = (options: {
   reviewPages?: unknown[][];
   reviewCommentPages?: unknown[][];
   failOn?: "issues" | "pulls" | "comments";
+  failReviewsFor?: number[];
+  failReviewCommentsFor?: number[];
   calls?: FakeCalls;
 }) => {
   const calls: FakeCalls =
@@ -66,7 +70,9 @@ const createFakeOctokit = (options: {
       pullsList: 0,
       pullsGet: 0,
       listCommentsForRepo: 0,
-      listReviews: 0
+      listReviews: 0,
+      listReviewComments: 0,
+      reviewPullNumbers: []
     } satisfies FakeCalls);
 
   const pagesFor = (kind: "issues" | "pulls" | "comments" | "commits"): unknown[][] => {
@@ -108,17 +114,54 @@ const createFakeOctokit = (options: {
     paginate: Object.assign(
       // `paginate` returns a flat array, which is how the review endpoints are
       // consumed. It dispatches on the tagged endpoint like `iterator` does.
-      async (method: (...args: never[]) => unknown) => {
+      async (
+        method: (...args: never[]) => unknown,
+        params?: { pull_number?: number }
+      ) => {
         const kind = (method as unknown as { __kind?: string }).__kind;
+        const pullNumber = params?.pull_number;
 
         if (kind === "reviews") {
-          const pages = options.reviewPages ?? [];
-          return pages.flat();
+          calls.listReviews += 1;
+          if (pullNumber !== undefined) {
+            calls.reviewPullNumbers.push(pullNumber);
+          }
+
+          if (
+            pullNumber !== undefined &&
+            options.failReviewsFor?.includes(pullNumber)
+          ) {
+            throw Object.assign(new Error("simulated review failure"), {
+              status: 422
+            });
+          }
+
+          const perPull =
+            pullNumber !== undefined
+              ? options.reviewsByNumber?.[pullNumber]
+              : undefined;
+
+          return (perPull ?? options.reviewPages ?? []).flat();
         }
 
         if (kind === "reviewComments") {
-          const pages = options.reviewCommentPages ?? [];
-          return pages.flat();
+          calls.listReviewComments += 1;
+
+          if (
+            pullNumber !== undefined &&
+            options.failReviewCommentsFor?.includes(pullNumber)
+          ) {
+            throw Object.assign(new Error("simulated review comment failure"), {
+              status: 422
+            });
+          }
+
+          const perPull =
+            pullNumber !== undefined
+              ? options.reviewCommentsByNumber?.[pullNumber]
+              : undefined;
+
+          return (perPull ?? options.reviewCommentPages ?? []).flat();
         }
 
         return [];
@@ -248,6 +291,8 @@ describeIntegration("repository synchronization", () => {
     octokit: unknown;
     since?: Date | null;
     syncRunId?: string;
+    reviewBatchSize?: number;
+    reviewRefreshHours?: number;
   }) => {
     // A SyncRun is required by the caller contract; create one per test.
     const syncRun = await modules.prisma.syncRun.create({
@@ -277,7 +322,9 @@ describeIntegration("repository synchronization", () => {
       },
       syncRunId: input.syncRunId ?? syncRun.id,
       since: input.since === undefined ? null : input.since,
-      branch: null
+      branch: null,
+      reviewBatchSize: input.reviewBatchSize,
+      reviewRefreshHours: input.reviewRefreshHours
     });
   };
 
@@ -426,6 +473,135 @@ describeIntegration("repository synchronization", () => {
     assert.equal(comments.length, 1);
     assert.equal(comments[0].path, "src/a.ts");
     assert.equal(comments[0].reviewId, reviews[0].id, "comment must link its review");
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("bounds review work and resumes from the next batch", async () => {
+    const numbers = [1, 2, 3];
+    const issues = numbers.map((number) =>
+      restIssue({
+        id: 7_000 + number,
+        number,
+        title: `PR ${number}`,
+        pullRequest: true
+      })
+    );
+    const pulls = numbers.map((number) =>
+      restPull({ id: 7_000 + number, number, title: `PR ${number}` })
+    );
+
+    const firstRun = createFakeOctokit({
+      issuePages: [issues],
+      pullPages: [pulls]
+    });
+
+    await syncRepository({ octokit: firstRun.octokit, reviewBatchSize: 2 });
+
+    const firstBatch = [...new Set(firstRun.calls.reviewPullNumbers)];
+    assert.equal(firstBatch.length, 2, "one run must honor the review batch size");
+
+    const syncedAfterFirstRun = await modules.prisma.pullRequest.count({
+      where: {
+        repositoryId: fixture.repositoryId,
+        reviewSyncedAt: { not: null }
+      }
+    });
+    assert.equal(syncedAfterFirstRun, 2);
+
+    const remaining = numbers.filter((number) => !firstBatch.includes(number));
+    assert.equal(remaining.length, 1);
+
+    const secondRun = createFakeOctokit({
+      issuePages: [issues],
+      pullPages: [pulls]
+    });
+
+    await syncRepository({ octokit: secondRun.octokit, reviewBatchSize: 2 });
+
+    assert.deepEqual(
+      [...new Set(secondRun.calls.reviewPullNumbers)],
+      remaining,
+      "the next run must resume with the PR that was not in the first batch"
+    );
+
+    const unsynchronized = await modules.prisma.pullRequest.count({
+      where: {
+        repositoryId: fixture.repositoryId,
+        reviewSyncedAt: null
+      }
+    });
+    assert.equal(unsynchronized, 0, "all PRs must eventually be synchronized");
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("keeps a failed pull request dirty without replaying successful ones", async () => {
+    const numbers = [1, 2];
+    const issues = numbers.map((number) =>
+      restIssue({
+        id: 7_100 + number,
+        number,
+        title: `PR ${number}`,
+        pullRequest: true
+      })
+    );
+    const pulls = numbers.map((number) =>
+      restPull({ id: 7_100 + number, number, title: `PR ${number}` })
+    );
+
+    const failingRun = createFakeOctokit({
+      issuePages: [issues],
+      pullPages: [pulls],
+      failReviewsFor: [1]
+    });
+
+    await assert.rejects(
+      () => syncRepository({ octokit: failingRun.octokit, reviewBatchSize: 5 }),
+      /review synchronization failed/
+    );
+
+    const rows = await modules.prisma.pullRequest.findMany({
+      where: { repositoryId: fixture.repositoryId },
+      select: {
+        issue: { select: { number: true } },
+        reviewDirty: true,
+        reviewAttemptedAt: true,
+        reviewSyncedAt: true
+      }
+    });
+
+    const failed = rows.find((row) => row.issue.number === 1);
+    const succeeded = rows.find((row) => row.issue.number === 2);
+
+    assert.ok(failed);
+    assert.ok(succeeded);
+    assert.equal(failed.reviewDirty, true, "a failed PR must be retried");
+    assert.ok(failed.reviewAttemptedAt, "the failed attempt must be recorded");
+    assert.equal(failed.reviewSyncedAt, null);
+    assert.equal(succeeded.reviewDirty, false);
+    assert.ok(succeeded.reviewSyncedAt);
+
+    const resumedRun = createFakeOctokit({
+      issuePages: [issues],
+      pullPages: [pulls]
+    });
+
+    await syncRepository({ octokit: resumedRun.octokit, reviewBatchSize: 5 });
+
+    assert.deepEqual(
+      [...new Set(resumedRun.calls.reviewPullNumbers)],
+      [1],
+      "resumption must retry only the failed PR"
+    );
+
+    const allSynced = await modules.prisma.pullRequest.count({
+      where: {
+        repositoryId: fixture.repositoryId,
+        reviewSyncedAt: { not: null }
+      }
+    });
+    assert.equal(allSynced, 2);
 
     await destroyFixture(modules.prisma, fixture);
   });

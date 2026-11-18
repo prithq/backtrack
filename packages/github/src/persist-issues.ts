@@ -427,6 +427,13 @@ export const upsertPullRequest = async (
           remoteUpdatedAt: input.issue.remoteUpdatedAt,
           remoteClosedAt: input.issue.remoteClosedAt,
           deletedAt: null,
+          // Mark review data stale only when the upstream snapshot actually
+          // moved. Re-upserting an unchanged PR must not make every PR dirty on
+          // every sync, otherwise batching would devolve into full rescans.
+          ...(input.issue.remoteUpdatedAt.getTime() >
+          existing.remoteUpdatedAt.getTime()
+            ? { reviewDirty: true }
+            : {}),
           state:
             pullRequest.merged
               ? "MERGED"
@@ -462,7 +469,8 @@ export const upsertPullRequest = async (
           htmlUrl: pullRequest.htmlUrl,
           remoteCreatedAt: input.issue.remoteCreatedAt,
           remoteUpdatedAt: input.issue.remoteUpdatedAt,
-          remoteClosedAt: input.issue.remoteClosedAt
+          remoteClosedAt: input.issue.remoteClosedAt,
+          reviewDirty: true
         },
         select: { id: true }
       });

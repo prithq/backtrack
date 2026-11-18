@@ -1,9 +1,9 @@
 import type { PrismaClient } from "@backtrack/database";
+import { env } from "@backtrack/config";
 import { logger } from "@backtrack/logger";
 
 import {
-  githubConcurrency,
-  mapWithConcurrency,
+  isNotFoundFailure,
   RateLimiter,
   withGitHubRetry,
   type InstallationOctokit
@@ -43,8 +43,7 @@ import { getClient } from "./client.js";
  *  - every write is an upsert keyed on GitHub numeric ids, so resuming a
  *    partially completed run is safe;
  *  - pagination uses `paginate.iterator` at 100 per page;
- *  - GitHub calls are bounded by `mapWithConcurrency`, never an unbounded
- *    `Promise.all`.
+ *  - review work is selected by a bounded, per-PR resumable work queue;
  *
  * PR discovery uses the issues endpoint (which returns PRs too) and then fetches
  * the PR object for those numbers, so a PR is stored once as an Issue plus its
@@ -66,12 +65,17 @@ export interface SyncRepositoryRef {
   ownerLogin: string;
   name: string;
   availability: string;
+  /** Optional lifecycle facts; supplied by the worker, absent in older tests. */
+  installationStatus?: "ACTIVE" | "SUSPENDED" | "DELETED";
+  installationDeletedAt?: Date | null;
 }
 
 export interface SyncPhaseResult {
   processed: number;
   skipped?: string;
 }
+
+const HOUR_MS = 60 * 60 * 1_000;
 
 const splitFullName = (
   fullName: string
@@ -139,6 +143,10 @@ export interface RepositorySyncRunnerOptions {
   since: Date | null;
   /** Branch used for commit synchronization. */
   branch: string | null;
+  /** Maximum PRs whose review data is refreshed by this run. */
+  reviewBatchSize?: number;
+  /** Safety refresh interval for reviews, overriding the configured value. */
+  reviewRefreshHours?: number;
   /** Called after each phase so the run's progress is visible while working. */
   onPhaseComplete?: (phase: string, progress: SyncProgress) => Promise<void>;
 }
@@ -170,7 +178,6 @@ export const runRepositorySync = async (
   }
 
   const limiter = new RateLimiter();
-  const concurrency = githubConcurrency();
   const progress: SyncProgress = {};
 
   const run = <T>(operation: (client: NonNullable<typeof octokit>) => Promise<T>): Promise<T> =>
@@ -418,18 +425,58 @@ export const runRepositorySync = async (
   );
 
   // -------------------------------------------------------------------------
-  // Phase 4 and 5: reviews and review comments for PRs known to this repo.
+  // Phase 4 and 5: reviews and review comments.
+  //
+  // Only PRs that are dirty (new or changed upstream) or whose safety refresh
+  // is due are selected, at most `reviewBatchSize` per run. Every selected PR
+  // is stamped as attempted before its requests start, and its dirty flag is
+  // cleared only after both reviews and comments are stored. A failed PR
+  // therefore rotates behind the rest and is retried by the next run without
+  // replaying the whole repository.
   // -------------------------------------------------------------------------
+  const reviewBatchSize =
+    options.reviewBatchSize ?? env.GITHUB_REVIEW_BATCH_SIZE;
+  const reviewRefreshHours =
+    options.reviewRefreshHours ?? env.GITHUB_REVIEW_REFRESH_HOURS;
+  const attemptedAt = deps.now?.() ?? new Date();
+  const refreshBefore = new Date(
+    attemptedAt.getTime() - reviewRefreshHours * HOUR_MS
+  );
+
   const pullRows = await client.pullRequest.findMany({
-    where: { repositoryId: repository.id },
+    where: {
+      repositoryId: repository.id,
+      OR: [
+        { reviewDirty: true },
+        { reviewSyncedAt: null },
+        { reviewSyncedAt: { lt: refreshBefore } }
+      ]
+    },
+    orderBy: [
+      { reviewAttemptedAt: { sort: "asc", nulls: "first" } },
+      { reviewSyncedAt: { sort: "asc", nulls: "first" } },
+      { id: "asc" }
+    ],
+    take: reviewBatchSize,
     select: { id: true, issue: { select: { number: true } } }
   });
 
   let reviewCount = 0;
   let reviewCommentCount = 0;
+  const failedPullNumbers = new Set<number>();
 
-  await mapWithConcurrency(pullRows, concurrency, async (pull) => {
+  for (const pull of pullRows) {
     const number = pull.issue.number;
+
+    // Stamp the attempt before any network call. If the worker dies or one
+    // endpoint fails, this PR moves to the back of the work queue instead of
+    // occupying the first page forever.
+    await client.pullRequest.update({
+      where: { id: pull.id },
+      data: { reviewAttemptedAt: attemptedAt }
+    });
+
+    let failed = false;
 
     try {
       const reviews = await run(async (c) =>
@@ -461,10 +508,18 @@ export const runRepositorySync = async (
         reviewCount += 1;
       }
     } catch (error) {
-      logger.warn(
-        { err: error, repositoryId: repository.id, pullNumber: number },
-        "Review fetch failed for pull request"
-      );
+      if (isNotFoundFailure(error)) {
+        logger.debug(
+          { repositoryId: repository.id, pullNumber: number },
+          "Reviews no longer exist upstream; marking pull request synchronized"
+        );
+      } else {
+        failed = true;
+        logger.warn(
+          { err: error, repositoryId: repository.id, pullNumber: number },
+          "Review fetch failed for pull request"
+        );
+      }
     }
 
     try {
@@ -497,15 +552,52 @@ export const runRepositorySync = async (
         reviewCommentCount += 1;
       }
     } catch (error) {
-      logger.warn(
-        { err: error, repositoryId: repository.id, pullNumber: number },
-        "Review comment fetch failed for pull request"
-      );
+      if (isNotFoundFailure(error)) {
+        logger.debug(
+          { repositoryId: repository.id, pullNumber: number },
+          "Review comments no longer exist upstream; treating as synchronized"
+        );
+      } else {
+        failed = true;
+        logger.warn(
+          { err: error, repositoryId: repository.id, pullNumber: number },
+          "Review comment fetch failed for pull request"
+        );
+      }
     }
-  });
+
+    if (failed) {
+      failedPullNumbers.add(number);
+      continue;
+    }
+
+    // Both endpoints completed. The PR is no longer dirty and will only be
+    // selected again when it changes upstream or its safety refresh is due.
+    await client.pullRequest.update({
+      where: { id: pull.id },
+      data: {
+        reviewDirty: false,
+        reviewSyncedAt: attemptedAt,
+        reviewAttemptedAt: attemptedAt
+      }
+    });
+  }
 
   progress.reviews = reviewCount;
   progress.reviewComments = reviewCommentCount;
+
+  if (failedPullNumbers.size > 0) {
+    // The successful PRs above are already committed. Throwing fails this run
+    // and leaves the failed PRs dirty, so the next run resumes exactly there.
+    throw new Error(
+      `review synchronization failed for ${failedPullNumbers.size} pull request(s): ${[
+        ...failedPullNumbers
+      ]
+        .sort((left, right) => left - right)
+        .join(", ")}`
+    );
+  }
+
   await options.onPhaseComplete?.("REVIEWS", progress);
 
   // -------------------------------------------------------------------------
