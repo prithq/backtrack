@@ -76,10 +76,12 @@ exits non-zero.
 
 ## 3. Database migrations
 
-The Part 3 migration is additive:
+The Part 3 migrations are additive:
 
 ```
 packages/database/prisma/migrations/20261116120000_part3_github_pipeline/
+packages/database/prisma/migrations/20261118120000_repair2_reconciliation_fairness/
+packages/database/prisma/migrations/20261118120100_repair2_review_sync_state/
 ```
 
 ```bash
@@ -188,6 +190,14 @@ Job payloads contain identifiers only (`webhookDeliveryId`, `repositoryId`,
 `syncRunId`, `snapshotDate`). The delivery processor re-reads the payload from
 PostgreSQL, never from the queue.
 
+A failed dispatch releases the row with exponential backoff. After
+`OUTBOX_MAX_ATTEMPTS` (default 8) the row becomes terminal `FAILED` and is no
+longer claimed, so a permanently broken payload cannot spin forever. A payload
+that fails validation can never succeed and is marked `FAILED` immediately.
+Webhook job ids include the outbox row id, so a durable recovery attempt is not
+deduplicated against an older completed/failed job for the same delivery while a
+dispatcher crash remains idempotent.
+
 ---
 
 ## 7. Synchronization
@@ -220,12 +230,30 @@ a gap, use `{"type":"incremental"}`. The window starts at the stored checkpoint
 minus an overlap (`GITHUB_SYNC_OVERLAP_HOURS=6`) to absorb late deliveries and
 clock skew.
 
+### Review synchronization
+
+Reviews and review comments are synchronized per pull request, not as one
+unbounded pass over every PR. Each run selects at most
+`GITHUB_REVIEW_BATCH_SIZE` (default 25) PRs that are dirty, never synchronized,
+or past their `GITHUB_REVIEW_REFRESH_HOURS` (default 24) safety refresh. The
+attempt is stamped before any request, and the dirty flag is cleared only after
+both reviews and review comments are stored. A failed PR therefore rotates
+behind the rest and the next run resumes exactly where this one stopped, while a
+large initial sync stays bounded.
+
 ### Reconciliation
 
 `repository-reconcile` runs every 6 hours by default
 (`GITHUB_RECONCILE_INTERVAL_HOURS`). It finds active, available repositories whose
 checkpoint is older than the interval and enqueues bounded per-repository jobs
-(25 per sweep). A failed reconciliation does not advance the checkpoint.
+(`GITHUB_RECONCILE_BATCH_SIZE`, 25 per sweep). A failed reconciliation does not
+advance the checkpoint.
+
+Candidates are ordered by `reconcileAttemptedAt`, which is stamped inside the
+same transaction that selects them, before the job runs. A repository that keeps
+failing therefore moves behind repositories that have not been attempted yet,
+instead of occupying the first page forever. Two overlapping sweeps cannot both
+enqueue the same batch.
 
 ### Removed installations and repositories
 
@@ -244,6 +272,12 @@ does the same: it clears the tombstone and restores repositories, but only for a
 installation that was actually removed or suspended. Re-adding a repository does
 the same. No duplicates are created because uniqueness is
 `(organizationId, githubRepositoryId)`.
+
+A delivery that arrives after the lifecycle changed — a deleted or suspended
+installation, a removed repository, or an archived repository — is persisted for
+audit but processed as `IGNORED`. It cannot mutate repository data. A sync that
+was already running when the lifecycle changed is cancelled at the next phase
+boundary instead of writing through the tombstone.
 
 ---
 
@@ -284,6 +318,10 @@ from sync_run where status in ('FAILED','RUNNING','PENDING') order by "createdAt
 -- Undispatched outbox rows (a growing count means Redis or the worker is down)
 select status, count(*), min("availableAt") from outbox_event group by status;
 
+-- Outbox rows that exhausted their dispatch budget
+select id, "eventType", attempts, "lastError" from outbox_event
+where status = 'FAILED' order by "updatedAt" desc limit 20;
+
 -- Deliveries that failed permanently
 select "deliveryId", "eventName", "lastError" from webhook_delivery
 where status = 'FAILED' order by "receivedAt" desc limit 20;
@@ -292,11 +330,25 @@ where status = 'FAILED' order by "receivedAt" desc limit 20;
 Failed BullMQ jobs are retained for 7 days (`removeOnFail`). Inspect them with any
 BullMQ dashboard pointed at the same `REDIS_URL`, or via `queue.getFailed()`.
 
-### Payload retention
+### Payload retention and stuck deliveries
 
-Stored webhook payloads are pruned by `payload-retention` (03:45 UTC) after
-`WEBHOOK_PAYLOAD_RETENTION_DAYS` (default 14). The delivery row itself is kept: it
-is the permanent deduplication record.
+`payload-retention` (03:45 UTC) applies three rules:
+
+1. A delivery still in `PROCESSING` after `WEBHOOK_PROCESSING_STALE_MINUTES`
+   (default 30) is treated as abandoned. A row that still has its payload is
+   returned to `RECEIVED` and given a durable recovery outbox row; a row that was
+   already stripped of its payload by the old retention bug becomes terminal
+   `FAILED`, so the loss is explicit rather than an infinite loop.
+2. An unprocessed (`RECEIVED`) delivery keeps its payload past
+   `WEBHOOK_PAYLOAD_RETENTION_DAYS` until it reaches a terminal state, and gets a
+   recovery dispatch. Retention never deletes data that is still needed.
+3. Payloads are cleared only for terminal deliveries — `PROCESSED`, `IGNORED` or
+   `FAILED`. The delivery row itself is always kept: it is the permanent
+   deduplication record and must outlive the payload.
+
+Recovery rows are deduplicated per delivery attempt, so repeated sweeps do not
+multiply work. A published recovery whose queue job was lost is safely
+re-published.
 
 ---
 
@@ -311,7 +363,9 @@ pnpm --filter @backtrack/server test:integration
 ```
 
 `test:integration` sets `REQUIRE_INTEGRATION=1`, which turns a missing
-`TEST_DATABASE_URL` into a hard failure rather than a skipped suite.
+`TEST_DATABASE_URL` **or** an unreachable `TEST_REDIS_URL` into a hard failure
+rather than a skipped suite. Any integration suite that skips while the flag is
+set also fails, so a green run cannot hide missing coverage.
 
 Create a throwaway database first, so tests never touch real data:
 
