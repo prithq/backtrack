@@ -8,6 +8,8 @@ import {
 } from "@backtrack/github";
 import type { Job } from "bullmq";
 import {
+  buildJobId,
+  enqueue as enqueueJob,
   JOB_NAMES,
   parseJobPayload,
   type IncrementalRepositorySyncPayload,
@@ -323,25 +325,63 @@ export const reconcileJob = async (job: Job): Promise<void> => {
 
 /**
  * Finds active repositories that are due for reconciliation and enqueues one
- * job each. Bounded by a page size so a large tenant cannot flood the queue.
+ * job each.
+ *
+ * Fairness is keyed on `reconcileAttemptedAt`, which is stamped when the job is
+ * enqueued rather than when it succeeds. A repository that keeps failing
+ * therefore moves behind repositories that have not been attempted yet, instead
+ * of permanently occupying the first page ordered by an unchanged checkpoint.
+ *
+ * The transaction selects and stamps the same rows, so two overlapping sweeps
+ * cannot both enqueue the same batch.
  */
-const fanOutReconciliation = async (): Promise<void> => {
+type EnqueueFn = typeof enqueueJob;
+
+export const fanOutReconciliation = async (options: {
+  enqueue?: EnqueueFn;
+} = {}): Promise<string[]> => {
   const dueBefore = new Date(
     Date.now() - env.GITHUB_RECONCILE_INTERVAL_HOURS * HOUR_MS
   );
+  const attemptedAt = new Date();
+  const enqueueJobFn = options.enqueue ?? enqueueJob;
 
-  const repositories = await prisma.repository.findMany({
-    where: {
-      availability: "AVAILABLE",
-      isActive: true,
-      OR: [
-        { syncCheckpointAt: null },
-        { syncCheckpointAt: { lt: dueBefore } }
-      ]
-    },
-    orderBy: { syncCheckpointAt: "asc" },
-    take: 25,
-    select: { id: true, organizationId: true }
+  const repositories = await prisma.$transaction(async (tx) => {
+    const candidates = await tx.repository.findMany({
+      where: {
+        availability: "AVAILABLE",
+        isActive: true,
+        AND: [
+          {
+            OR: [
+              { syncCheckpointAt: null },
+              { syncCheckpointAt: { lt: dueBefore } }
+            ]
+          },
+          {
+            OR: [
+              { reconcileAttemptedAt: null },
+              { reconcileAttemptedAt: { lt: dueBefore } }
+            ]
+          }
+        ]
+      },
+      orderBy: [
+        { reconcileAttemptedAt: { sort: "asc", nulls: "first" } },
+        { syncCheckpointAt: { sort: "asc", nulls: "first" } }
+      ],
+      take: env.GITHUB_RECONCILE_BATCH_SIZE,
+      select: { id: true, organizationId: true }
+    });
+
+    if (candidates.length > 0) {
+      await tx.repository.updateMany({
+        where: { id: { in: candidates.map((repository) => repository.id) } },
+        data: { reconcileAttemptedAt: attemptedAt }
+      });
+    }
+
+    return candidates;
   });
 
   for (const repository of repositories) {
@@ -355,8 +395,7 @@ const fanOutReconciliation = async (): Promise<void> => {
       select: { id: true }
     });
 
-    const { buildJobId, enqueue } = await import("@backtrack/queue");
-    await enqueue(
+    await enqueueJobFn(
       JOB_NAMES.reconcileRepository,
       { repositoryId: repository.id, syncRunId: syncRun.id },
       { jobId: buildJobId("reconcile", syncRun.id) }
@@ -367,4 +406,6 @@ const fanOutReconciliation = async (): Promise<void> => {
     { count: repositories.length },
     "Reconciliation fan-out complete"
   );
+
+  return repositories.map((repository) => repository.id);
 };
