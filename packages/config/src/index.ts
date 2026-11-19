@@ -105,6 +105,16 @@ const envSchema = z.object({
     .max(500)
     .default(25),
 
+  /// A PENDING reconciliation whose published job disappeared, or a RUNNING
+  /// reconciliation whose worker stopped updating progress for this many hours,
+  /// is failed by the next sweep so it cannot block the repository forever.
+  GITHUB_RECONCILE_STALE_RUN_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(720)
+    .default(12),
+
   /// Maximum pull requests whose reviews/review comments are refreshed by one
   /// sync run. Work is resumable per PR, so a large initial sync stays bounded.
   GITHUB_REVIEW_BATCH_SIZE: z.coerce

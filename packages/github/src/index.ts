@@ -148,11 +148,13 @@ export {
   OUTBOX_MAX_ATTEMPTS_DEFAULT,
   PermanentOutboxError,
   recordDelivery,
+  reconciliationRequestOutboxPayloadSchema,
   releaseOutboxForRetry,
   syncRequestOutboxPayloadSchema,
   type ClaimedOutboxEvent,
   type ClaimOptions,
   type OutboxReleaseOutcome,
+  type ReconciliationRequestOutboxPayload,
   type RecordDeliveryInput,
   type RecordDeliveryResult,
   type SyncRequestOutboxPayload

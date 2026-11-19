@@ -1,4 +1,4 @@
-export { prisma } from "./client.js";
+export { createPrismaClient, prisma } from "./client.js";
 
 // `Prisma` is a runtime namespace (error classes, JSON helpers), not only a type.
 export { Prisma } from "./generated/prisma/client.js";

@@ -26,6 +26,12 @@ const createAdapter = (): PrismaNeon | PrismaPg => {
   });
 };
 
-export const prisma = new PrismaClient({
-  adapter: createAdapter()
-});
+/**
+ * Creates an independent client (and connection pool). Integration tests use
+ * this to model separate worker processes; application code normally uses the
+ * singleton below.
+ */
+export const createPrismaClient = (): PrismaClient =>
+  new PrismaClient({ adapter: createAdapter() });
+
+export const prisma = createPrismaClient();

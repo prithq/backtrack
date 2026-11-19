@@ -791,6 +791,12 @@ model SyncRun {
   contributorsSynced       Int        @default(0)
   error                    String?
   requestedByUserId        String?
+  /// Non-null only for the single active reconciliation run of a repository.
+  /// The unique index makes concurrent schedulers unable to create a second
+  /// active PENDING/RUNNING reconciliation run. It is cleared when the run
+  /// reaches a terminal state, so the next sweep can schedule the repository
+  /// again. PostgreSQL allows many NULLs in a unique index.
+  activeReconciliationKey  String?    @unique
   createdAt                DateTime   @default(now())
   updatedAt                DateTime   @updatedAt
 

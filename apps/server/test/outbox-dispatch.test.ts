@@ -156,4 +156,153 @@ describeIntegration("user-triggered sync dispatch", () => {
     });
     await destroyFixture(modules.prisma, fixture);
   });
+
+  it("publishes a committed reconciliation intent after a crash before publication", async () => {
+    const { JOB_NAMES, buildJobId } = await import("@backtrack/queue");
+
+    const run = await modules.prisma.syncRun.create({
+      data: {
+        organizationId: fixture.organizationId,
+        repositoryId: fixture.repositoryId,
+        type: "RECONCILIATION",
+        status: "PENDING",
+        activeReconciliationKey: fixture.repositoryId
+      },
+      select: { id: true }
+    });
+
+    // This models the scheduler transaction: the run and durable intent are
+    // committed, then the process dies before touching Redis.
+    await modules.prisma.outboxEvent.create({
+      data: {
+        eventType: "github.reconciliation.requested",
+        dedupeKey: `reconcile:${run.id}`,
+        payload: {
+          repositoryId: fixture.repositoryId,
+          syncRunId: run.id
+        },
+        status: "PENDING",
+        availableAt: new Date()
+      }
+    });
+
+    await dispatch.dispatchDueOutboxEvents();
+
+    const outbox = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { dedupeKey: `reconcile:${run.id}` }
+    });
+    const job = await queue.getJob(buildJobId("reconcile", run.id));
+
+    assert.equal(outbox.status, "PUBLISHED");
+    assert.ok(job, "the dispatcher must recover the durable intent");
+    assert.equal(job.name, JOB_NAMES.reconcileRepository);
+    assert.deepEqual(job.data, {
+      repositoryId: fixture.repositoryId,
+      syncRunId: run.id
+    });
+
+    await job.remove();
+    await modules.prisma.outboxEvent.delete({
+      where: { dedupeKey: `reconcile:${run.id}` }
+    });
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("does not let one broken reconciliation intent block another", async () => {
+    const valid = await modules.prisma.syncRun.create({
+      data: {
+        organizationId: fixture.organizationId,
+        repositoryId: fixture.repositoryId,
+        type: "RECONCILIATION",
+        status: "PENDING",
+        activeReconciliationKey: fixture.repositoryId
+      },
+      select: { id: true }
+    });
+
+    const broken = await modules.prisma.syncRun.create({
+      data: {
+        organizationId: fixture.organizationId,
+        repositoryId: fixture.repositoryId,
+        type: "RECONCILIATION",
+        status: "PENDING"
+      },
+      select: { id: true }
+    });
+
+    // Two repositories normally have separate runs; use a second repository so
+    // both rows can coexist while keeping the test focused on dispatch.
+    const secondRepository = await modules.prisma.repository.create({
+      data: {
+        githubRepositoryId: fixture.githubRepositoryId + 99_000n,
+        installationId: fixture.installationId,
+        organizationId: fixture.organizationId,
+        name: "second-repo",
+        fullName: "fixture-org/second-repo",
+        ownerLogin: "fixture-org",
+        defaultBranch: "main",
+        htmlUrl: "https://github.com/fixture-org/second-repo",
+        isActive: true
+      },
+      select: { id: true }
+    });
+
+    await modules.prisma.syncRun.update({
+      where: { id: broken.id },
+      data: {
+        repositoryId: secondRepository.id,
+        activeReconciliationKey: secondRepository.id
+      }
+    });
+
+    await modules.prisma.outboxEvent.createMany({
+      data: [
+        {
+          eventType: "github.reconciliation.requested",
+          dedupeKey: `reconcile:${valid.id}`,
+          payload: {
+            repositoryId: fixture.repositoryId,
+            syncRunId: valid.id
+          },
+          status: "PENDING",
+          availableAt: new Date()
+        },
+        {
+          eventType: "github.reconciliation.requested",
+          dedupeKey: `reconcile:${broken.id}`,
+          payload: { unexpected: true },
+          status: "PENDING",
+          availableAt: new Date()
+        }
+      ]
+    });
+
+    await dispatch.dispatchDueOutboxEvents();
+
+    const validOutbox = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { dedupeKey: `reconcile:${valid.id}` }
+    });
+    const brokenOutbox = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { dedupeKey: `reconcile:${broken.id}` }
+    });
+    const brokenRun = await modules.prisma.syncRun.findUniqueOrThrow({
+      where: { id: broken.id }
+    });
+
+    assert.equal(validOutbox.status, "PUBLISHED");
+    assert.equal(brokenOutbox.status, "FAILED");
+    assert.equal(brokenRun.status, "FAILED");
+    assert.equal(brokenRun.activeReconciliationKey, null);
+
+    const job = await queue.getJob(
+      (await import("@backtrack/queue")).buildJobId("reconcile", valid.id)
+    );
+    assert.ok(job);
+
+    await job.remove();
+    await modules.prisma.outboxEvent.deleteMany({
+      where: { dedupeKey: { in: [`reconcile:${valid.id}`, `reconcile:${broken.id}`] } }
+    });
+    await destroyFixture(modules.prisma, fixture);
+  });
 });

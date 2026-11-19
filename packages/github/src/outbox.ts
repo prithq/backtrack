@@ -19,7 +19,8 @@ import { z } from "zod";
 /** Outbox event types dispatched by the worker. */
 export const OUTBOX_EVENT_TYPES = {
   processWebhookDelivery: "webhook.delivery.received",
-  requestSync: "github.sync.requested"
+  requestSync: "github.sync.requested",
+  requestReconciliation: "github.reconciliation.requested"
 } as const;
 
 /**
@@ -34,6 +35,20 @@ export const syncRequestOutboxPayloadSchema = z.object({
 
 export type SyncRequestOutboxPayload = z.infer<
   typeof syncRequestOutboxPayloadSchema
+>;
+
+/**
+ * Payload of a reconciliation intent. The scheduler commits the `SyncRun` and
+ * this durable intent in one transaction; the dispatcher, never the scheduler,
+ * submits the queue job.
+ */
+export const reconciliationRequestOutboxPayloadSchema = z.object({
+  repositoryId: z.string().min(1).max(128),
+  syncRunId: z.string().min(1).max(128)
+});
+
+export type ReconciliationRequestOutboxPayload = z.infer<
+  typeof reconciliationRequestOutboxPayloadSchema
 >;
 
 export interface RecordDeliveryInput {
@@ -154,6 +169,12 @@ export interface ClaimedOutboxEvent {
   dedupeKey: string;
   payload: unknown;
   attempts: number;
+  /**
+   * The ownership token written by `claimDueOutboxEvents`. Every terminal or
+   * release update must present it, so a dispatcher whose lock expired cannot
+   * overwrite the claim of the next dispatcher.
+   */
+  lockedBy: string;
 }
 
 export const claimDueOutboxEvents = async (
@@ -198,12 +219,18 @@ export const claimDueOutboxEvents = async (
         eventType: true,
         dedupeKey: true,
         payload: true,
-        attempts: true
+        attempts: true,
+        lockedBy: true
       }
     });
 
     if (row) {
-      claimed.push(row);
+      // The conditional update above wrote our token, so it cannot be null
+      // here; the fallback keeps the type honest if the row changed shape.
+      claimed.push({
+        ...row,
+        lockedBy: row.lockedBy ?? options.lockedBy
+      });
     }
   }
 
@@ -214,13 +241,21 @@ export const claimDueOutboxEvents = async (
  * Marks a claimed event as published. Only called after `queue.add` succeeded.
  * The queue job uses a stable id, so a crash between add and this update can
  * only produce a duplicate submission, never a duplicate mutation.
+ *
+ * The update is conditional on the caller still owning the claim. A dispatcher
+ * that stalled past the lock TTL and lost the row to another dispatcher gets
+ * `false` and must not touch it; the new owner decides the final state.
  */
 export const markOutboxPublished = async (
   client: PrismaClient,
-  id: string
-): Promise<void> => {
-  await client.outboxEvent.update({
-    where: { id },
+  input: { id: string; lockedBy: string }
+): Promise<boolean> => {
+  const result = await client.outboxEvent.updateMany({
+    where: {
+      id: input.id,
+      status: "PENDING",
+      lockedBy: input.lockedBy
+    },
     data: {
       status: "PUBLISHED",
       publishedAt: new Date(),
@@ -229,6 +264,8 @@ export const markOutboxPublished = async (
       lastError: null
     }
   });
+
+  return result.count === 1;
 };
 
 /**
@@ -236,13 +273,20 @@ export const markOutboxPublished = async (
  * be dispatched (malformed) and for rows that exhausted their retry budget.
  * The row is kept for inspection and is no longer claimable because the
  * dispatcher only selects PENDING rows.
+ *
+ * Conditional on lock ownership, so a stale dispatcher can neither fail a
+ * newer claim nor increment its attempt counter.
  */
 export const failOutboxEvent = async (
   client: PrismaClient,
-  input: { id: string; error: string }
-): Promise<void> => {
-  await client.outboxEvent.update({
-    where: { id: input.id },
+  input: { id: string; error: string; lockedBy: string }
+): Promise<boolean> => {
+  const result = await client.outboxEvent.updateMany({
+    where: {
+      id: input.id,
+      status: "PENDING",
+      lockedBy: input.lockedBy
+    },
     data: {
       status: "FAILED",
       attempts: { increment: 1 },
@@ -251,6 +295,8 @@ export const failOutboxEvent = async (
       lockedBy: null
     }
   });
+
+  return result.count === 1;
 };
 
 /** A malformed outbox payload: retrying the same row can never succeed. */
@@ -264,12 +310,16 @@ export class PermanentOutboxError extends Error {
 /** Default retry budget when a caller does not supply a configured value. */
 export const OUTBOX_MAX_ATTEMPTS_DEFAULT = 8;
 
-export type OutboxReleaseOutcome = "retry" | "failed";
+export type OutboxReleaseOutcome = "retry" | "failed" | "stale";
 
 /**
  * Releases a claim after a failed dispatch and schedules a retry with
  * exponential backoff. Once the attempt budget is exhausted the row becomes
  * terminal `FAILED` instead of returning to PENDING forever.
+ *
+ * Every transition is conditional on the caller still owning the claim. A
+ * stale dispatcher therefore cannot release a newer claim or increment its
+ * attempt counter; it receives `"stale"` and leaves the row untouched.
  */
 export const releaseOutboxForRetry = async (
   client: PrismaClient,
@@ -277,6 +327,7 @@ export const releaseOutboxForRetry = async (
     id: string;
     error: string;
     attempts: number;
+    lockedBy: string;
     maxAttempts?: number;
   }
 ): Promise<OutboxReleaseOutcome> => {
@@ -284,8 +335,12 @@ export const releaseOutboxForRetry = async (
   const nextAttempts = input.attempts + 1;
 
   if (nextAttempts >= maxAttempts) {
-    await client.outboxEvent.update({
-      where: { id: input.id },
+    const result = await client.outboxEvent.updateMany({
+      where: {
+        id: input.id,
+        status: "PENDING",
+        lockedBy: input.lockedBy
+      },
       data: {
         status: "FAILED",
         attempts: nextAttempts,
@@ -295,13 +350,17 @@ export const releaseOutboxForRetry = async (
       }
     });
 
-    return "failed";
+    return result.count === 1 ? "failed" : "stale";
   }
 
   const backoffMs = Math.min(1_000 * 2 ** input.attempts, 5 * 60_000);
 
-  await client.outboxEvent.update({
-    where: { id: input.id },
+  const result = await client.outboxEvent.updateMany({
+    where: {
+      id: input.id,
+      status: "PENDING",
+      lockedBy: input.lockedBy
+    },
     data: {
       status: "PENDING",
       attempts: nextAttempts,
@@ -312,5 +371,5 @@ export const releaseOutboxForRetry = async (
     }
   });
 
-  return "retry";
+  return result.count === 1 ? "retry" : "stale";
 };
