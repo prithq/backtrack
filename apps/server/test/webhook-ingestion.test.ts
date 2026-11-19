@@ -934,6 +934,85 @@ describeIntegration("installation lifecycle", () => {
     await destroyFixture(modules.prisma, fixture);
   });
 
+  it("does not resurrect a deleted installation from a stale unsuspend", async () => {
+    await github.applyInstallationEvent(modules.prisma, {
+      action: "deleted",
+      payload: installationPayload("deleted")
+    });
+
+    const before = await modules.prisma.gitHubInstallation.findUniqueOrThrow({
+      where: { id: fixture.installationId }
+    });
+
+    const outcome = await github.applyInstallationEvent(modules.prisma, {
+      action: "unsuspend",
+      payload: installationPayload("unsuspend")
+    });
+
+    assert.equal(outcome.outcome, "ignored");
+    assert.match(
+      (outcome as { reason: string }).reason,
+      /stale unsuspend/
+    );
+
+    const installation = await modules.prisma.gitHubInstallation.findUniqueOrThrow({
+      where: { id: fixture.installationId }
+    });
+    const repository = await modules.prisma.repository.findUniqueOrThrow({
+      where: { id: fixture.repositoryId }
+    });
+
+    assert.equal(installation.status, "DELETED");
+    assert.ok(installation.deletedAt);
+    assert.equal(
+      installation.deletedAt?.getTime(),
+      before.deletedAt?.getTime(),
+      "a stale event must not move the removal timestamp"
+    );
+    assert.equal(repository.availability, "REMOVED");
+    assert.equal(repository.isActive, false);
+
+    // The subsequent late issue delivery is still ignored.
+    await assert.rejects(
+      () =>
+        github.applyWebhookDelivery({
+          client: modules.prisma,
+          eventName: "issues",
+          action: "opened",
+          payload: issuePayload(fixture)
+        }),
+      (error: unknown) => {
+        assert.equal((error as { name?: string }).name, "IgnorableDelivery");
+        return true;
+      }
+    );
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("ignores a late suspend after deletion", async () => {
+    await github.applyInstallationEvent(modules.prisma, {
+      action: "deleted",
+      payload: installationPayload("deleted")
+    });
+
+    const outcome = await github.applyInstallationEvent(modules.prisma, {
+      action: "suspend",
+      payload: installationPayload("suspend")
+    });
+
+    assert.equal(outcome.outcome, "ignored");
+
+    const installation = await modules.prisma.gitHubInstallation.findUniqueOrThrow({
+      where: { id: fixture.installationId }
+    });
+
+    assert.equal(installation.status, "DELETED");
+    assert.ok(installation.deletedAt);
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
   it("ignores late repository webhooks while the installation is suspended", async () => {
     await github.applyInstallationEvent(modules.prisma, {
       action: "suspend",

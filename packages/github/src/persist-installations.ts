@@ -80,13 +80,32 @@ export const applyInstallationEvent = async (
     };
   }
 
+  const accountLoginData = parsed.accountLogin
+    ? { accountLogin: parsed.accountLogin }
+    : {};
+
   switch (input.action) {
     case "deleted": {
-      await client.$transaction(async (tx) => {
-        await tx.gitHubInstallation.update({
-          where: { id: existing.id },
+      // DELETED is terminal for webhook-driven transitions. A redelivered
+      // delete is a no-op rather than a new removal timestamp.
+      if (existing.status === "DELETED") {
+        return {
+          outcome: "ignored",
+          reason: "installation is already deleted"
+        };
+      }
+
+      const transitioned = await client.$transaction(async (tx) => {
+        // Conditional transition: if another worker already deleted it, this
+        // update matches nothing and only the winner deactivates repositories.
+        const updated = await tx.gitHubInstallation.updateMany({
+          where: { id: existing.id, status: { not: "DELETED" } },
           data: { status: "DELETED", deletedAt: new Date() }
         });
+
+        if (updated.count !== 1) {
+          return false;
+        }
 
         // Remember the opt-in BEFORE deactivating, otherwise the subsequent
         // `isActive: false` would erase the only evidence that the user had
@@ -106,7 +125,16 @@ export const applyInstallationEvent = async (
             removedAt: new Date()
           }
         });
+
+        return true;
       });
+
+      if (!transitioned) {
+        return {
+          outcome: "ignored",
+          reason: "installation was already deleted by a concurrent event"
+        };
+      }
 
       logger.info(
         { installationId: existing.id },
@@ -117,43 +145,198 @@ export const applyInstallationEvent = async (
     }
 
     case "suspend": {
-      await client.$transaction(async (tx) => {
-        await tx.gitHubInstallation.update({
-          where: { id: existing.id },
+      // A late suspend must not move a terminal installation backwards.
+      if (existing.status === "DELETED") {
+        return {
+          outcome: "ignored",
+          reason: "installation is deleted; stale suspend ignored"
+        };
+      }
+
+      const transitioned = await client.$transaction(async (tx) => {
+        const updated = await tx.gitHubInstallation.updateMany({
+          where: {
+            id: existing.id,
+            status: { in: ["ACTIVE", "SUSPENDED"] },
+            deletedAt: null
+          },
           data: { status: "SUSPENDED", suspendedAt: new Date() }
         });
+
+        if (updated.count !== 1) {
+          return false;
+        }
 
         // Suspension is reversible: availability changes, opt-in does not.
         await tx.repository.updateMany({
           where: { installationId: existing.id, availability: "AVAILABLE" },
           data: { availability: "SUSPENDED" }
         });
+
+        return true;
       });
+
+      if (!transitioned) {
+        return {
+          outcome: "ignored",
+          reason: "installation cannot be suspended from its current state"
+        };
+      }
 
       return { outcome: "processed", detail: "installation suspended" };
     }
 
-    case "unsuspend":
-    case "created":
-    case "new_permissions_accepted": {
-      await client.$transaction(async (tx) => {
-        await tx.gitHubInstallation.update({
-          where: { id: existing.id },
+    case "unsuspend": {
+      // Unsuspend is only valid for a currently SUSPENDED installation. It is
+      // not a reinstall: a delayed unsuspend must never resurrect a DELETED
+      // installation, and an unsuspend for an already ACTIVE installation must
+      // not restore repositories the user removed individually.
+      if (existing.status === "DELETED" || existing.deletedAt !== null) {
+        return {
+          outcome: "ignored",
+          reason: "installation is deleted; stale unsuspend ignored"
+        };
+      }
+
+      const restored = await client.$transaction(async (tx) => {
+        const updated = await tx.gitHubInstallation.updateMany({
+          where: {
+            id: existing.id,
+            status: "SUSPENDED",
+            deletedAt: null
+          },
           data: {
             status: "ACTIVE",
             suspendedAt: null,
-            deletedAt: null,
-            reinstatedAt: existing.deletedAt ? new Date() : undefined,
-            ...(parsed.accountLogin ? { accountLogin: parsed.accountLogin } : {})
+            ...accountLoginData
           }
         });
 
+        if (updated.count !== 1) {
+          return false;
+        }
+
         await restoreInstallationRepositories(tx, existing.id);
+        return true;
+      });
+
+      if (!restored) {
+        return {
+          outcome: "ignored",
+          reason: "installation is not suspended; stale unsuspend ignored"
+        };
+      }
+
+      return { outcome: "processed", detail: "installation unsuspended" };
+    }
+
+    case "created": {
+      // `installation.created` is the explicit reinstall signal. It may restore
+      // a DELETED installation, unlike unsuspend. A duplicate `created` for an
+      // already ACTIVE installation only refreshes metadata.
+      const wasRemoved =
+        existing.status === "DELETED" || existing.deletedAt !== null;
+      const wasSuspended = existing.status === "SUSPENDED";
+
+      if (wasRemoved) {
+        const restored = await client.$transaction(async (tx) => {
+          const updated = await tx.gitHubInstallation.updateMany({
+            where: {
+              id: existing.id,
+              OR: [{ status: "DELETED" }, { deletedAt: { not: null } }]
+            },
+            data: {
+              status: "ACTIVE",
+              suspendedAt: null,
+              deletedAt: null,
+              reinstatedAt: new Date(),
+              ...accountLoginData
+            }
+          });
+
+          if (updated.count !== 1) {
+            return false;
+          }
+
+          await restoreInstallationRepositories(tx, existing.id);
+          return true;
+        });
+
+        if (!restored) {
+          return {
+            outcome: "ignored",
+            reason: "installation was already restored by a concurrent event"
+          };
+        }
+
+        return { outcome: "processed", detail: "installation reinstalled" };
+      }
+
+      if (wasSuspended) {
+        const restored = await client.$transaction(async (tx) => {
+          const updated = await tx.gitHubInstallation.updateMany({
+            where: {
+              id: existing.id,
+              status: "SUSPENDED",
+              deletedAt: null
+            },
+            data: {
+              status: "ACTIVE",
+              suspendedAt: null,
+              ...accountLoginData
+            }
+          });
+
+          if (updated.count !== 1) {
+            return false;
+          }
+
+          await restoreInstallationRepositories(tx, existing.id);
+          return true;
+        });
+
+        if (!restored) {
+          return {
+            outcome: "ignored",
+            reason: "installation state changed concurrently"
+          };
+        }
+
+        return {
+          outcome: "processed",
+          detail: "installation reactivated"
+        };
+      }
+
+      await client.gitHubInstallation.updateMany({
+        where: { id: existing.id, status: "ACTIVE" },
+        data: accountLoginData
       });
 
       return {
         outcome: "processed",
-        detail: `installation ${input.action ?? "updated"}`
+        detail: "installation metadata refreshed"
+      };
+    }
+
+    case "new_permissions_accepted": {
+      // Permission acceptance is not a lifecycle transition. Never use it to
+      // revive a deleted or suspended installation.
+      if (existing.status === "DELETED") {
+        return {
+          outcome: "ignored",
+          reason: "installation is deleted"
+        };
+      }
+
+      await client.gitHubInstallation.updateMany({
+        where: { id: existing.id, status: { not: "DELETED" } },
+        data: accountLoginData
+      });
+
+      return {
+        outcome: "processed",
+        detail: "installation permissions refreshed"
       };
     }
 
