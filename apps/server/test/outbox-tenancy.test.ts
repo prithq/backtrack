@@ -206,6 +206,108 @@ describeIntegration("transactional outbox", () => {
     await destroyFixture(modules.prisma, fixture);
   });
 
+  it("does not let a stale dispatcher release, fail or publish a newer claim", async () => {
+    const deliveryId = randomUUID();
+
+    await github.recordDelivery(modules.prisma, {
+      deliveryId,
+      eventName: "issues",
+      action: "opened",
+      installationId: String(fixture.githubInstallationId),
+      githubInstallationId: fixture.githubInstallationId,
+      githubRepositoryId: fixture.githubRepositoryId,
+      payload: { action: "opened" },
+      payloadRetainedUntil: new Date(Date.now() + 86_400_000),
+      supported: true,
+      ignoreReason: null
+    });
+
+    const first = await github.claimDueOutboxEvents(modules.prisma, {
+      limit: 10,
+      lockedBy: "dispatcher-a",
+      lockTtlMs: 60_000
+    });
+    const target = first.find((event) => event.dedupeKey.endsWith(deliveryId));
+
+    assert.ok(target, "the delivery must be claimable");
+    assert.equal(target.lockedBy, "dispatcher-a");
+
+    // Simulate dispatcher-a stalling past the lock TTL, then dispatcher-b
+    // reclaiming the same row.
+    await modules.prisma.outboxEvent.update({
+      where: { id: target.id },
+      data: { lockedAt: new Date(Date.now() - 120_000) }
+    });
+
+    const second = await github.claimDueOutboxEvents(modules.prisma, {
+      limit: 10,
+      lockedBy: "dispatcher-b",
+      lockTtlMs: 60_000
+    });
+    const reclaimed = second.find((event) => event.id === target.id);
+
+    assert.ok(reclaimed, "an expired lock must be reclaimable");
+    assert.equal(reclaimed.lockedBy, "dispatcher-b");
+
+    // Every terminal transition from the stale owner must be a no-op.
+    const release = await github.releaseOutboxForRetry(modules.prisma, {
+      id: target.id,
+      error: "stale retry",
+      attempts: target.attempts,
+      lockedBy: target.lockedBy,
+      lockedAt: target.lockedAt
+    });
+
+    assert.equal(release, "stale");
+
+    const failed = await github.failOutboxEvent(modules.prisma, {
+      id: target.id,
+      error: "stale failure",
+      lockedBy: target.lockedBy,
+      lockedAt: target.lockedAt
+    });
+
+    assert.equal(failed, false);
+
+    const published = await github.markOutboxPublished(modules.prisma, {
+      id: target.id,
+      lockedBy: target.lockedBy,
+      lockedAt: target.lockedAt
+    });
+
+    assert.equal(published, false);
+
+    const owned = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { id: target.id }
+    });
+
+    assert.equal(owned.status, "PENDING", "the newer claim must survive");
+    assert.equal(owned.lockedBy, "dispatcher-b");
+    assert.equal(owned.attempts, 0, "the stale owner must not increment attempts");
+    assert.ok(owned.lockedAt, "the newer claim must still hold a lock");
+
+    const publishedByOwner = await github.markOutboxPublished(modules.prisma, {
+      id: target.id,
+      lockedBy: "dispatcher-b",
+      lockedAt: reclaimed.lockedAt
+    });
+
+    assert.equal(publishedByOwner, true);
+
+    const final = await modules.prisma.outboxEvent.findUniqueOrThrow({
+      where: { id: target.id }
+    });
+
+    assert.equal(final.status, "PUBLISHED");
+    assert.equal(final.lockedBy, null);
+
+    await modules.prisma.outboxEvent.deleteMany({
+      where: { dedupeKey: `webhook-delivery:${deliveryId}` }
+    });
+    await modules.prisma.webhookDelivery.deleteMany({ where: { deliveryId } });
+    await destroyFixture(modules.prisma, fixture);
+  });
+
   it("releases a claimed row for retry with backoff", async () => {
     const deliveryId = randomUUID();
 
@@ -236,7 +338,9 @@ describeIntegration("transactional outbox", () => {
     await github.releaseOutboxForRetry(modules.prisma, {
       id: target.id,
       error: "simulated Redis outage",
-      attempts: target.attempts
+      attempts: target.attempts,
+      lockedBy: target.lockedBy,
+      lockedAt: target.lockedAt
     });
 
     const row = await modules.prisma.outboxEvent.findUnique({
@@ -286,7 +390,9 @@ describeIntegration("transactional outbox", () => {
       id: target.id,
       error: "simulated permanent failure",
       attempts: 1,
-      maxAttempts: 2
+      maxAttempts: 2,
+      lockedBy: target.lockedBy,
+      lockedAt: target.lockedAt
     });
 
     assert.equal(outcome, "failed");

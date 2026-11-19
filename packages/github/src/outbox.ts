@@ -175,6 +175,12 @@ export interface ClaimedOutboxEvent {
    * overwrite the claim of the next dispatcher.
    */
   lockedBy: string;
+  /**
+   * The exact acquisition timestamp, used as a claim generation. Together with
+   * `lockedBy` it prevents an older holder that reused the same token from
+   * updating a newer claim (ABA).
+   */
+  lockedAt: Date;
 }
 
 export const claimDueOutboxEvents = async (
@@ -220,16 +226,19 @@ export const claimDueOutboxEvents = async (
         dedupeKey: true,
         payload: true,
         attempts: true,
-        lockedBy: true
+        lockedBy: true,
+        lockedAt: true
       }
     });
 
     if (row) {
-      // The conditional update above wrote our token, so it cannot be null
-      // here; the fallback keeps the type honest if the row changed shape.
+      // The conditional update above wrote our token and timestamp, so they
+      // cannot be null here; the fallback keeps the type honest if the row
+      // changed shape.
       claimed.push({
         ...row,
-        lockedBy: row.lockedBy ?? options.lockedBy
+        lockedBy: row.lockedBy ?? options.lockedBy,
+        lockedAt: row.lockedAt ?? now
       });
     }
   }
@@ -248,13 +257,14 @@ export const claimDueOutboxEvents = async (
  */
 export const markOutboxPublished = async (
   client: PrismaClient,
-  input: { id: string; lockedBy: string }
+  input: { id: string; lockedBy: string; lockedAt: Date }
 ): Promise<boolean> => {
   const result = await client.outboxEvent.updateMany({
     where: {
       id: input.id,
       status: "PENDING",
-      lockedBy: input.lockedBy
+      lockedBy: input.lockedBy,
+      lockedAt: input.lockedAt
     },
     data: {
       status: "PUBLISHED",
@@ -279,13 +289,14 @@ export const markOutboxPublished = async (
  */
 export const failOutboxEvent = async (
   client: PrismaClient,
-  input: { id: string; error: string; lockedBy: string }
+  input: { id: string; error: string; lockedBy: string; lockedAt: Date }
 ): Promise<boolean> => {
   const result = await client.outboxEvent.updateMany({
     where: {
       id: input.id,
       status: "PENDING",
-      lockedBy: input.lockedBy
+      lockedBy: input.lockedBy,
+      lockedAt: input.lockedAt
     },
     data: {
       status: "FAILED",
@@ -328,6 +339,7 @@ export const releaseOutboxForRetry = async (
     error: string;
     attempts: number;
     lockedBy: string;
+    lockedAt: Date;
     maxAttempts?: number;
   }
 ): Promise<OutboxReleaseOutcome> => {
@@ -339,7 +351,8 @@ export const releaseOutboxForRetry = async (
       where: {
         id: input.id,
         status: "PENDING",
-        lockedBy: input.lockedBy
+        lockedBy: input.lockedBy,
+        lockedAt: input.lockedAt
       },
       data: {
         status: "FAILED",
@@ -359,7 +372,8 @@ export const releaseOutboxForRetry = async (
     where: {
       id: input.id,
       status: "PENDING",
-      lockedBy: input.lockedBy
+      lockedBy: input.lockedBy,
+      lockedAt: input.lockedAt
     },
     data: {
       status: "PENDING",

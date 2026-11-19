@@ -47,6 +47,8 @@ export interface EnqueueWebhookInput {
   payload: unknown;
   /** Claim token proving this dispatcher still owns the row. */
   lockedBy: string;
+  /** Exact claim timestamp, a generation guard against ABA claims. */
+  lockedAt: Date;
 }
 
 /**
@@ -88,7 +90,7 @@ export const enqueueWebhookDelivery = async (
     }
   );
 
-  await publishClaim(input.outboxEventId, input.lockedBy);
+  await publishClaim(input.outboxEventId, input.lockedBy, input.lockedAt);
 };
 
 /**
@@ -107,7 +109,8 @@ export const releaseClaimedOutboxEvent = async (
     const failed = await failOutboxEvent(prisma, {
       id: event.id,
       error: message,
-      lockedBy: event.lockedBy
+      lockedBy: event.lockedBy,
+      lockedAt: event.lockedAt
     });
 
     return failed ? "failed" : "stale";
@@ -118,17 +121,20 @@ export const releaseClaimedOutboxEvent = async (
     error: message,
     attempts: event.attempts,
     lockedBy: event.lockedBy,
+    lockedAt: event.lockedAt,
     maxAttempts: env.OUTBOX_MAX_ATTEMPTS
   });
 };
 
 const publishClaim = async (
   outboxEventId: string,
-  lockedBy: string
+  lockedBy: string,
+  lockedAt: Date
 ): Promise<void> => {
   const published = await markOutboxPublished(prisma, {
     id: outboxEventId,
-    lockedBy
+    lockedBy,
+    lockedAt
   });
 
   if (!published) {
@@ -150,6 +156,7 @@ export const enqueueSyncRequest = async (input: {
   outboxEventId: string;
   payload: unknown;
   lockedBy: string;
+  lockedAt: Date;
 }): Promise<void> => {
   const parsed = syncRequestOutboxPayloadSchema.safeParse(input.payload);
 
@@ -169,7 +176,7 @@ export const enqueueSyncRequest = async (input: {
     { jobId: buildJobId("sync", syncRunId) }
   );
 
-  await publishClaim(input.outboxEventId, input.lockedBy);
+  await publishClaim(input.outboxEventId, input.lockedBy, input.lockedAt);
 };
 
 /**
@@ -181,6 +188,7 @@ export const enqueueReconciliationRequest = async (input: {
   outboxEventId: string;
   payload: unknown;
   lockedBy: string;
+  lockedAt: Date;
 }): Promise<void> => {
   const parsed = reconciliationRequestOutboxPayloadSchema.safeParse(
     input.payload
@@ -199,7 +207,7 @@ export const enqueueReconciliationRequest = async (input: {
     { jobId: buildJobId("reconcile", parsed.data.syncRunId) }
   );
 
-  await publishClaim(input.outboxEventId, input.lockedBy);
+  await publishClaim(input.outboxEventId, input.lockedBy, input.lockedAt);
 };
 
 /**
@@ -216,7 +224,8 @@ export const dispatchOutboxEvent = async (
       outboxEventId: event.id,
       dedupeKey: event.dedupeKey,
       payload: event.payload,
-      lockedBy: event.lockedBy
+      lockedBy: event.lockedBy,
+      lockedAt: event.lockedAt
     });
 
     return;
@@ -226,7 +235,8 @@ export const dispatchOutboxEvent = async (
     await enqueueSyncRequest({
       outboxEventId: event.id,
       payload: event.payload,
-      lockedBy: event.lockedBy
+      lockedBy: event.lockedBy,
+      lockedAt: event.lockedAt
     });
 
     return;
@@ -236,7 +246,8 @@ export const dispatchOutboxEvent = async (
     await enqueueReconciliationRequest({
       outboxEventId: event.id,
       payload: event.payload,
-      lockedBy: event.lockedBy
+      lockedBy: event.lockedBy,
+      lockedAt: event.lockedAt
     });
 
     return;
