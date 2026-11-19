@@ -82,6 +82,8 @@ The Part 3 migrations are additive:
 packages/database/prisma/migrations/20261116120000_part3_github_pipeline/
 packages/database/prisma/migrations/20261118120000_repair2_reconciliation_fairness/
 packages/database/prisma/migrations/20261118120100_repair2_review_sync_state/
+packages/database/prisma/migrations/20261119120000_repair21_reconciliation_active_run/
+packages/database/prisma/migrations/20261119120100_repair21_review_retry_state/
 ```
 
 ```bash
@@ -94,6 +96,20 @@ DIRECT_URL="postgresql://…/scratch" \
 **The Part 3 migration has deliberately not been applied to the Neon database.**
 Applying it is a separate, explicit decision. Never run `prisma migrate reset`,
 `prisma db push`, or any destructive command against a shared database.
+
+The Repair 2.1 migrations are additive:
+
+- `20261119120000_repair21_reconciliation_active_run` adds the nullable
+  `sync_run.activeReconciliationKey` column and a unique index. The migration
+  first fails any pre-existing duplicate active reconciliation runs (keeping the
+  newest), so the index build succeeds. The `UPDATE` and `CREATE UNIQUE INDEX`
+  take table-level write locks for the duration; the affected tables hold one
+  active run per repository, so this is a short operation. Rollback: drop the
+  unique index and column; no domain data is removed.
+- `20261119120100_repair21_review_retry_state` adds four nullable/defaulted
+  columns to `pull_request`. It performs no table rewrite and no backfill,
+  because existing dirty/failed PRs are retried immediately by default. Rollback:
+  drop the four columns.
 
 ---
 
@@ -180,11 +196,20 @@ Properties:
 
 The dispatcher claims due `PENDING` rows with a conditional update
 (`status` + `lockedAt`), so concurrent dispatchers cannot claim the same row. A
-stale lock (crashed dispatcher) is reclaimable after the lock TTL.
+stale lock (crashed dispatcher) is reclaimable after the lock TTL. Each claim
+sweep uses a unique owner token (`dispatcher:<pid>:<uuid>`).
 
 After `queue.add` succeeds the row is marked `PUBLISHED`. If the process crashes
 between those two steps, the job is re-submitted with the **same stable job id**,
 so BullMQ deduplicates it and the processor is idempotent anyway.
+
+Every state transition (`markOutboxPublished`, `failOutboxEvent`,
+`releaseOutboxForRetry`) is conditional on the row still carrying the caller's
+owner token and exact lock timestamp. A dispatcher that stalls past the lock TTL
+therefore cannot release a newer claim, mark another worker's row published, or
+increment its attempt counter. It receives a `stale` outcome and leaves the row
+to its new owner. The timestamp acts as a claim generation, so even a reused
+owner token cannot update a later claim.
 
 Job payloads contain identifiers only (`webhookDeliveryId`, `repositoryId`,
 `syncRunId`, `snapshotDate`). The delivery processor re-reads the payload from
@@ -237,23 +262,54 @@ unbounded pass over every PR. Each run selects at most
 `GITHUB_REVIEW_BATCH_SIZE` (default 25) PRs that are dirty, never synchronized,
 or past their `GITHUB_REVIEW_REFRESH_HOURS` (default 24) safety refresh. The
 attempt is stamped before any request, and the dirty flag is cleared only after
-both reviews and review comments are stored. A failed PR therefore rotates
-behind the rest and the next run resumes exactly where this one stopped, while a
-large initial sync stays bounded.
+both reviews and review comments are stored.
+
+Review failures are isolated per PR. A failed PR stays dirty, records
+`reviewLastError` and `reviewFailures`, and gets an exponential
+`reviewNextAttemptAt` backoff, so it cannot block other PRs, commit
+synchronization, the review phase completion or the repository checkpoint.
+After five consecutive failures it is marked `reviewDeadLetteredAt` and backed
+off to the safety-refresh interval: it is retried rarely, never silently treated
+as synchronized, and a genuine upstream change clears the retry state. Successful
+PRs are not replayed. All retry state lives in PostgreSQL, so a worker restart
+resumes the same bounded work.
 
 ### Reconciliation
 
 `repository-reconcile` runs every 6 hours by default
-(`GITHUB_RECONCILE_INTERVAL_HOURS`). It finds active, available repositories whose
-checkpoint is older than the interval and enqueues bounded per-repository jobs
-(`GITHUB_RECONCILE_BATCH_SIZE`, 25 per sweep). A failed reconciliation does not
-advance the checkpoint.
+(`GITHUB_RECONCILE_INTERVAL_HOURS`). It finds active, available, non-archived
+repositories whose installation is still `ACTIVE` and whose checkpoint is older
+than the interval, then schedules at most `GITHUB_RECONCILE_BATCH_SIZE` (25 per
+sweep). A failed reconciliation does not advance the checkpoint.
 
-Candidates are ordered by `reconcileAttemptedAt`, which is stamped inside the
-same transaction that selects them, before the job runs. A repository that keeps
-failing therefore moves behind repositories that have not been attempted yet,
-instead of occupying the first page forever. Two overlapping sweeps cannot both
-enqueue the same batch.
+Scheduling is atomic and durable:
+
+- Each repository is claimed with a conditional `UPDATE` that re-checks the
+  eligibility predicate under the row lock, so two workers that selected the same
+  candidate cannot both claim it.
+- The winning transaction creates the `PENDING` `SyncRun`, stamps
+  `reconcileAttemptedAt` and inserts a `github.reconciliation.requested` outbox
+  row together. A crash can therefore never leave a run without durable job
+  intent, and a failed claim rolls the attempt stamp back.
+- The outbox dispatcher, not the scheduler, publishes the BullMQ job. A crash
+  between commit and Redis publication is recovered by re-claiming the durable
+  row. If publication exhausts its retry budget, the run is failed and its
+  active claim is released so a later sweep can retry.
+- Each repository is its own transaction and errors are logged per candidate, so
+  one repository's failure does not abort the rest of the batch.
+- `sync_run.activeReconciliationKey` has a unique index, preventing two active
+  reconciliation runs for one repository even outside the scheduler.
+
+Candidates are ordered by `reconcileAttemptedAt`, which is stamped by the claim.
+A repository that keeps failing therefore moves behind repositories that have not
+been attempted yet, instead of occupying the first page forever.
+
+Stale active runs are recovered before each sweep. A `PENDING` run with no
+durable intent, or whose intent failed permanently, is failed immediately. A
+`PENDING` run whose intent was published but which has not progressed for
+`GITHUB_RECONCILE_STALE_RUN_HOURS` (default 12), and a `RUNNING` run with no
+progress for the same window, are failed and release their active claim. A
+terminal `SyncRun` is never resurrected by a late queue message.
 
 ### Removed installations and repositories
 
@@ -273,11 +329,28 @@ installation that was actually removed or suspended. Re-adding a repository does
 the same. No duplicates are created because uniqueness is
 `(organizationId, githubRepositoryId)`.
 
+Lifecycle transitions are monotonic and conditional:
+
+- `installation.unsuspend` is accepted only for a currently `SUSPENDED`
+  installation. A delayed unsuspend cannot resurrect a `DELETED` installation or
+  restore repositories removed from an active one.
+- `installation.created` is the explicit reinstall signal and may restore a
+  `DELETED` installation; a duplicate `created` for an active installation only
+  refreshes metadata.
+- `suspend` and `deleted` never move a terminal `DELETED` installation backwards.
+- `new_permissions_accepted` only refreshes metadata and never changes lifecycle
+  state.
+- The browser reconnect callback remains the other explicit reinstall path.
+
 A delivery that arrives after the lifecycle changed — a deleted or suspended
 installation, a removed repository, or an archived repository — is persisted for
-audit but processed as `IGNORED`. It cannot mutate repository data. A sync that
-was already running when the lifecycle changed is cancelled at the next phase
-boundary instead of writing through the tombstone.
+audit but processed as `IGNORED`. It cannot mutate repository data.
+
+Archived repositories are never synchronized: reconciliation excludes them and
+sync execution cancels them before calling GitHub. A sync that was already
+running when the lifecycle changed re-reads the repository and installation at
+every phase boundary and before phase completion; the next check cancels it and
+no later phase writes through the tombstone.
 
 ---
 
@@ -314,6 +387,19 @@ updates the existing row. They are written by the daily scheduler at 02:15 UTC.
 -- Failed or in-progress syncs
 select id, repositoryId, type, status, phase, error, "createdAt"
 from sync_run where status in ('FAILED','RUNNING','PENDING') order by "createdAt" desc;
+
+-- Active reconciliation claims (should be at most one per repository)
+select "repositoryId", count(*), min("createdAt")
+from sync_run
+where type = 'RECONCILIATION' and status in ('PENDING','RUNNING')
+group by "repositoryId" having count(*) > 1;
+
+-- Review work that is failing, backing off or dead-lettered
+select id, "repositoryId", "reviewFailures", "reviewNextAttemptAt",
+       "reviewDeadLetteredAt", "reviewLastError"
+from pull_request
+where "reviewDirty" and "reviewFailures" > 0
+order by "reviewFailures" desc, "reviewNextAttemptAt" asc;
 
 -- Undispatched outbox rows (a growing count means Redis or the worker is down)
 select status, count(*), min("availableAt") from outbox_event group by status;
@@ -383,3 +469,10 @@ TEST_REDIS_URL="redis://localhost:6379" \
 `TEST_DATABASE_ADAPTER=neon` is set (in which case `TEST_NEON_WS_PROXY` is
 required). No real GitHub credentials are needed: synchronization tests use an
 injected fake Octokit.
+
+Concurrency coverage opens two independent Prisma clients against the same
+disposable database and races reconciliation sweeps. The suite also simulates
+publication failure, a crash between database commit and Redis publication,
+stale claims, worker death mid-run, lifecycle changes mid-sync and per-PR review
+failure. `REQUIRE_INTEGRATION=1` turns a missing database or unreachable Redis
+into a hard failure.
