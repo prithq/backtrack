@@ -190,6 +190,7 @@ export {
 } from "./metrics.js";
 
 export {
+  RepositorySyncInactiveError,
   runRepositorySync,
   type RepositorySyncRunnerOptions,
   type SyncDeps,

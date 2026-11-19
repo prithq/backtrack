@@ -61,6 +61,8 @@ const createFakeOctokit = (options: {
   failOn?: "issues" | "pulls" | "comments";
   failReviewsFor?: number[];
   failReviewCommentsFor?: number[];
+  /** Side effect invoked before a page kind is yielded, for lifecycle tests. */
+  onPage?: (kind: "issues" | "pulls" | "comments" | "commits") => Promise<void>;
   calls?: FakeCalls;
 }) => {
   const calls: FakeCalls =
@@ -101,6 +103,8 @@ const createFakeOctokit = (options: {
 
   const iteratorFor = (kind: "issues" | "pulls" | "comments" | "commits") =>
     async function* (): AsyncGenerator<{ data: unknown[] }> {
+      await options.onPage?.(kind);
+
       if (options.failOn === kind) {
         throw Object.assign(new Error("simulated failure"), { status: 500 });
       }
@@ -293,6 +297,9 @@ describeIntegration("repository synchronization", () => {
     syncRunId?: string;
     reviewBatchSize?: number;
     reviewRefreshHours?: number;
+    reviewRetryBaseMs?: number;
+    reviewRetryMaxMs?: number;
+    onPhaseComplete?: (phase: string, progress: unknown) => Promise<void>;
   }) => {
     // A SyncRun is required by the caller contract; create one per test.
     const syncRun = await modules.prisma.syncRun.create({
@@ -324,7 +331,10 @@ describeIntegration("repository synchronization", () => {
       since: input.since === undefined ? null : input.since,
       branch: null,
       reviewBatchSize: input.reviewBatchSize,
-      reviewRefreshHours: input.reviewRefreshHours
+      reviewRefreshHours: input.reviewRefreshHours,
+      reviewRetryBaseMs: input.reviewRetryBaseMs,
+      reviewRetryMaxMs: input.reviewRetryMaxMs,
+      onPhaseComplete: input.onPhaseComplete
     });
   };
 
@@ -550,16 +560,55 @@ describeIntegration("repository synchronization", () => {
       restPull({ id: 7_100 + number, number, title: `PR ${number}` })
     );
 
+    const commits = [
+      {
+        sha: "b".repeat(40),
+        html_url: "https://github.com/o/r/commit/bbbb",
+        commit: {
+          message: "fix: keep syncing",
+          author: { name: "Alice", date: "2026-01-08T00:00:00Z" },
+          committer: { name: "Alice", date: "2026-01-08T00:00:00Z" }
+        },
+        author: { id: 700_001, login: "alice", type: "User" },
+        committer: { id: 700_001, login: "alice", type: "User" }
+      }
+    ];
+
     const failingRun = createFakeOctokit({
       issuePages: [issues],
       pullPages: [pulls],
+      commitPages: [commits],
       failReviewsFor: [1]
     });
 
-    await assert.rejects(
-      () => syncRepository({ octokit: failingRun.octokit, reviewBatchSize: 5 }),
-      /review synchronization failed/
-    );
+    const phases: string[] = [];
+    const progress = await syncRepository({
+      octokit: failingRun.octokit,
+      reviewBatchSize: 5,
+      // Retry immediately in this test instead of waiting for production backoff.
+      reviewRetryBaseMs: 0,
+      reviewRetryMaxMs: 0,
+      onPhaseComplete: async (phase) => {
+        phases.push(phase);
+      }
+    });
+
+    assert.equal(progress.failedReviews, 1);
+    assert.equal(progress.commits, 1);
+
+    // A review failure no longer aborts the phase: commits still run.
+    assert.deepEqual(phases, [
+      "ISSUES",
+      "PULL_REQUESTS",
+      "ISSUE_COMMENTS",
+      "REVIEWS",
+      "COMMITS"
+    ]);
+
+    const storedCommit = await modules.prisma.repositoryCommit.findFirst({
+      where: { repositoryId: fixture.repositoryId }
+    });
+    assert.ok(storedCommit, "commits must synchronize despite a review failure");
 
     const rows = await modules.prisma.pullRequest.findMany({
       where: { repositoryId: fixture.repositoryId },
@@ -567,7 +616,11 @@ describeIntegration("repository synchronization", () => {
         issue: { select: { number: true } },
         reviewDirty: true,
         reviewAttemptedAt: true,
-        reviewSyncedAt: true
+        reviewSyncedAt: true,
+        reviewFailures: true,
+        reviewLastError: true,
+        reviewNextAttemptAt: true,
+        reviewDeadLetteredAt: true
       }
     });
 
@@ -579,15 +632,32 @@ describeIntegration("repository synchronization", () => {
     assert.equal(failed.reviewDirty, true, "a failed PR must be retried");
     assert.ok(failed.reviewAttemptedAt, "the failed attempt must be recorded");
     assert.equal(failed.reviewSyncedAt, null);
+    assert.equal(failed.reviewFailures, 1);
+    assert.ok(
+      (failed.reviewLastError ?? "").length > 0,
+      "the failure reason must be recorded"
+    );
+    assert.ok(
+      failed.reviewNextAttemptAt,
+      "a failed PR must carry retry metadata"
+    );
+    assert.equal(failed.reviewDeadLetteredAt, null);
     assert.equal(succeeded.reviewDirty, false);
     assert.ok(succeeded.reviewSyncedAt);
+    assert.equal(succeeded.reviewFailures, 0);
 
     const resumedRun = createFakeOctokit({
       issuePages: [issues],
-      pullPages: [pulls]
+      pullPages: [pulls],
+      commitPages: [commits]
     });
 
-    await syncRepository({ octokit: resumedRun.octokit, reviewBatchSize: 5 });
+    await syncRepository({
+      octokit: resumedRun.octokit,
+      reviewBatchSize: 5,
+      reviewRetryBaseMs: 0,
+      reviewRetryMaxMs: 0
+    });
 
     assert.deepEqual(
       [...new Set(resumedRun.calls.reviewPullNumbers)],
@@ -602,6 +672,113 @@ describeIntegration("repository synchronization", () => {
       }
     });
     assert.equal(allSynced, 2);
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("does not replay successful PRs across repeated failures", async () => {
+    const numbers = [1, 2, 3];
+    const issues = numbers.map((number) =>
+      restIssue({
+        id: 7_200 + number,
+        number,
+        title: `PR ${number}`,
+        pullRequest: true
+      })
+    );
+    const pulls = numbers.map((number) =>
+      restPull({ id: 7_200 + number, number, title: `PR ${number}` })
+    );
+
+    for (let runIndex = 0; runIndex < 5; runIndex += 1) {
+      const { octokit, calls } = createFakeOctokit({
+        issuePages: [issues],
+        pullPages: [pulls],
+        failReviewsFor: [1]
+      });
+
+      await syncRepository({
+        octokit,
+        reviewBatchSize: 5,
+        reviewRetryBaseMs: 0,
+        reviewRetryMaxMs: 0
+      });
+
+      assert.deepEqual(
+        [...new Set(calls.reviewPullNumbers)],
+        runIndex === 0 ? [1, 2, 3] : [1],
+        runIndex === 0
+          ? "the first run processes the bounded batch"
+          : "later runs retry only the still-dirty PR, never successful ones"
+      );
+    }
+
+    const failed = await modules.prisma.pullRequest.findFirstOrThrow({
+      where: { repositoryId: fixture.repositoryId, issue: { number: 1 } },
+      select: {
+        reviewDirty: true,
+        reviewFailures: true,
+        reviewDeadLetteredAt: true,
+        reviewNextAttemptAt: true
+      }
+    });
+
+    assert.equal(failed.reviewDirty, true);
+    assert.equal(failed.reviewFailures, 5);
+    assert.ok(
+      failed.reviewDeadLetteredAt,
+      "repeated failures must be marked dead-lettered, never synchronized"
+    );
+    assert.ok(
+      failed.reviewNextAttemptAt &&
+        failed.reviewNextAttemptAt.getTime() > Date.now(),
+      "a dead-lettered PR must back off instead of consuming every run"
+    );
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("refreshes reviews on the safety interval even when updated_at is unchanged", async () => {
+    const issue = restIssue({
+      id: 7_300,
+      number: 1,
+      title: "PR 1",
+      pullRequest: true
+    });
+    const pull = restPull({ id: 7_300, number: 1, title: "PR 1" });
+
+    const firstRun = createFakeOctokit({
+      issuePages: [[issue]],
+      pullPages: [[pull]]
+    });
+
+    await syncRepository({ octokit: firstRun.octokit, reviewRefreshHours: 24 });
+
+    // Pretend the PR was synchronized long ago while its upstream updated_at
+    // (and therefore reviewDirty) never changed.
+    await modules.prisma.pullRequest.updateMany({
+      where: { repositoryId: fixture.repositoryId },
+      data: {
+        reviewSyncedAt: new Date(Date.now() - 48 * 60 * 60 * 1_000),
+        reviewDirty: false
+      }
+    });
+
+    const refreshRun = createFakeOctokit({
+      issuePages: [[issue]],
+      pullPages: [[pull]]
+    });
+
+    await syncRepository({
+      octokit: refreshRun.octokit,
+      reviewRefreshHours: 24
+    });
+
+    assert.deepEqual(
+      [...new Set(refreshRun.calls.reviewPullNumbers)],
+      [1],
+      "the safety refresh must select an unchanged PR once the interval elapsed"
+    );
 
     await destroyFixture(modules.prisma, fixture);
   });
@@ -801,6 +978,219 @@ describeIntegration("sync run checkpoints", () => {
     });
 
     assert.equal(installation?.status, "ACTIVE");
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+});
+
+describeIntegration("sync execution lifecycle", () => {
+  let modules: TestModules;
+  let fixture: Fixture;
+  let processor: typeof import("../../worker/src/processors/sync.processor.ts");
+
+  before(async () => {
+    await assertIntegrationPrerequisites();
+    github = await loadGithub();
+    modules = await loadModules();
+    processor = await import("../../worker/src/processors/sync.processor.ts");
+  });
+
+  beforeEach(async () => {
+    fixture = await createFixture(modules.prisma);
+  });
+
+  after(async () => {
+    await modules.prisma.$disconnect();
+  });
+
+  const createRun = async (type: "INITIAL" | "INCREMENTAL" = "INITIAL") =>
+    modules.prisma.syncRun.create({
+      data: {
+        organizationId: fixture.organizationId,
+        repositoryId: fixture.repositoryId,
+        type,
+        status: "PENDING"
+      },
+      select: { id: true }
+    });
+
+  const runWith = async (input: {
+    syncRunId: string;
+    octokit: unknown;
+  }) =>
+    processor.processSyncRun(
+      {
+        syncRunId: input.syncRunId,
+        repositoryId: fixture.repositoryId,
+        type: "INITIAL",
+        since: null
+      },
+      {
+        client: modules.prisma,
+        getInstallationOctokit: async () => input.octokit as never
+      }
+    );
+
+  it("advances the repository checkpoint when only one PR review fails", async () => {
+    const numbers = [1, 2];
+    const issues = numbers.map((number) =>
+      restIssue({
+        id: 7_400 + number,
+        number,
+        title: `PR ${number}`,
+        pullRequest: true
+      })
+    );
+    const pulls = numbers.map((number) =>
+      restPull({ id: 7_400 + number, number, title: `PR ${number}` })
+    );
+    const commits = [
+      {
+        sha: "c".repeat(40),
+        html_url: "https://github.com/o/r/commit/cccc",
+        commit: {
+          message: "fix: checkpoint",
+          author: { name: "Alice", date: "2026-01-08T00:00:00Z" },
+          committer: { name: "Alice", date: "2026-01-08T00:00:00Z" }
+        },
+        author: { id: 700_001, login: "alice", type: "User" },
+        committer: { id: 700_001, login: "alice", type: "User" }
+      }
+    ];
+
+    const { octokit } = createFakeOctokit({
+      issuePages: [issues],
+      pullPages: [pulls],
+      commitPages: [commits],
+      failReviewsFor: [1]
+    });
+
+    const run = await createRun();
+    await runWith({ syncRunId: run.id, octokit });
+
+    const completed = await modules.prisma.syncRun.findUniqueOrThrow({
+      where: { id: run.id }
+    });
+    const repository = await modules.prisma.repository.findUniqueOrThrow({
+      where: { id: fixture.repositoryId },
+      select: { syncCheckpointAt: true, lastSuccessfulSyncAt: true }
+    });
+    const failed = await modules.prisma.pullRequest.findFirstOrThrow({
+      where: { repositoryId: fixture.repositoryId, issue: { number: 1 } },
+      select: { reviewDirty: true, reviewFailures: true }
+    });
+    const commitCount = await modules.prisma.repositoryCommit.count({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(completed.status, "COMPLETED");
+    assert.equal(completed.phase, "DONE");
+    assert.equal(failed.reviewDirty, true);
+    assert.equal(failed.reviewFailures, 1);
+    assert.equal(commitCount, 1, "commits must synchronize");
+    assert.ok(repository.syncCheckpointAt, "the checkpoint must advance");
+    assert.ok(repository.lastSuccessfulSyncAt);
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("cancels before the next phase when the installation is removed mid-run", async () => {
+    const issue = restIssue({ id: 7_500, number: 1, title: "Issue 1" });
+    const pull = restPull({ id: 7_501, number: 2, title: "PR 2" });
+    const commit = {
+      sha: "d".repeat(40),
+      html_url: "https://github.com/o/r/commit/dddd",
+      commit: {
+        message: "should not be written",
+        author: { name: "Alice", date: "2026-01-08T00:00:00Z" },
+        committer: { name: "Alice", date: "2026-01-08T00:00:00Z" }
+      },
+      author: { id: 700_001, login: "alice", type: "User" },
+      committer: { id: 700_001, login: "alice", type: "User" }
+    };
+
+    let removed = false;
+
+    const { octokit } = createFakeOctokit({
+      issuePages: [[issue]],
+      pullPages: [[pull]],
+      commitPages: [[commit]],
+      onPage: async (kind) => {
+        if (kind === "issues" && !removed) {
+          removed = true;
+          await github.applyInstallationEvent(modules.prisma, {
+            action: "deleted",
+            payload: {
+              action: "deleted",
+              installation: {
+                id: Number(fixture.githubInstallationId),
+                account: { id: 1, login: "fixture-org", type: "Organization" }
+              },
+              repositories: []
+            }
+          });
+        }
+      }
+    });
+
+    const run = await createRun();
+    await runWith({ syncRunId: run.id, octokit });
+
+    const cancelled = await modules.prisma.syncRun.findUniqueOrThrow({
+      where: { id: run.id }
+    });
+    const repository = await modules.prisma.repository.findUniqueOrThrow({
+      where: { id: fixture.repositoryId },
+      select: { syncCheckpointAt: true }
+    });
+    const pullCount = await modules.prisma.pullRequest.count({
+      where: { repositoryId: fixture.repositoryId }
+    });
+    const commitCount = await modules.prisma.repositoryCommit.count({
+      where: { repositoryId: fixture.repositoryId }
+    });
+
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.match(cancelled.error ?? "", /installation was removed/);
+    assert.equal(repository.syncCheckpointAt, null);
+    assert.equal(pullCount, 0, "no later phase may write after cancellation");
+    assert.equal(commitCount, 0, "no later phase may write after cancellation");
+
+    await destroyFixture(modules.prisma, fixture);
+  });
+
+  it("cancels an archived repository before calling GitHub", async () => {
+    await modules.prisma.repository.update({
+      where: { id: fixture.repositoryId },
+      data: { isArchived: true }
+    });
+
+    let called = false;
+    const run = await createRun();
+
+    await processor.processSyncRun(
+      {
+        syncRunId: run.id,
+        repositoryId: fixture.repositoryId,
+        type: "INITIAL",
+        since: null
+      },
+      {
+        client: modules.prisma,
+        getInstallationOctokit: async () => {
+          called = true;
+          return null;
+        }
+      }
+    );
+
+    const cancelled = await modules.prisma.syncRun.findUniqueOrThrow({
+      where: { id: run.id }
+    });
+
+    assert.equal(called, false);
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.match(cancelled.error ?? "", /archived/);
 
     await destroyFixture(modules.prisma, fixture);
   });

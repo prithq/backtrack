@@ -65,9 +65,25 @@ export interface SyncRepositoryRef {
   ownerLogin: string;
   name: string;
   availability: string;
+  /** Archived repositories are never synchronized. */
+  isArchived?: boolean;
   /** Optional lifecycle facts; supplied by the worker, absent in older tests. */
   installationStatus?: "ACTIVE" | "SUSPENDED" | "DELETED";
   installationDeletedAt?: Date | null;
+}
+
+/**
+ * Thrown when a repository or its installation stops being eligible while a
+ * sync is in flight. The worker maps this to `CANCELLED`, not `FAILED`.
+ */
+export class RepositorySyncInactiveError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(reason);
+    this.name = "RepositorySyncInactiveError";
+    this.reason = reason;
+  }
 }
 
 export interface SyncPhaseResult {
@@ -76,6 +92,18 @@ export interface SyncPhaseResult {
 }
 
 const HOUR_MS = 60 * 60 * 1_000;
+
+/**
+ * Per-PR review retry policy.
+ *
+ * A failure leaves the PR dirty and schedules the next attempt with
+ * exponential backoff. After `REVIEW_MAX_FAILURES` consecutive failures the PR
+ * is marked dead-lettered and backs off to the safety-refresh interval, so it
+ * is still retried eventually but cannot consume review slots on every run.
+ */
+const REVIEW_RETRY_BASE_MS = 5 * 60 * 1_000;
+const REVIEW_RETRY_MAX_MS = 6 * HOUR_MS;
+const REVIEW_MAX_FAILURES = 5;
 
 const splitFullName = (
   fullName: string
@@ -133,6 +161,8 @@ export interface SyncProgress {
   reviewComments?: number;
   commits?: number;
   contributors?: number;
+  /** PRs whose review refresh failed and remain dirty for a later retry. */
+  failedReviews?: number;
 }
 
 export interface RepositorySyncRunnerOptions {
@@ -147,6 +177,16 @@ export interface RepositorySyncRunnerOptions {
   reviewBatchSize?: number;
   /** Safety refresh interval for reviews, overriding the configured value. */
   reviewRefreshHours?: number;
+  /** Base retry delay for a failed PR. Overridable for deterministic tests. */
+  reviewRetryBaseMs?: number;
+  /** Maximum retry delay for a failed PR. Overridable for deterministic tests. */
+  reviewRetryMaxMs?: number;
+  /**
+   * Re-checked at every phase boundary. The worker supplies a database-backed
+   * check so a repository/installation removed while the sync is running stops
+   * before the next phase writes anything.
+   */
+  ensureActive?: () => Promise<void>;
   /** Called after each phase so the run's progress is visible while working. */
   onPhaseComplete?: (phase: string, progress: SyncProgress) => Promise<void>;
 }
@@ -177,6 +217,23 @@ export const runRepositorySync = async (
     throw new Error("Repository full name is malformed");
   }
 
+  if (repository.availability !== "AVAILABLE") {
+    throw new RepositorySyncInactiveError(
+      "repository is no longer available through its installation"
+    );
+  }
+
+  if (repository.isArchived) {
+    throw new RepositorySyncInactiveError("repository is archived");
+  }
+
+  // A fresh database-backed check at every phase boundary, not just at start.
+  const assertActive = async (): Promise<void> => {
+    await options.ensureActive?.();
+  };
+
+  await assertActive();
+
   const limiter = new RateLimiter();
   const progress: SyncProgress = {};
 
@@ -194,6 +251,8 @@ export const runRepositorySync = async (
   // Phase 1: issues (excluding PR-backed issues from the issue row's own write,
   // which is handled by the PR phase).
   // -------------------------------------------------------------------------
+  await assertActive();
+
   // Typed from the endpoint itself so Octokit validates the parameters.
   const issueParams: Parameters<
     InstallationOctokit["rest"]["issues"]["listForRepo"]
@@ -245,6 +304,8 @@ export const runRepositorySync = async (
   // -------------------------------------------------------------------------
   // Phase 2: pull requests.
   // -------------------------------------------------------------------------
+  await assertActive();
+
   const pullNumbers = rawIssues
     .filter((raw) => raw.pull_request !== undefined)
     .map((raw) => raw.number);
@@ -355,6 +416,8 @@ export const runRepositorySync = async (
   // -------------------------------------------------------------------------
   // Phase 3: issue comments (repo-wide endpoint, no per-issue fan-out).
   // -------------------------------------------------------------------------
+  await assertActive();
+
   const commentParams: Parameters<
     InstallationOctokit["rest"]["issues"]["listCommentsForRepo"]
   >[0] = {
@@ -434,6 +497,8 @@ export const runRepositorySync = async (
   // therefore rotates behind the rest and is retried by the next run without
   // replaying the whole repository.
   // -------------------------------------------------------------------------
+  await assertActive();
+
   const reviewBatchSize =
     options.reviewBatchSize ?? env.GITHUB_REVIEW_BATCH_SIZE;
   const reviewRefreshHours =
@@ -446,10 +511,22 @@ export const runRepositorySync = async (
   const pullRows = await client.pullRequest.findMany({
     where: {
       repositoryId: repository.id,
-      OR: [
-        { reviewDirty: true },
-        { reviewSyncedAt: null },
-        { reviewSyncedAt: { lt: refreshBefore } }
+      AND: [
+        {
+          OR: [
+            { reviewDirty: true },
+            { reviewSyncedAt: null },
+            { reviewSyncedAt: { lt: refreshBefore } }
+          ]
+        },
+        // Backoff gate: a PR that just failed is not selected again until its
+        // next attempt is due. Other PRs keep flowing through the same batch.
+        {
+          OR: [
+            { reviewNextAttemptAt: null },
+            { reviewNextAttemptAt: { lte: attemptedAt } }
+          ]
+        }
       ]
     },
     orderBy: [
@@ -458,7 +535,11 @@ export const runRepositorySync = async (
       { id: "asc" }
     ],
     take: reviewBatchSize,
-    select: { id: true, issue: { select: { number: true } } }
+    select: {
+      id: true,
+      reviewFailures: true,
+      issue: { select: { number: true } }
+    }
   });
 
   let reviewCount = 0;
@@ -477,6 +558,7 @@ export const runRepositorySync = async (
     });
 
     let failed = false;
+    let failureMessage: string | null = null;
 
     try {
       const reviews = await run(async (c) =>
@@ -515,6 +597,8 @@ export const runRepositorySync = async (
         );
       } else {
         failed = true;
+        failureMessage =
+          error instanceof Error ? error.message : "review fetch failed";
         logger.warn(
           { err: error, repositoryId: repository.id, pullNumber: number },
           "Review fetch failed for pull request"
@@ -559,6 +643,8 @@ export const runRepositorySync = async (
         );
       } else {
         failed = true;
+        failureMessage ??=
+          error instanceof Error ? error.message : "review comment fetch failed";
         logger.warn(
           { err: error, repositoryId: repository.id, pullNumber: number },
           "Review comment fetch failed for pull request"
@@ -567,34 +653,72 @@ export const runRepositorySync = async (
     }
 
     if (failed) {
+      // Keep the PR dirty and schedule a bounded retry. The error is isolated
+      // to this PR: the phase still completes and commits/checkpoints proceed.
+      const failures = pull.reviewFailures + 1;
+      const baseDelayMs =
+        options.reviewRetryBaseMs ?? REVIEW_RETRY_BASE_MS;
+      const maxDelayMs = options.reviewRetryMaxMs ?? REVIEW_RETRY_MAX_MS;
+      const deadLettered = failures >= REVIEW_MAX_FAILURES;
+
+      // Bound the backoff at the safety-refresh interval once dead-lettered, so
+      // a permanently broken PR is retried rarely but never forgotten.
+      const backoffMs = deadLettered
+        ? Math.max(maxDelayMs, reviewRefreshHours * HOUR_MS)
+        : Math.min(baseDelayMs * 2 ** (failures - 1), maxDelayMs);
+
+      await client.pullRequest.update({
+        where: { id: pull.id },
+        data: {
+          reviewAttemptedAt: attemptedAt,
+          reviewFailures: failures,
+          reviewLastError: (failureMessage ?? "review synchronization failed").slice(
+            0,
+            1_000
+          ),
+          reviewNextAttemptAt: new Date(attemptedAt.getTime() + backoffMs),
+          ...(deadLettered ? { reviewDeadLetteredAt: attemptedAt } : {})
+        }
+      });
+
       failedPullNumbers.add(number);
       continue;
     }
 
     // Both endpoints completed. The PR is no longer dirty and will only be
     // selected again when it changes upstream or its safety refresh is due.
+    // Clearing the retry state only happens after a real success, never on a
+    // failure, so a failed PR is never silently treated as synchronized.
     await client.pullRequest.update({
       where: { id: pull.id },
       data: {
         reviewDirty: false,
         reviewSyncedAt: attemptedAt,
-        reviewAttemptedAt: attemptedAt
+        reviewAttemptedAt: attemptedAt,
+        reviewFailures: 0,
+        reviewLastError: null,
+        reviewNextAttemptAt: null,
+        reviewDeadLetteredAt: null
       }
     });
   }
 
   progress.reviews = reviewCount;
   progress.reviewComments = reviewCommentCount;
+  progress.failedReviews = failedPullNumbers.size;
 
   if (failedPullNumbers.size > 0) {
-    // The successful PRs above are already committed. Throwing fails this run
-    // and leaves the failed PRs dirty, so the next run resumes exactly there.
-    throw new Error(
-      `review synchronization failed for ${failedPullNumbers.size} pull request(s): ${[
-        ...failedPullNumbers
-      ]
-        .sort((left, right) => left - right)
-        .join(", ")}`
+    // The phase completes: successful PRs are committed, failed PRs stay dirty
+    // with backoff, and commit synchronization plus checkpoint advancement are
+    // not blocked by one bad PR.
+    logger.warn(
+      {
+        repositoryId: repository.id,
+        failedPullNumbers: [...failedPullNumbers].sort(
+          (left, right) => left - right
+        )
+      },
+      "Review synchronization completed with failed pull requests"
     );
   }
 
@@ -603,6 +727,8 @@ export const runRepositorySync = async (
   // -------------------------------------------------------------------------
   // Phase 6: commit metadata.
   // -------------------------------------------------------------------------
+  await assertActive();
+
   const commitParams: Parameters<
     InstallationOctokit["rest"]["repos"]["listCommits"]
   >[0] = {

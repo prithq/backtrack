@@ -430,9 +430,17 @@ export const upsertPullRequest = async (
           // Mark review data stale only when the upstream snapshot actually
           // moved. Re-upserting an unchanged PR must not make every PR dirty on
           // every sync, otherwise batching would devolve into full rescans.
+          // A genuine upstream change also clears backoff/dead-letter state so
+          // the new revision is retried promptly.
           ...(input.issue.remoteUpdatedAt.getTime() >
           existing.remoteUpdatedAt.getTime()
-            ? { reviewDirty: true }
+            ? {
+                reviewDirty: true,
+                reviewFailures: 0,
+                reviewLastError: null,
+                reviewNextAttemptAt: null,
+                reviewDeadLetteredAt: null
+              }
             : {}),
           state:
             pullRequest.merged

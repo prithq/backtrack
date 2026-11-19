@@ -540,9 +540,17 @@ model PullRequest {
   /// clears it only after both reviews and review comments for this PR have
   /// been stored. `reviewAttemptedAt` rotates failures so one bad PR cannot
   /// starve the rest, and `reviewSyncedAt` drives the periodic safety refresh.
-  reviewDirty         Boolean          @default(true)
-  reviewAttemptedAt   DateTime?
-  reviewSyncedAt      DateTime?
+  ///
+  /// `reviewFailures`, `reviewNextAttemptAt` and `reviewDeadLetteredAt` add
+  /// per-PR retry/backoff so one permanently failing PR cannot block the
+  /// review phase, commit synchronization or the repository checkpoint.
+  reviewDirty          Boolean          @default(true)
+  reviewAttemptedAt    DateTime?
+  reviewSyncedAt       DateTime?
+  reviewFailures       Int              @default(0)
+  reviewLastError      String?
+  reviewNextAttemptAt  DateTime?
+  reviewDeadLetteredAt DateTime?
   htmlUrl             String
   remoteCreatedAt     DateTime
   remoteUpdatedAt     DateTime
