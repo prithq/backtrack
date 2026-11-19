@@ -1,6 +1,7 @@
 import type { Request } from "express";
 
 import { prisma, type Prisma } from "@backtrack/database";
+import { restoreInstallationRepositories } from "@backtrack/github";
 import { logger } from "@backtrack/logger";
 
 import { ApiError } from "../errors.js";
@@ -81,6 +82,15 @@ export interface InstallationCallbackInput {
   setupAction: string | null;
 }
 
+/** Injectable seam for tests; production always verifies with GitHub. */
+export interface InstallationCallbackDeps {
+  fetchInstallationDetails: typeof fetchInstallationDetails;
+}
+
+const DEFAULT_CALLBACK_DEPS: InstallationCallbackDeps = {
+  fetchInstallationDetails
+};
+
 export interface ConnectedInstallation {
   id: string;
   githubInstallationId: string;
@@ -103,7 +113,8 @@ export interface ConnectedInstallation {
  *  - an installation already linked to another organization is rejected.
  */
 export const completeInstallationCallback = async (
-  input: InstallationCallbackInput
+  input: InstallationCallbackInput,
+  deps: InstallationCallbackDeps = DEFAULT_CALLBACK_DEPS
 ): Promise<ConnectedInstallation> => {
   requireGitHubApp();
 
@@ -124,7 +135,7 @@ export const completeInstallationCallback = async (
   }
 
   // Verify with GitHub before touching the database.
-  const details = await fetchInstallationDetails(input.installationId);
+  const details = await deps.fetchInstallationDetails(input.installationId);
 
   if (!details) {
     throw new ApiError(
@@ -186,13 +197,26 @@ export const completeInstallationCallback = async (
         );
       }
 
+      // A reconnect may reuse an installation that was removed or suspended.
+      // Only then may its repositories be restored: reconnecting an already
+      // active installation must not silently re-enable repositories the user
+      // deliberately removed from it.
+      const wasRemoved =
+        existing.status === "DELETED" || existing.deletedAt !== null;
+
+      if (wasRemoved || existing.status === "SUSPENDED") {
+        await restoreInstallationRepositories(tx, existing.id);
+      }
+
       return tx.gitHubInstallation.update({
         where: { id: existing.id },
         data: {
           accountLogin: details.accountLogin,
           accountType: details.accountType,
           status: "ACTIVE",
-          suspendedAt: null
+          suspendedAt: null,
+          deletedAt: null,
+          reinstatedAt: wasRemoved ? new Date() : undefined
         }
       });
     }
@@ -258,9 +282,21 @@ export const listInstallations = async (
 };
 
 /**
- * Disconnects an installation from the workspace. Repositories cascade via the
- * foreign keys, so they disappear with the installation. GitHub itself is not
- * modified: that is an action the user performs on GitHub.
+ * Disconnects an installation from the workspace.
+ *
+ * Part 3 change (approved): this is now a soft removal. The installation row is
+ * marked DELETED and its repositories are deactivated and marked REMOVED, but
+ * nothing is deleted. Deleting would cascade away every repository and all
+ * ingested history (issues, pull requests, comments, reviews, commits, metrics),
+ * which would be unrecoverable.
+ *
+ * Consequences:
+ *  - repositories stop being synchronized immediately;
+ *  - a later reinstall of the same GitHub installation reattaches to these rows
+ *    (matching by GitHub numeric id) without creating duplicates;
+ *  - each repository's prior opt-in is remembered in `wasActiveBeforeRemoval`.
+ *
+ * GitHub itself is not modified: that is an action the user performs on GitHub.
  */
 export const disconnectInstallation = async (
   request: Request,
@@ -279,5 +315,31 @@ export const disconnectInstallation = async (
     throw new ApiError(404, "NOT_FOUND", "Installation not found");
   }
 
-  await prisma.gitHubInstallation.delete({ where: { id: installation.id } });
+  await prisma.$transaction(async (tx) => {
+    await tx.gitHubInstallation.update({
+      where: { id: installation.id },
+      data: { status: "DELETED", deletedAt: new Date() }
+    });
+
+    // Remember the opt-in before deactivating, so a reinstall can restore
+    // exactly the repositories the user had chosen.
+    await tx.repository.updateMany({
+      where: { installationId: installation.id, isActive: true },
+      data: { wasActiveBeforeRemoval: true }
+    });
+
+    await tx.repository.updateMany({
+      where: { installationId: installation.id, availability: { not: "REMOVED" } },
+      data: {
+        isActive: false,
+        availability: "REMOVED",
+        removedAt: new Date()
+      }
+    });
+  });
+
+  logger.info(
+    { installationId: installation.id, organizationId },
+    "GitHub installation disconnected (soft removal; history preserved)"
+  );
 };

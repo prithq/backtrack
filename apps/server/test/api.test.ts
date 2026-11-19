@@ -4,7 +4,9 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 
 import {
+  assertIntegrationPrerequisites,
   hasTestDatabase,
+  integrationGate,
   loadModules,
   uniqueEmail,
   uniqueId,
@@ -12,7 +14,10 @@ import {
   type TestModules
 } from "./helpers.ts";
 
-const describeIntegration = hasTestDatabase ? describe : describe.skip;
+const describeIntegration = integrationGate({
+  describe,
+  describeSkip: describe.skip
+});
 
 interface RunningApi {
   baseUrl: string;
@@ -65,6 +70,8 @@ describeIntegration("api integration", () => {
   let createdOrganizationIds: string[] = [];
 
   before(async () => {
+    // Fails loudly when REQUIRE_INTEGRATION=1 but no scratch database is set.
+    await assertIntegrationPrerequisites();
     modules = await loadModules();
     api = await startApi(modules);
   });

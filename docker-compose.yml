@@ -1,0 +1,48 @@
+# Backtrack local development infrastructure.
+#
+# This file intentionally contains ONLY Redis. The project's PostgreSQL
+# container/database is owned separately and must not be recreated, modified or
+# removed by this compose project.
+#
+# Usage:
+#   docker compose up -d redis
+#   docker compose ps
+#   docker compose down            # stop, keep the volume
+#   docker compose down -v         # stop and delete the Redis data volume
+#
+# The pinned image tag keeps local behaviour stable across machines.
+#
+# The compose project name is deliberately distinct from any project that owns
+# the local PostgreSQL container, so `docker compose down --remove-orphans` in
+# this project can never touch the database container.
+name: backtrack-infra
+
+services:
+  redis:
+    image: redis:7.2-alpine
+    container_name: backtrack-redis
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --save
+      - "60"
+      - "1"
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      # Bound to loopback only: never expose Redis publicly.
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - backtrack-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  backtrack-redis-data:
+    name: backtrack-redis-data

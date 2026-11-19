@@ -157,7 +157,11 @@ export const reconcileRepositories = async (
           isPrivate: repository.isPrivate,
           isArchived: repository.isArchived,
           htmlUrl: repository.htmlUrl,
-          lastSyncedAt: syncedAt
+          lastSyncedAt: syncedAt,
+          // A repository that reappears becomes available again without
+          // silently re-enabling analysis.
+          availability: "AVAILABLE",
+          removedAt: null
         }
       });
 
@@ -169,7 +173,9 @@ export const reconcileRepositories = async (
     }
 
     // Anything previously synced from this installation but absent now is
-    // inaccessible: deactivate without deleting.
+    // inaccessible. Part 3: mark it unavailable as well as inactive, remembering
+    // the opt-in so a later re-grant restores the user's choice. Nothing is
+    // ever deleted.
     const remoteIds = repositories.map((repository) => repository.githubRepositoryId);
     const deactivated = await tx.repository.updateMany({
       where: {
@@ -177,7 +183,13 @@ export const reconcileRepositories = async (
         installationId,
         githubRepositoryId: { notIn: remoteIds }
       },
-      data: { isActive: false, lastSyncedAt: syncedAt }
+      data: {
+        isActive: false,
+        lastSyncedAt: syncedAt,
+        availability: "REMOVED",
+        removedAt: syncedAt,
+        wasActiveBeforeRemoval: true
+      }
     });
 
     return {

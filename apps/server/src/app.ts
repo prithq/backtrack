@@ -13,6 +13,8 @@ import {
 } from "./routes/github.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { repositoryRouter } from "./routes/repository.routes.js";
+import { syncRouter } from "./routes/sync.routes.js";
+import { webhookRouter } from "./routes/webhook.routes.js";
 import { workspaceRouter } from "./routes/workspace.routes.js";
 
 const app: Express = express();
@@ -31,12 +33,18 @@ app.use(
 // express.json(). Express 5 uses the named wildcard syntax.
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
+// GitHub signs the exact request bytes, so the webhook router installs its own
+// raw-body reader and MUST be mounted before express.json(). It is also public:
+// authenticity comes from the HMAC signature, not a session.
+app.use("/api/v1", webhookRouter);
+
 app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/v1/health", healthRouter);
 app.use("/api/v1/workspaces", workspaceRouter);
 app.use("/api/v1/workspaces", workspaceGithubRouter);
 app.use("/api/v1/workspaces", repositoryRouter);
+app.use("/api/v1/workspaces", syncRouter);
 app.use("/api/v1", githubCallbackRouter);
 
 app.use((_req, res) => {

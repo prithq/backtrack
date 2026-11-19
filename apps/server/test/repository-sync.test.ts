@@ -4,14 +4,19 @@ import { after, before, describe, it } from "node:test";
 import type { Request } from "express";
 
 import {
+  assertIntegrationPrerequisites,
   hasTestDatabase,
+  integrationGate,
   loadModules,
   uniqueEmail,
   uniqueId,
   type TestModules
 } from "./helpers.ts";
 
-const describeIntegration = hasTestDatabase ? describe : describe.skip;
+const describeIntegration = integrationGate({
+  describe,
+  describeSkip: describe.skip
+});
 
 /**
  * These tests exercise the persistence/reconciliation rules of repository sync
@@ -29,6 +34,8 @@ describeIntegration("repository synchronization", () => {
   let otherInstallationId: string;
 
   before(async () => {
+    // Fails loudly when REQUIRE_INTEGRATION=1 but no scratch database is set.
+    await assertIntegrationPrerequisites();
     modules = await loadModules();
     const { prisma } = modules;
 

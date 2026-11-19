@@ -2,14 +2,19 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import {
+  assertIntegrationPrerequisites,
   hasTestDatabase,
+  integrationGate,
   loadModules,
   uniqueEmail,
   uniqueId,
   type TestModules
 } from "./helpers.ts";
 
-const describeIntegration = hasTestDatabase ? describe : describe.skip;
+const describeIntegration = integrationGate({
+  describe,
+  describeSkip: describe.skip
+});
 
 describeIntegration("workspace authorization", () => {
   let modules: TestModules;
@@ -19,6 +24,8 @@ describeIntegration("workspace authorization", () => {
   let otherOrganizationId: string;
 
   before(async () => {
+    // Fails loudly when REQUIRE_INTEGRATION=1 but no scratch database is set.
+    await assertIntegrationPrerequisites();
     modules = await loadModules();
     const { prisma } = modules;
 

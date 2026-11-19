@@ -166,10 +166,17 @@ model GitHubInstallation {
 
   repositories Repository[]
 
+  /// Soft-deletion marker. A removed installation keeps its row (and every
+  /// repository/history row) so a later reinstallation can reattach without
+  /// losing data or creating duplicates. `status` becomes DELETED.
+  deletedAt   DateTime?
+  reinstatedAt DateTime?
+
   // Referenced by Repository's composite foreign key so a repository can only
   // point at an installation owned by the same organization.
   @@unique([id, organizationId])
   @@index([organizationId])
+  @@index([status])
   @@map("github_installation")
 }
 
@@ -182,6 +189,10 @@ model GitHubInstallation {
 /// query repositories by `organizationId`.
 /// `isActive` defaults to false: access alone never opts a repository into
 /// maintenance analysis.
+///
+/// `id, organizationId` is unique so Part 3 child tables can carry a composite
+/// foreign key back to `(repositoryId, organizationId)` and inherit the same
+/// tenant guarantee.
 model Repository {
   id                 String             @id @default(cuid())
   githubRepositoryId BigInt
@@ -200,9 +211,45 @@ model Repository {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
+  /// Part 3 synchronization state.
+  /// - AVAILABLE: reachable through a live installation
+  /// - SUSPENDED: installation suspended or repository archived
+  /// - REMOVED: installation removed or repository no longer granted
+  availability        RepositoryAvailability @default(AVAILABLE)
+  availableAt         DateTime?
+  removedAt           DateTime?
+  /// Remembers the user's opt-in across a removal so reinstalling can restore
+  /// it without silently re-enabling analysis. Used only when the repository is
+  /// restored; `isActive` remains the single source of truth for analysis.
+  wasActiveBeforeRemoval Boolean            @default(false)
+  /// Set only after a full synchronization phase completes successfully.
+  lastSuccessfulSyncAt DateTime?
+  /// High-water mark for incremental/reconciliation windows. Advanced only
+  /// after a phase succeeds, so a failed run never skips data.
+  syncCheckpointAt    DateTime?
+  /// Last time a reconciliation job was *enqueued* for this repository. Updated
+  /// before the run, not after success, so a repository that keeps failing
+  /// rotates behind healthy ones instead of occupying the same batch forever.
+  reconcileAttemptedAt DateTime?
+
+  issues                    Issue[]
+  pullRequests              PullRequest[]
+  issueComments             IssueComment[]
+  pullRequestReviews        PullRequestReview[]
+  pullRequestReviewComments PullRequestReviewComment[]
+  labels                    RepositoryLabel[]
+  milestones                Milestone[]
+  commits                   RepositoryCommit[]
+  contributors              RepositoryContributor[]
+  syncRuns                  SyncRun[]
+  metricSnapshots           RepositoryMetricSnapshot[]
+
   @@unique([organizationId, githubRepositoryId])
+  @@unique([id, organizationId])
   @@index([organizationId, isActive])
   @@index([installationId])
+  @@index([availability, syncCheckpointAt])
+  @@index([availability, isActive, reconcileAttemptedAt])
   @@map("repository")
 }
 
@@ -222,4 +269,580 @@ model GitHubInstallationState {
   @@index([organizationId])
   @@index([expiresAt])
   @@map("github_installation_state")
+}
+
+// ---------------------------------------------------------------------------
+// Part 3: GitHub ingestion, synchronization and maintenance metrics
+//
+// Tenant-isolation rule for every model below that stores repository data:
+//   organizationId  String
+//   repositoryId    String
+//   repository      Repository @relation(fields: [repositoryId, organizationId],
+//                                       references: [id, organizationId])
+// The composite foreign key target `Repository(id, organizationId)` is unique,
+// so a child row can never point at a repository owned by another tenant.
+// ---------------------------------------------------------------------------
+
+enum RepositoryAvailability {
+  AVAILABLE
+  SUSPENDED
+  REMOVED
+}
+
+enum WebhookDeliveryStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+enum OutboxEventStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
+enum GitHubActorType {
+  USER
+  BOT
+  ORGANIZATION
+}
+
+enum IssueState {
+  OPEN
+  CLOSED
+}
+
+/// GitHub's `state_reason` for issues: completed, not_planned, reopened, or
+/// absent on older payloads.
+enum IssueStateReason {
+  COMPLETED
+  NOT_PLANNED
+  REOPENED
+}
+
+enum PullRequestState {
+  OPEN
+  CLOSED
+  MERGED
+}
+
+enum PullRequestReviewState {
+  APPROVED
+  CHANGES_REQUESTED
+  COMMENTED
+  DISMISSED
+  PENDING
+}
+
+enum SyncType {
+  INITIAL
+  INCREMENTAL
+  RECONCILIATION
+  MANUAL
+}
+
+enum SyncStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum SyncPhase {
+  QUEUED
+  ISSUES
+  PULL_REQUESTS
+  ISSUE_COMMENTS
+  REVIEWS
+  REVIEW_COMMENTS
+  COMMITS
+  LABELS
+  MILESTONES
+  CONTRIBUTORS
+  METRICS
+  DONE
+}
+
+/// A normalized GitHub identity. The mutable `login` is deliberately not the
+/// identity: GitHub's numeric id is stable across renames.
+model GitHubActor {
+  id          String          @id @default(cuid())
+  githubId    BigInt          @unique
+  nodeId      String?
+  login       String
+  avatarUrl   String?
+  profileUrl  String?
+  accountType GitHubActorType @default(USER)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  authoredIssues         Issue[]                        @relation("IssueAuthor")
+  assignedIssues         IssueAssignee[]
+  authoredComments       IssueComment[]
+  authoredReviews        PullRequestReview[]
+  authoredReviewComments PullRequestReviewComment[]
+  authoredCommits        RepositoryCommit[]             @relation("CommitAuthor")
+  committedCommits       RepositoryCommit[]             @relation("CommitCommitter")
+  authoredPullRequests   PullRequest[]                  @relation("PullRequestAuthor")
+  requestedReviews       PullRequestRequestedReviewer[]
+  contributorRelationships RepositoryContributor[]
+
+  @@index([login])
+  @@map("github_actor")
+}
+
+/// One GitHub delivery, exactly once. `deliveryId` is GitHub's
+/// `X-GitHub-Delivery` header and is the deduplication key. This table is the
+/// inbox: a row exists before the API returns 2xx, so GitHub redelivery is a
+/// no-op rather than a second mutation.
+model WebhookDelivery {
+  id                   String                @id @default(cuid())
+  deliveryId           String                @unique
+  eventName            String
+  action               String?
+  installationId       String?
+  githubInstallationId BigInt?
+  githubRepositoryId   BigInt?
+  /// Only the fields required for processing are retained; see
+  /// `payloadRetainedUntil` for the pruning contract.
+  payload              Json?
+  payloadRetainedUntil DateTime?
+  status               WebhookDeliveryStatus @default(RECEIVED)
+  ignoreReason         String?
+  receivedAt           DateTime              @default(now())
+  processedAt          DateTime?
+  attemptCount         Int                   @default(0)
+  lastError            String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  @@index([status, receivedAt])
+  @@index([eventName, receivedAt])
+  @@index([githubInstallationId])
+  @@index([githubRepositoryId])
+  @@index([payloadRetainedUntil])
+  @@map("webhook_delivery")
+}
+
+/// Transactional outbox. Written in the same transaction as the inbox row so a
+/// committed webhook always has a durable dispatch record, independent of
+/// Redis availability.
+model OutboxEvent {
+  id          String            @id @default(cuid())
+  eventType   String
+  /// Stable identity for queue deduplication (typically the delivery id).
+  dedupeKey   String            @unique
+  payload     Json
+  status      OutboxEventStatus @default(PENDING)
+  attempts    Int               @default(0)
+  availableAt DateTime          @default(now())
+  publishedAt DateTime?
+  lastError   String?
+  /// Optimistic-concurrency guard for the dispatcher claim.
+  lockedAt    DateTime?
+  lockedBy    String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([status, availableAt])
+  @@index([status, createdAt])
+  @@map("outbox_event")
+}
+
+/// A GitHub issue. A pull request is also an issue; the common fields live
+/// here and the PR-specific fields live in `PullRequest` (one-to-one).
+model Issue {
+  id              String           @id @default(cuid())
+  organizationId  String
+  repositoryId    String
+  repository      Repository       @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  githubIssueId   BigInt
+  number          Int
+  title           String
+  body            String?
+  state           IssueState       @default(OPEN)
+  stateReason     IssueStateReason?
+  locked          Boolean          @default(false)
+  authorId        String?
+  author          GitHubActor?     @relation("IssueAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  milestoneId     String?
+  milestone       Milestone?       @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  commentsCount   Int              @default(0)
+  htmlUrl         String
+  /// Remote timestamps used for out-of-order protection.
+  remoteCreatedAt DateTime
+  remoteUpdatedAt DateTime
+  remoteClosedAt  DateTime?
+  /// Set when the resource is deleted upstream; rows are never hard-deleted by
+  /// ingestion so historical metrics stay reproducible.
+  deletedAt       DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  assignees   IssueAssignee[]
+  labels      IssueLabel[]
+  comments    IssueComment[]
+  pullRequest PullRequest?
+
+  // A conversation is identified by its repository-scoped number. Issues and
+  // pull requests share one number sequence on GitHub, so this is the only key
+  // that can never split a PR from its issue-backed row.
+  @@unique([repositoryId, number])
+  @@index([organizationId, repositoryId, state])
+  @@index([repositoryId, remoteUpdatedAt])
+  @@index([authorId])
+  @@index([milestoneId])
+  @@map("issue")
+}
+
+model IssueAssignee {
+  id         String      @id @default(cuid())
+  issueId    String
+  issue      Issue       @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  actorId    String
+  actor      GitHubActor @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  assignedAt DateTime    @default(now())
+
+  @@unique([issueId, actorId])
+  @@index([actorId])
+  @@map("issue_assignee")
+}
+
+/// Pull-request-specific state for an `Issue` row. `issueId` is the shared
+/// identity, so a PR is never stored twice.
+model PullRequest {
+  id                  String           @id @default(cuid())
+  issueId             String           @unique
+  issue               Issue            @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  organizationId      String
+  repositoryId        String
+  repository          Repository       @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  githubPullRequestId BigInt
+  authorId            String?
+  author              GitHubActor?     @relation("PullRequestAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  state               PullRequestState @default(OPEN)
+  draft               Boolean          @default(false)
+  merged              Boolean          @default(false)
+  mergedAt            DateTime?
+  mergeCommitSha      String?
+  baseRef             String
+  headRef             String
+  additions           Int              @default(0)
+  deletions           Int              @default(0)
+  changedFiles        Int              @default(0)
+  commitsCount        Int              @default(0)
+  reviewCommentsCount Int              @default(0)
+  /// Review synchronization work state. `reviewDirty` is set whenever the PR
+  /// is persisted from a webhook or a newer REST snapshot; the review phase
+  /// clears it only after both reviews and review comments for this PR have
+  /// been stored. `reviewAttemptedAt` rotates failures so one bad PR cannot
+  /// starve the rest, and `reviewSyncedAt` drives the periodic safety refresh.
+  ///
+  /// `reviewFailures`, `reviewNextAttemptAt` and `reviewDeadLetteredAt` add
+  /// per-PR retry/backoff so one permanently failing PR cannot block the
+  /// review phase, commit synchronization or the repository checkpoint.
+  reviewDirty          Boolean          @default(true)
+  reviewAttemptedAt    DateTime?
+  reviewSyncedAt       DateTime?
+  reviewFailures       Int              @default(0)
+  reviewLastError      String?
+  reviewNextAttemptAt  DateTime?
+  reviewDeadLetteredAt DateTime?
+  htmlUrl             String
+  remoteCreatedAt     DateTime
+  remoteUpdatedAt     DateTime
+  remoteClosedAt      DateTime?
+  deletedAt           DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  reviews            PullRequestReview[]
+  reviewComments     PullRequestReviewComment[]
+  requestedReviewers PullRequestRequestedReviewer[]
+
+  @@unique([repositoryId, githubPullRequestId])
+  @@index([repositoryId, state])
+  @@index([repositoryId, remoteUpdatedAt])
+  @@index([repositoryId, reviewDirty, reviewAttemptedAt])
+  @@index([authorId])
+  @@map("pull_request")
+}
+
+/// Requested reviewers are stored as metadata only; no notification is sent.
+model PullRequestRequestedReviewer {
+  id            String      @id @default(cuid())
+  pullRequestId String
+  pullRequest   PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  actorId       String
+  actor         GitHubActor @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([pullRequestId, actorId])
+  @@index([actorId])
+  @@map("pull_request_requested_reviewer")
+}
+
+model IssueComment {
+  id              String       @id @default(cuid())
+  organizationId  String
+  repositoryId    String
+  repository      Repository   @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  issueId         String
+  issue           Issue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  githubCommentId BigInt
+  authorId        String?
+  author          GitHubActor? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body            String
+  htmlUrl         String
+  remoteCreatedAt DateTime
+  remoteUpdatedAt DateTime
+  deletedAt       DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@unique([repositoryId, githubCommentId])
+  @@index([issueId, remoteCreatedAt])
+  @@index([repositoryId, remoteUpdatedAt])
+  @@index([authorId])
+  @@map("issue_comment")
+}
+
+model PullRequestReview {
+  id              String               @id @default(cuid())
+  organizationId  String
+  repositoryId    String
+  repository      Repository           @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  pullRequestId   String
+  pullRequest     PullRequest          @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  githubReviewId  BigInt
+  authorId        String?
+  author          GitHubActor?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  state           PullRequestReviewState
+  body            String?
+  commitId        String?
+  htmlUrl         String?
+  submittedAt     DateTime?
+  remoteUpdatedAt DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  comments PullRequestReviewComment[]
+
+  @@unique([repositoryId, githubReviewId])
+  @@index([pullRequestId, submittedAt])
+  @@index([authorId])
+  @@map("pull_request_review")
+}
+
+model PullRequestReviewComment {
+  id              String             @id @default(cuid())
+  organizationId  String
+  repositoryId    String
+  repository      Repository         @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  pullRequestId   String
+  pullRequest     PullRequest        @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  reviewId        String?
+  review          PullRequestReview? @relation(fields: [reviewId], references: [id], onDelete: SetNull)
+  githubCommentId BigInt
+  authorId        String?
+  author          GitHubActor?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body            String
+  path            String?
+  line            Int?
+  originalLine    Int?
+  side            String?
+  commitId        String?
+  inReplyToId     String?
+  htmlUrl         String
+  remoteCreatedAt DateTime
+  remoteUpdatedAt DateTime
+  deletedAt       DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@unique([repositoryId, githubCommentId])
+  @@index([pullRequestId, remoteCreatedAt])
+  @@index([reviewId])
+  @@index([authorId])
+  @@map("pull_request_review_comment")
+}
+
+model RepositoryLabel {
+  id             String      @id @default(cuid())
+  organizationId String
+  repositoryId   String
+  repository     Repository  @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  githubLabelId  BigInt
+  name           String
+  description    String?
+  color          String
+  /// Labels removed upstream are tombstoned, never deleted, so historical
+  /// issue-label joins keep their meaning.
+  deletedAt      DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  issues IssueLabel[]
+
+  @@unique([repositoryId, githubLabelId])
+  @@index([repositoryId, name])
+  @@map("repository_label")
+}
+
+model Milestone {
+  id                String     @id @default(cuid())
+  organizationId    String
+  repositoryId      String
+  repository        Repository @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  githubMilestoneId BigInt
+  number            Int
+  title             String
+  description       String?
+  state             String
+  dueOn             DateTime?
+  remoteCreatedAt   DateTime
+  remoteUpdatedAt   DateTime
+  remoteClosedAt    DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  issues Issue[]
+
+  @@unique([repositoryId, githubMilestoneId])
+  @@index([repositoryId, state])
+  @@map("milestone")
+}
+
+model IssueLabel {
+  issueId   String
+  issue     Issue           @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  labelId   String
+  label     RepositoryLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+
+  @@id([issueId, labelId])
+  @@index([labelId])
+  @@map("issue_label")
+}
+
+/// Commit metadata only. No patches, diffs or source files are stored.
+model RepositoryCommit {
+  id             String       @id @default(cuid())
+  organizationId String
+  repositoryId   String
+  repository     Repository   @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  sha            String
+  message        String
+  authorId       String?
+  author         GitHubActor? @relation("CommitAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  committerId    String?
+  committer      GitHubActor? @relation("CommitCommitter", fields: [committerId], references: [id], onDelete: SetNull)
+  authoredAt     DateTime?
+  committedAt    DateTime
+  htmlUrl        String
+  branch         String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([repositoryId, sha])
+  @@index([repositoryId, committedAt])
+  @@index([authorId])
+  @@map("repository_commit")
+}
+
+/// Repository-scoped contributor relationship. Identity is the GitHub numeric
+/// id (via GitHubActor), never the mutable login.
+model RepositoryContributor {
+  id                 String      @id @default(cuid())
+  organizationId     String
+  repositoryId       String
+  repository         Repository  @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  actorId            String
+  actor              GitHubActor @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  firstSeenAt        DateTime    @default(now())
+  lastSeenAt         DateTime    @default(now())
+  issuesOpened       Int         @default(0)
+  pullRequestsOpened Int         @default(0)
+  reviewsSubmitted   Int         @default(0)
+  commentsCreated    Int         @default(0)
+  commitsAuthored    Int         @default(0)
+
+  @@unique([repositoryId, actorId])
+  @@index([repositoryId, lastSeenAt])
+  @@index([actorId])
+  @@map("repository_contributor")
+}
+
+/// One synchronization attempt. `lastSuccessfulCheckpoint` only advances after
+/// a phase completes, so a crashed run can resume without skipping data.
+model SyncRun {
+  id                       String     @id @default(cuid())
+  organizationId           String
+  repositoryId             String
+  repository               Repository @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  type                     SyncType
+  status                   SyncStatus @default(PENDING)
+  phase                    SyncPhase  @default(QUEUED)
+  startedAt                DateTime?
+  completedAt              DateTime?
+  lastSuccessfulCheckpoint DateTime?
+  issuesSynced             Int        @default(0)
+  pullRequestsSynced       Int        @default(0)
+  commentsSynced           Int        @default(0)
+  reviewsSynced            Int        @default(0)
+  reviewCommentsSynced     Int        @default(0)
+  commitsSynced            Int        @default(0)
+  contributorsSynced       Int        @default(0)
+  error                    String?
+  requestedByUserId        String?
+  /// Non-null only for the single active reconciliation run of a repository.
+  /// The unique index makes concurrent schedulers unable to create a second
+  /// active PENDING/RUNNING reconciliation run. It is cleared when the run
+  /// reaches a terminal state, so the next sweep can schedule the repository
+  /// again. PostgreSQL allows many NULLs in a unique index.
+  activeReconciliationKey  String?    @unique
+  createdAt                DateTime   @default(now())
+  updatedAt                DateTime   @updatedAt
+
+  @@index([repositoryId, createdAt])
+  @@index([organizationId, status])
+  @@index([status, createdAt])
+  @@map("sync_run")
+}
+
+/// Daily deterministic maintenance metrics. One row per repository, date and
+/// window. All values are derived from persisted source data; no AI involved.
+model RepositoryMetricSnapshot {
+  id                              String     @id @default(cuid())
+  organizationId                  String
+  repositoryId                    String
+  repository                      Repository @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// UTC calendar date of the snapshot.
+  snapshotDate                    DateTime
+  /// Window definition, e.g. "30d", "90d", "all".
+  window                          String     @default("30d")
+  openIssues                      Int        @default(0)
+  closedIssuesInPeriod            Int        @default(0)
+  staleOpenIssues                 Int        @default(0)
+  unassignedOpenIssues            Int        @default(0)
+  openPullRequests                Int        @default(0)
+  draftPullRequests               Int        @default(0)
+  staleOpenPullRequests           Int        @default(0)
+  /// Seconds. null when no qualifying sample exists.
+  avgIssueFirstResponseSeconds    Int?
+  avgPullRequestFirstReviewSeconds Int?
+  avgPullRequestMergeCycleSeconds Int?
+  activeContributors30d           Int        @default(0)
+  /// Distribution buckets keyed by activity count, persisted as JSON so the
+  /// shape can evolve without a migration.
+  contributorActivityDistribution Json?
+  calculatedAt                    DateTime   @default(now())
+
+  @@unique([repositoryId, snapshotDate, window])
+  @@index([organizationId, snapshotDate])
+  @@map("repository_metric_snapshot")
 }

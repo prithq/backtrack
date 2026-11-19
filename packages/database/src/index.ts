@@ -1,15 +1,45 @@
-export { prisma } from "./client.js";
+export { createPrismaClient, prisma } from "./client.js";
+
+// `Prisma` is a runtime namespace (error classes, JSON helpers), not only a type.
+export { Prisma } from "./generated/prisma/client.js";
 
 export type {
   GitHubAccountType,
+  GitHubActor,
+  GitHubActorType,
   GitHubInstallation,
   GitHubInstallationState,
   GitHubInstallationStatus,
+  Issue,
+  IssueAssignee,
+  IssueComment,
+  IssueLabel,
+  IssueState,
+  IssueStateReason,
   Member,
+  Milestone,
   Organization,
-  Prisma,
+  OutboxEvent,
+  OutboxEventStatus,
   PrismaClient,
+  PullRequest,
+  PullRequestRequestedReviewer,
+  PullRequestReview,
+  PullRequestReviewComment,
+  PullRequestReviewState,
+  PullRequestState,
   Repository,
+  RepositoryAvailability,
+  RepositoryCommit,
+  RepositoryContributor,
+  RepositoryLabel,
+  RepositoryMetricSnapshot,
   Session,
-  User
+  SyncPhase,
+  SyncRun,
+  SyncStatus,
+  SyncType,
+  User,
+  WebhookDelivery,
+  WebhookDeliveryStatus
 } from "./generated/prisma/client.js";
