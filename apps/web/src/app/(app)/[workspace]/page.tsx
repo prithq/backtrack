@@ -10,6 +10,7 @@ import { Notice } from "@/components/ui/notice";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Status } from "@/components/ui/tag";
+import { findWorkspaceBySlug } from "@/lib/api/queries";
 import { attentionCounts } from "@/lib/attention";
 import { getWorkspaceDashboard } from "@/lib/dashboard";
 import { formatRelativeTime } from "@/lib/dates";
@@ -19,8 +20,9 @@ import { resolveWorkspace } from "@/lib/workspace";
 type Params = { workspace: string };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
-  const { workspace } = await params;
-  return { title: workspace.replace(/-/g, " ") };
+  const { workspace: slug } = await params;
+  const workspace = await findWorkspaceBySlug(slug);
+  return { title: workspace?.name ?? "Workspace" };
 }
 
 export default async function WorkspaceOverviewPage({ params }: { params: Promise<Params> }) {
