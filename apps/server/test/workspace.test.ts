@@ -3,7 +3,6 @@ import { after, before, describe, it } from "node:test";
 
 import {
   assertIntegrationPrerequisites,
-  hasTestDatabase,
   integrationGate,
   loadModules,
   uniqueEmail,

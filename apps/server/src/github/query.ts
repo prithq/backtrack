@@ -5,10 +5,8 @@ import { z } from "zod";
 
 import { idSchema } from "@backtrack/shared";
 
-import { requireMembership } from "../auth/workspace.js";
 import { ApiError } from "../errors.js";
 import { parseInput } from "../http/validate.js";
-import { getAuthContext } from "../middleware/auth.middleware.js";
 import { requireRepositoryScope } from "./sync/sync.service.js";
 
 /**

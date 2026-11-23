@@ -3,7 +3,7 @@ import { fromNodeHeaders } from "better-auth/node";
 
 import { auth } from "../auth/index.js";
 import { ApiError } from "../errors.js";
-import { getRouteParam, parseInput } from "../http/validate.js";
+import { parseInput } from "../http/validate.js";
 import { getAuthContext, requireAuth } from "../middleware/auth.middleware.js";
 import { requireMembership } from "../auth/workspace.js";
 import { idSchema, slugSchema } from "@backtrack/shared";

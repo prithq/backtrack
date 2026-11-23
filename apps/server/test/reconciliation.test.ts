@@ -131,7 +131,6 @@ describeIntegration("reconciliation scheduling", () => {
     const repositoryIds = [fixture.repositoryId];
 
     const old = new Date(Date.now() - 30 * 24 * HOUR_MS);
-    const slightlyNewer = new Date(Date.now() - 10 * 24 * HOUR_MS);
 
     // The fixture repository has the oldest checkpoint: under the old ordering
     // it was always selected first, even after repeated failures.

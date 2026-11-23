@@ -69,6 +69,9 @@ repositoryRouter.get(
 /**
  * POST /api/v1/workspaces/:organizationId/github/installations/:installationId/sync
  * Reconciles repository metadata from GitHub. Owners/admins only.
+ *
+ * Retained for compatibility; `/github/installations/:installationId/reconcile`
+ * is the clearer route and calls the same service.
  */
 repositoryRouter.post(
   "/:organizationId/github/installations/:installationId/sync",
