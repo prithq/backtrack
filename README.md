@@ -63,9 +63,25 @@ the real API.
   attention derivations
 - `/states` — the interface-state gallery used for design review
 
-The maintenance index and attention ledger are deterministic client-side
-derivations over persisted metric and GitHub rows. Both print their inputs and
-limits. There is no AI endpoint and no notification transport.
+The maintenance index and attention ledger are server-owned, deterministic read
+models over persisted metric and GitHub rows. The API returns the score,
+components, evidence, history, confidence, warnings, and structured attention
+reasons. There is no AI endpoint and no notification transport.
+
+Intelligence endpoints:
+
+```text
+GET  /api/v1/workspaces/:organizationId/health
+GET  /api/v1/workspaces/:organizationId/attention
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/health
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/attention
+GET  /api/v1/workspaces/:organizationId/intelligence/metadata
+GET  /api/v1/workspaces/:organizationId/github/installations/:installationId/reconciliation
+POST /api/v1/workspaces/:organizationId/github/installations/:installationId/reconcile
+```
+
+See [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md)
+for contracts, formulas, reconciliation rules, migration risks, and verification.
 
 ## Checks
 
@@ -75,8 +91,10 @@ pnpm test
 pnpm build
 ```
 
-`apps/web` has unit tests for the health and attention derivations. The monorepo
-does not yet have a lint task; do not treat `pnpm lint` as a passing gate.
+`pnpm lint` runs one ESLint flat configuration across the monorepo. The backend
+has pure-function unit tests and PostgreSQL/Redis integration tests; the web app
+has unit tests for shared formatting helpers. CI runs lint, typecheck, build,
+unit tests, integration tests, and a built-route smoke test.
 
 ## Documentation
 
@@ -84,11 +102,13 @@ does not yet have a lint task; do not treat `pnpm lint` as a passing gate.
 - [`DESIGN.md`](./DESIGN.md) — design system and tokens
 - [`docs/part4-design-foundation.md`](./docs/part4-design-foundation.md) — original frontend audit
 - [`docs/part5-design-direction.md`](./docs/part5-design-direction.md) — information architecture and design direction
-- [`docs/FRONTEND_IMPLEMENTATION_AUDIT.md`](./docs/FRONTEND_IMPLEMENTATION_AUDIT.md) — current audit, implementation status, and known limitations
+- [`docs/FRONTEND_IMPLEMENTATION_AUDIT.md`](./docs/FRONTEND_IMPLEMENTATION_AUDIT.md) — frontend audit, implementation status, and known limitations
+- [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md) — health/attention contracts, reconciliation, migration safety, CI
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
 
-The frontend is wired to the authenticated API. The next phase is to move the
-health and attention derivations into the backend, add lint and browser
-regression checks, and then add write actions with explicit confirmation.
+The frontend and backend share server-owned health and attention read models.
+The next phase is write-safe triage (with confirmation and undo), saved views,
+notification transport, and eventually labelled AI surfaces. Before deploying,
+follow the migration procedure in `docs/part6-backend-intelligence.md`.

@@ -22,19 +22,21 @@ The interface has one primary output: **needs attention**. Activity charts, back
 - Better Auth workspace/organisation model, GitHub App installation, repository activation.
 - Repository, issue, pull request, contributor, activity, and metric snapshot read endpoints.
 - Synchronization triggers and sync-run history.
-- A Next.js 16 App Router frontend with routes, API clients, auth client, and isolated sample data.
-- The application shell, repository overview, health report, workspace overview, and designed placeholders.
+- A Next.js 16 App Router frontend with routes, API clients, auth client, and server-rendered data.
+- Sign-in, workspace onboarding, the authenticated shell, repository and workspace overviews, health, issues, pull requests, contributors, insights, and settings.
+- Server-owned deterministic health and attention read models with explicit evidence, confidence, warnings, and structured reasons.
+- URL-driven filters and pagination on issue and pull-request lists.
+- Installation reconciliation reporting and a safe apply route.
 
 ### Planned, not implemented
 
-- Sign-in and authenticated route guard.
-- Live issue/PR triage and write actions.
-- Saved views, filtering, sorting, and pagination UI.
-- Notifications transport (the shell shows a designed, labelled prototype popover).
-- AI-assisted triage, summaries, and repository insights. **No AI endpoint exists in the backend.** Any AI surface in this pass must be labelled planned and must not imply generated commentary is live.
-- A server-computed health index. The current index is a design hypothesis built from persisted metric fields; it is sample data.
+- Live issue/PR write actions with confirmation and undo.
+- Saved views and bulk triage.
+- Notifications transport.
+- AI-assisted triage, summaries, and repository insights. **No AI endpoint exists in the backend.**
+- A dedicated `90d`/`all` metric snapshot feed (the current feed writes `30d` rows).
 
-The product should never make a planned capability look live. Sample data is marked in the top bar, the sidebar, and on pages that rely on it.
+The product should never make a planned capability look live. There is no AI or notification contract in this phase.
 
 ---
 
@@ -436,13 +438,13 @@ Rules:
 
 ## 13. Open questions
 
-1. **Health index formula.** The four signals and weights (35/30/20/15) are a design hypothesis. They need product sign-off and validation against real repository data before being treated as truth. No backend health endpoint exists yet.
+1. **Health index formula.** The four signals and weights (35/30/20/15) are now a server-owned `maintenance-index/v1` contract with unit and integration tests. They still need product validation against real repository data before being treated as an external truth.
 2. **AI surfaces.** AI-assisted triage, summaries, and insights are planned. The backend has no AI endpoint, so no AI surface is implemented. A future design must distinguish generated text from deterministic metrics and must cite the source records.
-3. **Attention ranking.** The prototype ranks by age, blocking labels, and ownership. The exact deterministic rule needs a backend definition.
+3. **Attention ranking.** The rules and deterministic ordering are defined and tested in `apps/server/src/intelligence/attention.ts`; threshold validation with maintainers is still useful.
 4. **Notifications.** The popover is a designed prototype. Decide between polling, SSE, and digest email before wiring it.
 5. **Data confidence.** "98%" is currently sample coverage. It may be better expressed per signal rather than as one percentage.
 6. **Health axis truncation.** The report uses a 40–100 axis when values clear 45. The floor is labelled; confirm with maintainers and data reviewers.
 7. **Dark mode.** Deferred. A future theme should re-map surfaces deliberately, not invert tokens.
 8. **Mobile table strategy.** The signal table scrolls horizontally on mobile. Validate whether a stacked definition list is faster for maintainers.
-9. **Auth and sign-in.** The sign-in screen and server-side guard are not implemented. The prototype is intentionally unguarded and labelled sample data.
+9. **Auth and sign-in.** Sign-in, onboarding, and the server-side guard are implemented. Cross-origin cookie policy for production still needs an explicit deployment decision.
 10. **Density validation.** Metadata is 12px and UI text is 13px. Validate reading speed with maintainers; move metadata to 12.5–13px before changing layout.
