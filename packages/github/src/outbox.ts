@@ -1,4 +1,4 @@
-import { Prisma, prisma, type PrismaClient } from "@backtrack/database";
+import { Prisma, type PrismaClient } from "@backtrack/database";
 
 import { logger } from "@backtrack/logger";
 import { z } from "zod";
