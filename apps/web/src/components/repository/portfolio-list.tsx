@@ -121,10 +121,10 @@ export function PortfolioList({
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden">
                     <StateLabel view={view} />
                     <span className="text-2xs text-ink-muted">
-                      {view.metrics?.openIssues ?? 0} issues
+                      {view.openIssues} issues
                     </span>
                     <span className="text-2xs text-ink-muted">
-                      {view.metrics?.openPullRequests ?? 0} PRs
+                      {view.openPullRequests} PRs
                     </span>
                   </div>
                 </div>
@@ -132,11 +132,11 @@ export function PortfolioList({
                 <HealthCell view={view} />
 
                 <div className="hidden text-right text-xs text-ink tabular sm:block">
-                  {view.metrics?.openIssues ?? 0}
+                  {view.openIssues}
                 </div>
 
                 <div className="hidden text-right text-xs text-ink tabular sm:block">
-                  {view.metrics?.openPullRequests ?? 0}
+                  {view.openPullRequests}
                 </div>
 
                 <div className="hidden text-right sm:block">

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { ComponentBar, HealthRuler } from "@/components/health/health-ruler";
 import { Tag } from "@/components/ui/tag";
-import type { HealthPoint, HealthResult } from "@/lib/health";
+import type { HealthAssessment, HealthHistoryPoint } from "@/lib/api/types";
 import { route } from "@/lib/navigation";
 
 /**
@@ -17,14 +17,12 @@ export function HealthPlate({
   repositorySlug,
   updatedLabel
 }: {
-  health: HealthResult;
-  points: HealthPoint[];
+  health: HealthAssessment;
+  points: HealthHistoryPoint[];
   workspaceSlug: string;
   repositorySlug: string;
   updatedLabel: string;
 }) {
-  if (health.score === null) return null;
-
   const first = points[0];
   const last = points[points.length - 1];
   const delta = last && first ? last.score - first.score : 0;

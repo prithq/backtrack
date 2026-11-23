@@ -4,14 +4,20 @@ import { Icon } from "@/components/icons";
 import { MetaItem, PageHeader } from "@/components/shell/page-header";
 import {
   ConnectInstallationButton,
-  DisconnectInstallationButton
+  DisconnectInstallationButton,
+  ReconcileInstallationButton
 } from "@/components/settings/installation-controls";
 import { RepositoryAccess } from "@/components/settings/repository-access";
 import { Notice } from "@/components/ui/notice";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Tag } from "@/components/ui/tag";
-import { getOrganizationMembers, listInstallations, listRepositories } from "@/lib/api/queries";
+import {
+  getInstallationReconciliation,
+  getOrganizationMembers,
+  listInstallations,
+  listRepositories
+} from "@/lib/api/queries";
 import { canManageWorkspace } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -35,6 +41,16 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
     getOrganizationMembers(workspace.id)
   ]);
   const canManage = canManageWorkspace(workspace.memberRole);
+  const reports = await Promise.all(
+    installations.map((installation) =>
+      getInstallationReconciliation(workspace.id, installation.id).catch(() => null)
+    )
+  );
+  const reportByInstallation = new Map(
+    reports
+      .filter((report): report is NonNullable<typeof report> => report !== null)
+      .map((report) => [report.installation.id, report])
+  );
 
   return (
     <>
@@ -82,45 +98,85 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
             />
           ) : (
             <div className="space-y-3">
-              {installations.map((installation) => (
-                <div
-                  key={installation.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-sm border border-rule bg-paper px-4 py-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-8 place-items-center rounded-sm border border-rule bg-paper-sunk text-ink-muted">
-                      <Icon name="repositories" size={16} />
-                    </span>
-                    <div>
-                      <p className="text-xs font-semibold text-ink">
-                        {installation.accountLogin}
-                      </p>
-                      <p className="mt-0.5 text-2xs text-ink-muted">
-                        {installation.accountType === "ORGANIZATION"
-                          ? "Organisation installation"
-                          : "User installation"}{" "}
-                        · connected {formatDate(installation.createdAt)}
-                      </p>
+              {installations.map((installation) => {
+                const report = reportByInstallation.get(installation.id);
+                return (
+                  <div
+                    key={installation.id}
+                    className="rounded-sm border border-rule bg-paper px-4 py-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <span className="grid size-8 place-items-center rounded-sm border border-rule bg-paper-sunk text-ink-muted">
+                          <Icon name="repositories" size={16} />
+                        </span>
+                        <div>
+                          <p className="text-xs font-semibold text-ink">
+                            {installation.accountLogin}
+                          </p>
+                          <p className="mt-0.5 text-2xs text-ink-muted">
+                            {installation.accountType === "ORGANIZATION"
+                              ? "Organisation installation"
+                              : "User installation"}{" "}
+                            · connected {formatDate(installation.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <Tag tone={statusTone[installation.status]}>
+                          {installation.status === "ACTIVE"
+                            ? "Active"
+                            : installation.status === "SUSPENDED"
+                              ? "Suspended"
+                              : "Removed"}
+                        </Tag>
+                        {canManage ? (
+                          <DisconnectInstallationButton
+                            organizationId={workspace.id}
+                            installationId={installation.id}
+                            accountLogin={installation.accountLogin}
+                          />
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <Tag tone={statusTone[installation.status]}>
-                      {installation.status === "ACTIVE"
-                        ? "Active"
-                        : installation.status === "SUSPENDED"
-                          ? "Suspended"
-                          : "Removed"}
-                    </Tag>
-                    {canManage ? (
-                      <DisconnectInstallationButton
-                        organizationId={workspace.id}
-                        installationId={installation.id}
-                        accountLogin={installation.accountLogin}
-                      />
+
+                    {report ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-3 text-2xs text-ink-muted">
+                        <span>
+                          {report.summary.repositories}{" "}
+                          {report.summary.repositories === 1 ? "repository" : "repositories"}{" "}
+                          · {report.summary.active} active
+                        </span>
+                        <span>{report.summary.metadataStale} stale metadata</span>
+                        <span>
+                          {report.summary.initialSyncIncomplete} incomplete initial sync
+                        </span>
+                        <span>
+                          Recommended:{" "}
+                          <span className="font-medium text-ink-soft">
+                            {report.recommendedAction}
+                          </span>
+                        </span>
+                        {canManage ? (
+                          <span className="ml-auto">
+                            <ReconcileInstallationButton
+                              organizationId={workspace.id}
+                              installationId={installation.id}
+                            />
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : canManage ? (
+                      <div className="mt-3 border-t border-rule pt-3">
+                        <ReconcileInstallationButton
+                          organizationId={workspace.id}
+                          installationId={installation.id}
+                        />
+                      </div>
                     ) : null}
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
               {canManage ? (
                 <div className="pt-1">

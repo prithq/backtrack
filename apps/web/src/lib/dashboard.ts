@@ -1,18 +1,24 @@
 import "server-only";
 
 import type {
+  AttentionItem,
   ContributorListItem,
   Installation,
   IssueListItem,
   MetricSnapshot,
   PullRequestListItem,
   Repository,
+  RepositoryAttention,
+  RepositoryHealth,
   SyncRun,
   Workspace
 } from "./api/types";
 import {
-  getLatestMetrics,
   getMetricHistory,
+  getRepositoryAttention,
+  getRepositoryHealth,
+  getWorkspaceAttention,
+  getWorkspaceHealth,
   listActivity,
   listContributors,
   listInstallations,
@@ -21,11 +27,8 @@ import {
   listRepositories,
   listSyncRuns
 } from "./api/queries";
-import { buildAttention, mergeAttention, type AttentionItem } from "./attention";
-import { computeHealth, type HealthResult } from "./health";
 import {
   buildRepositoryView,
-  repositoryState,
   type RepositoryState,
   type RepositoryView
 } from "./view";
@@ -41,43 +44,7 @@ import {
 export const WORKSPACE_ISSUE_LIMIT = 25;
 export const WORKSPACE_PULL_LIMIT = 25;
 export const WORKSPACE_CONTRIBUTOR_LIMIT = 25;
-const ATTENTION_SCAN_LIMIT = 100;
-
-export interface RepositoryAttentionBundle {
-  repository: Repository;
-  metrics: MetricSnapshot | null;
-  issues: IssueListItem[];
-  pulls: PullRequestListItem[];
-  attention: AttentionItem[];
-}
-
-async function loadRepositoryAttention(
-  organizationId: string,
-  repository: Repository
-): Promise<RepositoryAttentionBundle> {
-  const [metrics, issues, pulls] = await Promise.all([
-    getLatestMetrics(organizationId, repository.id),
-    listIssues(organizationId, repository.id, {
-      state: "open",
-      kind: "issues",
-      limit: ATTENTION_SCAN_LIMIT,
-      offset: 0
-    }),
-    listPulls(organizationId, repository.id, {
-      state: "open",
-      limit: ATTENTION_SCAN_LIMIT,
-      offset: 0
-    })
-  ]);
-
-  return {
-    repository,
-    metrics,
-    issues: issues.items,
-    pulls: pulls.items,
-    attention: buildAttention(repository, issues.items, pulls.items)
-  };
-}
+const ATTENTION_LEDGER_LIMIT = 100;
 
 export interface RepositoryInventory {
   workspace: Workspace;
@@ -88,21 +55,22 @@ export interface RepositoryInventory {
 
 /** Inventory-only variant used by the repository list page. */
 export async function getRepositoryInventory(workspace: Workspace): Promise<RepositoryInventory> {
-  const [repositories, installations] = await Promise.all([
+  const [repositories, installations, health] = await Promise.all([
     listRepositories(workspace.id),
-    listInstallations(workspace.id)
+    listInstallations(workspace.id),
+    getWorkspaceHealth(workspace.id)
   ]);
 
-  const metrics = await Promise.all(
-    repositories.map((repository) => getLatestMetrics(workspace.id, repository.id))
+  const healthById = new Map(
+    health.repositories.map((entry) => [entry.repository.id, entry])
   );
 
   return {
     workspace,
     repositories,
     installations,
-    views: repositories.map((repository, index) =>
-      buildRepositoryView(repository, metrics[index] ?? null, installations)
+    views: repositories.map((repository) =>
+      buildRepositoryView(repository, healthById.get(repository.id))
     )
   };
 }
@@ -113,6 +81,8 @@ export interface WorkspaceDashboard {
   installations: Installation[];
   views: RepositoryView[];
   attention: AttentionItem[];
+  attentionSummary: Awaited<ReturnType<typeof getWorkspaceAttention>>["summary"];
+  health: Awaited<ReturnType<typeof getWorkspaceHealth>>;
   openIssues: number;
   openPullRequests: number;
   scores: number[];
@@ -120,36 +90,36 @@ export interface WorkspaceDashboard {
 }
 
 export async function getWorkspaceDashboard(workspace: Workspace): Promise<WorkspaceDashboard> {
-  const [repositories, installations] = await Promise.all([
+  const [repositories, installations, health, attention] = await Promise.all([
     listRepositories(workspace.id),
-    listInstallations(workspace.id)
+    listInstallations(workspace.id),
+    getWorkspaceHealth(workspace.id),
+    getWorkspaceAttention(workspace.id, ATTENTION_LEDGER_LIMIT)
   ]);
 
-  const bundles = await Promise.all(
-    repositories.map((repository) => loadRepositoryAttention(workspace.id, repository))
+  const healthById = new Map(
+    health.repositories.map((entry) => [entry.repository.id, entry])
   );
+  const attentionByRepository = new Map<string, number>();
 
-  const views = bundles.map((bundle) =>
+  for (const item of attention.items) {
+    attentionByRepository.set(
+      item.repository.id,
+      (attentionByRepository.get(item.repository.id) ?? 0) + 1
+    );
+  }
+
+  const views = repositories.map((repository) =>
     buildRepositoryView(
-      bundle.repository,
-      bundle.metrics,
-      installations,
-      bundle.attention.length
+      repository,
+      healthById.get(repository.id),
+      attentionByRepository.get(repository.id) ?? 0
     )
   );
 
-  const attention = mergeAttention(bundles.flatMap((bundle) => bundle.attention));
-  const openIssues = views.reduce(
-    (sum, view) => sum + (view.metrics?.openIssues ?? 0),
-    0
-  );
-  const openPullRequests = views.reduce(
-    (sum, view) => sum + (view.metrics?.openPullRequests ?? 0),
-    0
-  );
-  const scores = views
-    .map((view) => view.health?.score)
-    .filter((score): score is number => score !== null && score !== undefined);
+  const scores = health.repositories
+    .map((entry) => entry.score)
+    .filter((score): score is number => score !== null);
 
   const lastSyncedAt =
     repositories
@@ -163,9 +133,11 @@ export async function getWorkspaceDashboard(workspace: Workspace): Promise<Works
     repositories,
     installations,
     views,
-    attention,
-    openIssues,
-    openPullRequests,
+    attention: attention.items,
+    attentionSummary: attention.summary,
+    health,
+    openIssues: health.summary.openIssues,
+    openPullRequests: health.summary.openPullRequests,
     scores,
     lastSyncedAt
   };
@@ -178,16 +150,12 @@ export interface RepositoryDetail {
   state: RepositoryState;
   metrics: MetricSnapshot | null;
   history: MetricSnapshot[];
-  health: HealthResult | null;
-  issues: IssueListItem[];
-  openIssueTotal: number;
-  pulls: PullRequestListItem[];
-  openPullTotal: number;
+  health: RepositoryHealth;
   contributors: ContributorListItem[];
   contributorTotal: number;
   activity: Awaited<ReturnType<typeof listActivity>>;
   syncRuns: SyncRun[];
-  attention: AttentionItem[];
+  attention: RepositoryAttention;
 }
 
 export async function getRepositoryDetail(
@@ -195,51 +163,36 @@ export async function getRepositoryDetail(
   repository: Repository
 ): Promise<RepositoryDetail> {
   const [
-    metrics,
+    health,
     history,
-    issuePage,
-    pullPage,
     contributorPage,
     activity,
     syncRuns,
-    installations
+    installations,
+    attention
   ] = await Promise.all([
-    getLatestMetrics(workspace.id, repository.id),
+    getRepositoryHealth(workspace.id, repository.id, "all", 90),
     getMetricHistory(workspace.id, repository.id),
-    listIssues(workspace.id, repository.id, {
-      state: "open",
-      kind: "issues",
-      limit: ATTENTION_SCAN_LIMIT,
-      offset: 0
-    }),
-    listPulls(workspace.id, repository.id, {
-      state: "open",
-      limit: ATTENTION_SCAN_LIMIT,
-      offset: 0
-    }),
     listContributors(workspace.id, repository.id, { limit: 25, offset: 0 }),
     listActivity(workspace.id, repository.id, { limit: 100, offset: 0 }),
     listSyncRuns(workspace.id, repository.id),
-    listInstallations(workspace.id)
+    listInstallations(workspace.id),
+    getRepositoryAttention(workspace.id, repository.id, ATTENTION_LEDGER_LIMIT)
   ]);
 
   return {
     workspace,
     repository,
     installations,
-    state: repositoryState(repository, installations),
-    metrics,
+    state: health.repository.state as RepositoryState,
+    metrics: history.at(-1) ?? null,
     history,
-    health: metrics ? computeHealth(metrics) : null,
-    issues: issuePage.items,
-    openIssueTotal: issuePage.total,
-    pulls: pullPage.items,
-    openPullTotal: pullPage.total,
+    health,
     contributors: contributorPage.items,
     contributorTotal: contributorPage.total,
     activity,
     syncRuns,
-    attention: buildAttention(repository, issuePage.items, pullPage.items)
+    attention
   };
 }
 
@@ -393,7 +346,7 @@ export async function getWorkspaceContributorQueue(
 
   const byLogin = new Map<string, AggregatedContributor>();
 
-  for (const { repository, page } of pages) {
+  for (const { page } of pages) {
     for (const contributor of page.items) {
       const existing = byLogin.get(contributor.actor.login);
 

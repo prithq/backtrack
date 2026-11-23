@@ -1,18 +1,27 @@
-import type { ActivityItem, Installation, MetricSnapshot, Repository } from "./api/types";
+import type {
+  ActivityItem,
+  HealthEvidence,
+  HealthLabel,
+  HealthWarningCode,
+  Installation,
+  MetricSnapshot,
+  Repository,
+  WorkspaceHealthRepository
+} from "./api/types";
 import { formatShortDate, startOfUtcWeek } from "./dates";
-import { computeHealth, type HealthResult } from "./health";
 import { formatDuration } from "./format";
 
 export type RepositoryState = "current" | "syncing" | "paused" | "never-synced" | "removed";
 
 export interface RepositoryView {
   repository: Repository;
-  metrics: MetricSnapshot | null;
-  health: HealthResult | null;
+  health: { score: number; label: HealthLabel } | null;
   openIssues: number;
   openPullRequests: number;
+  staleOpenIssues: number;
   attention: number;
   state: RepositoryState;
+  warnings: HealthWarningCode[];
 }
 
 export function repositoryState(
@@ -32,20 +41,28 @@ export function repositoryState(
   return repository.lastSyncedAt ? "current" : "never-synced";
 }
 
+/**
+ * The API owns repository state, health, and counts. The view only merges the
+ * authoritative workspace-health row with the raw repository record that
+ * settings and links need.
+ */
 export function buildRepositoryView(
   repository: Repository,
-  metrics: MetricSnapshot | null,
-  installations: Installation[],
+  health: WorkspaceHealthRepository | undefined,
   attention = 0
 ): RepositoryView {
   return {
     repository,
-    metrics,
-    health: metrics ? computeHealth(metrics) : null,
-    openIssues: metrics?.openIssues ?? 0,
-    openPullRequests: metrics?.openPullRequests ?? 0,
+    health:
+      health && health.score !== null && health.label !== null
+        ? { score: health.score, label: health.label }
+        : null,
+    openIssues: health?.openIssues ?? 0,
+    openPullRequests: health?.openPullRequests ?? 0,
+    staleOpenIssues: health?.staleOpenIssues ?? 0,
     attention,
-    state: repositoryState(repository, installations)
+    state: (health?.repository.state ?? repositoryState(repository)) as RepositoryState,
+    warnings: health?.warnings ?? []
   };
 }
 
@@ -221,12 +238,11 @@ export interface BacklogSummary {
   unassigned: number;
 }
 
-export function buildBacklog(metrics: MetricSnapshot): BacklogSummary {
+/** Counts come from the latest server assessment, never recomputed here. */
+export function buildBacklog(evidence: HealthEvidence): BacklogSummary {
   return {
-    total: metrics.openIssues,
-    stale: metrics.staleOpenIssues,
-    unassigned: metrics.unassignedOpenIssues
+    total: evidence.openIssues,
+    stale: evidence.staleOpenIssues,
+    unassigned: evidence.unassignedOpenIssues
   };
 }
-
-

@@ -2,12 +2,12 @@
 
 import type { CSSProperties } from "react";
 
+import type { HealthHistoryPoint } from "@/lib/api/types";
 import { linePath, type Point } from "@/lib/chart";
-import type { HealthPoint } from "@/lib/health";
 import { useMeasuredWidth } from "@/lib/use-measured-width";
 
 interface HealthTrendProps {
-  points: HealthPoint[];
+  points: HealthHistoryPoint[];
   tone?: "paper" | "ink";
   height?: number;
   marker?: { index: number; label: string };

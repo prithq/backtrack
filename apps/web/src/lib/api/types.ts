@@ -262,3 +262,264 @@ export interface OrganizationDetail extends Workspace {
 
 export type MetricWindow = "7d" | "30d" | "90d" | "all";
 export type SyncType = "FULL" | "INCREMENTAL" | "RECONCILIATION";
+
+// ---------------------------------------------------------------------------
+// Maintenance intelligence DTOs
+//
+// Mirrors apps/server/src/intelligence/types.ts. Keep the shapes in step; the
+// backend is the authority and the frontend must not recompute the score.
+// ---------------------------------------------------------------------------
+
+export type HealthLabel = "Healthy" | "Steady" | "Strained" | "At risk";
+export type HealthStatus = "ready" | "partial" | "stale" | "empty";
+export type RepositoryState = "current" | "paused" | "removed" | "never-synced";
+export type HealthComponentKey = "triage" | "response" | "review" | "backlog";
+
+export interface HealthComponent {
+  key: HealthComponentKey;
+  label: string;
+  score: number | null;
+  weight: number;
+  weightBasisPoints: number;
+  definition: string;
+  available: boolean;
+}
+
+export interface HealthEvidence {
+  openIssues: number;
+  closedIssuesInPeriod: number;
+  staleOpenIssues: number;
+  unassignedOpenIssues: number;
+  openPullRequests: number;
+  draftPullRequests: number;
+  staleOpenPullRequests: number;
+  avgIssueFirstResponseSeconds: number | null;
+  avgPullRequestFirstReviewSeconds: number | null;
+  avgPullRequestMergeCycleSeconds: number | null;
+  activeContributors30d: number;
+}
+
+export interface HealthAssessment {
+  score: number;
+  label: HealthLabel;
+  components: HealthComponent[];
+  weighted: number;
+  confidence: number;
+  evidence: HealthEvidence;
+  snapshotDate: string;
+  calculatedAt: string;
+}
+
+export interface HealthHistoryPoint {
+  date: string;
+  label: string;
+  score: number;
+  labelText: HealthLabel;
+  confidence: number;
+}
+
+export type HealthWarningCode =
+  | "NO_SNAPSHOT"
+  | "STALE_SNAPSHOT"
+  | "PARTIAL_SIGNALS"
+  | "EMPTY_REPOSITORY"
+  | "REPOSITORY_PAUSED"
+  | "REPOSITORY_REMOVED"
+  | "NEVER_SYNCED"
+  | "REPOSITORY_METADATA_STALE";
+
+export interface HealthWarning {
+  code: HealthWarningCode;
+  message: string;
+}
+
+export interface HealthDataQuality {
+  latestSnapshotDate: string | null;
+  snapshotAgeDays: number | null;
+  staleAfterDays: number;
+  isStale: boolean;
+  confidence: number;
+  missingSignals: HealthComponentKey[];
+}
+
+export interface HealthRepositoryRef {
+  id: string;
+  name: string;
+  fullName: string;
+  state: RepositoryState;
+  availability: string;
+  isActive: boolean;
+  lastSuccessfulSyncAt: string | null;
+}
+
+export interface HealthMetadata {
+  version: string;
+  weights: { key: HealthComponentKey; weight: number; weightBasisPoints: number }[];
+  targets: {
+    firstResponseSeconds: number;
+    firstReviewSeconds: number;
+    staleSnapshotAfterDays: number;
+  };
+  thresholds: { label: HealthLabel; minimumScore: number }[];
+  definitions: Record<HealthComponentKey, string>;
+  limitations: string[];
+}
+
+export interface RepositoryHealth {
+  repository: HealthRepositoryRef;
+  window: "30d" | "90d" | "all";
+  generatedAt: string;
+  status: HealthStatus;
+  latest: HealthAssessment | null;
+  history: HealthHistoryPoint[];
+  dataQuality: HealthDataQuality;
+  warnings: HealthWarning[];
+  metadata: HealthMetadata;
+}
+
+export interface WorkspaceHealthRepository {
+  repository: HealthRepositoryRef;
+  status: HealthStatus;
+  score: number | null;
+  label: HealthLabel | null;
+  confidence: number;
+  openIssues: number;
+  openPullRequests: number;
+  staleOpenIssues: number;
+  warnings: HealthWarningCode[];
+}
+
+export interface WorkspaceHealth {
+  organizationId: string;
+  generatedAt: string;
+  status: "ready" | "partial" | "empty";
+  repositories: WorkspaceHealthRepository[];
+  summary: {
+    totalRepositories: number;
+    scoredRepositories: number;
+    emptyRepositories: number;
+    staleRepositories: number;
+    partialRepositories: number;
+    medianScore: number | null;
+    meanScore: number | null;
+    openIssues: number;
+    openPullRequests: number;
+    labelCounts: Record<HealthLabel, number>;
+  };
+  metadata: HealthMetadata;
+}
+
+export type AttentionSeverity = "now" | "soon" | "watch";
+export type AttentionKind = "issue" | "pull";
+
+export interface AttentionReason {
+  code: string;
+  message: string;
+  observedDays: number;
+  thresholdDays: number;
+}
+
+export interface AttentionItem {
+  id: string;
+  kind: AttentionKind;
+  number: number;
+  title: string;
+  htmlUrl: string;
+  repository: { id: string; name: string; fullName: string };
+  ageDays: number;
+  severity: AttentionSeverity;
+  reason: AttentionReason;
+  matchedRules: string[];
+  assignee: string | null;
+  label: string | null;
+}
+
+export interface AttentionRule {
+  code: string;
+  severity: AttentionSeverity;
+  thresholdDays: number;
+  appliesTo: AttentionKind;
+  description: string;
+}
+
+export interface AttentionSummary {
+  total: number;
+  returned: number;
+  now: number;
+  soon: number;
+  watch: number;
+  issues: number;
+  pulls: number;
+  repositories: number;
+}
+
+export interface AttentionScan {
+  repositoriesScanned: number;
+  issuesScanned: number;
+  pullsScanned: number;
+  truncated: boolean;
+}
+
+export interface RepositoryAttention {
+  repository: { id: string; name: string; fullName: string };
+  generatedAt: string;
+  items: AttentionItem[];
+  summary: AttentionSummary;
+  scan: AttentionScan;
+  rules: AttentionRule[];
+}
+
+export interface WorkspaceAttention {
+  organizationId: string;
+  generatedAt: string;
+  items: AttentionItem[];
+  summary: AttentionSummary;
+  scan: AttentionScan;
+  rules: AttentionRule[];
+}
+
+export interface IntelligenceMetadata {
+  health: HealthMetadata;
+  attention: {
+    version: string;
+    rules: AttentionRule[];
+    ordering: string[];
+  };
+}
+
+export interface ReconciliationRepository {
+  id: string;
+  name: string;
+  fullName: string;
+  isActive: boolean;
+  availability: string;
+  lastSyncedAt: string | null;
+  lastSuccessfulSyncAt: string | null;
+  metadataStale: boolean;
+  initialSyncIncomplete: boolean;
+  unavailable: boolean;
+}
+
+export interface InstallationReconciliation {
+  installation: {
+    id: string;
+    accountLogin: string;
+    accountType: string;
+    status: string;
+    createdAt: string;
+  };
+  generatedAt: string;
+  staleAfterHours: number;
+  summary: {
+    repositories: number;
+    active: number;
+    available: number;
+    suspended: number;
+    removed: number;
+    metadataStale: number;
+    initialSyncIncomplete: number;
+  };
+  repositories: ReconciliationRepository[];
+  recommendedAction: "none" | "reconcile" | "sync";
+  notes: string[];
+}

@@ -22,7 +22,6 @@ import { findRepositoryByName } from "@/lib/api/queries";
 import { getRepositoryDetail } from "@/lib/dashboard";
 import { formatDateTime, formatRelativeTime, formatShortDate } from "@/lib/dates";
 import { route, repositoryTabs } from "@/lib/navigation";
-import { computeHealthHistory } from "@/lib/health";
 import {
   buildActivitySeries,
   buildBacklog,
@@ -34,7 +33,7 @@ import { resolveWorkspace } from "@/lib/workspace";
 type Params = { workspace: string; repo: string };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
-  const { workspace: slug, repo } = await params;
+  const { repo } = await params;
   return { title: `${decodeURIComponent(repo)} — repository` };
 }
 
@@ -45,10 +44,15 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
   if (!repository) notFound();
 
   const detail = await getRepositoryDetail(workspace, repository);
-  const points = computeHealthHistory(detail.history);
+  const points = detail.health.history;
+  const evidence = detail.health.latest?.evidence;
   const vitals = detail.metrics
     ? buildVitals(detail.metrics, detail.history)
-    : buildFallbackVitals(detail.openIssueTotal, detail.openPullTotal, detail.contributorTotal);
+    : buildFallbackVitals(
+        evidence?.openIssues ?? 0,
+        evidence?.openPullRequests ?? 0,
+        detail.contributorTotal
+      );
   const activity = buildActivitySeries(detail.activity.items);
   const latestRun = detail.syncRuns[0];
 
@@ -100,12 +104,12 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
         }
         actions={
           <>
-            {detail.attention.length > 0 ? (
+            {detail.attention.summary.total > 0 ? (
               <Link
                 href="#attention"
                 className="inline-flex h-10 items-center gap-1.5 rounded-sm px-1 text-xs font-medium text-amber transition-colors hover:text-ink sm:h-8"
               >
-                {detail.attention.length} need attention
+                {detail.attention.summary.total} need attention
                 <Icon name="arrowRight" size={13} />
               </Link>
             ) : null}
@@ -139,13 +143,13 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
       </div>
 
       <div className="mt-6">
-        {detail.metrics && detail.health && points.length > 0 ? (
+        {detail.health.latest && points.length > 0 ? (
           <HealthPlate
-            health={detail.health}
+            health={detail.health.latest}
             points={points}
             workspaceSlug={workspace.slug}
             repositorySlug={repository.name}
-            updatedLabel={`snapshot ${formatShortDate(detail.metrics.snapshotDate)}`}
+            updatedLabel={`snapshot ${formatShortDate(detail.health.latest.snapshotDate)}`}
           />
         ) : (
           <StatePanel
@@ -166,12 +170,12 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
           <SectionHeading
             id="attention-heading"
             title="Needs attention"
-            aside={`${detail.attention.length} open`}
+            aside={`${detail.attention.summary.total} open`}
             description="Work where a decision, an owner, or a review unblocks something else."
           />
           <div className="mt-1">
             <AttentionList
-              items={detail.attention}
+              items={detail.attention.items}
               workspaceSlug={workspace.slug}
               showSeverity
             />
@@ -225,12 +229,12 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
           <SectionHeading
             id="backlog-heading"
             title="Backlog shape"
-            aside={detail.metrics ? `${detail.metrics.openIssues} open` : "No snapshot"}
+            aside={evidence ? `${evidence.openIssues} open` : "No snapshot"}
             description="The share of open work that is stale from the latest persisted snapshot. Old, unowned issues are the clearest sign of maintenance debt."
           />
           <div className="pt-5">
-            {detail.metrics ? (
-              <BacklogBars backlog={buildBacklog(detail.metrics)} />
+            {evidence ? (
+              <BacklogBars backlog={buildBacklog(evidence)} />
             ) : (
               <p className="text-xs leading-relaxed text-ink-muted">
                 No backlog composition exists until a metric snapshot is written.

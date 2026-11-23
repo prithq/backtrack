@@ -13,6 +13,8 @@ import type {
   ActivityItem,
   ContributorListItem,
   Installation,
+  InstallationReconciliation,
+  IntelligenceMetadata,
   IssueListItem,
   MetricHistory,
   MetricSnapshot,
@@ -20,8 +22,12 @@ import type {
   Page,
   PullRequestListItem,
   Repository,
+  RepositoryAttention,
+  RepositoryHealth,
   SyncRun,
-  Workspace
+  Workspace,
+  WorkspaceAttention,
+  WorkspaceHealth
 } from "./types";
 
 /**
@@ -149,6 +155,61 @@ export const listSyncRuns = cache(
 export const listInstallations = cache(
   async (organizationId: string): Promise<Installation[]> =>
     serverApiFetch<Installation[]>(installationsPath(organizationId))
+);
+
+export const getInstallationReconciliation = cache(
+  async (
+    organizationId: string,
+    installationId: string
+  ): Promise<InstallationReconciliation> =>
+    serverApiFetch<InstallationReconciliation>(
+      `${installationsPath(organizationId)}/${encodeURIComponent(installationId)}/reconciliation`
+    )
+);
+
+export const getRepositoryHealth = cache(
+  async (
+    organizationId: string,
+    repositoryId: string,
+    window: "30d" | "90d" | "all" = "90d",
+    historyLimit = 90
+  ): Promise<RepositoryHealth> =>
+    serverApiFetch<RepositoryHealth>(
+      `${repositoryPath(organizationId, repositoryId)}/health${queryString({
+        window,
+        historyLimit
+      })}`
+    )
+);
+
+export const getWorkspaceHealth = cache(
+  async (organizationId: string): Promise<WorkspaceHealth> =>
+    serverApiFetch<WorkspaceHealth>(`${workspacePath(organizationId)}/health`)
+);
+
+export const getRepositoryAttention = cache(
+  async (
+    organizationId: string,
+    repositoryId: string,
+    limit = 100
+  ): Promise<RepositoryAttention> =>
+    serverApiFetch<RepositoryAttention>(
+      `${repositoryPath(organizationId, repositoryId)}/attention${queryString({ limit })}`
+    )
+);
+
+export const getWorkspaceAttention = cache(
+  async (organizationId: string, limit = 100): Promise<WorkspaceAttention> =>
+    serverApiFetch<WorkspaceAttention>(
+      `${workspacePath(organizationId)}/attention${queryString({ limit })}`
+    )
+);
+
+export const getIntelligenceMetadata = cache(
+  async (organizationId: string): Promise<IntelligenceMetadata> =>
+    serverApiFetch<IntelligenceMetadata>(
+      `${workspacePath(organizationId)}/intelligence/metadata`
+    )
 );
 
 /**
