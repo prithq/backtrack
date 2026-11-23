@@ -1,0 +1,49 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+interface Tab {
+  label: string;
+  href: string;
+  exact?: boolean;
+}
+
+export function Tabs({ items, label }: { items: Tab[]; label: string }) {
+  const pathname = usePathname();
+
+  return (
+    <nav
+      aria-label={label}
+      className="scrollbar-none -mb-px -mx-4 overflow-x-auto border-b border-rule px-4 sm:mx-0 sm:px-0"
+    >
+      <ul className="flex min-w-max items-stretch gap-5">
+        {items.map((item) => {
+          const active = item.exact
+            ? pathname === item.href
+            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative inline-flex h-10 items-center gap-1.5 text-xs transition-colors ${
+                  active ? "font-medium text-ink" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                {item.label}
+                {active ? (
+                  <span
+                    className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-blue"
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
