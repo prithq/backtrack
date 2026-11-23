@@ -4,6 +4,8 @@ build/
 coverage/
 .turbo/
 .cache/
+.next/
+*.tsbuildinfo
 
 .env
 .env.*

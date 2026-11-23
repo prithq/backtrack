@@ -1,0 +1,332 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Backtrack design tokens — Part 5 direction
+   Light-first, neutral surfaces, functional colour. Mirrored in /DESIGN.md.
+   Old token names are retained so existing components migrate without a
+   parallel visual language; their values are the new system.
+   ------------------------------------------------------------------------- */
+
+@theme {
+  /* Surfaces */
+  --color-paper: #ffffff;
+  --color-paper-raised: #ffffff;
+  --color-paper-sunk: #f6f8fa;
+  --color-paper-inset: #eaeef2;
+  --color-rule: #d1d9e0;
+  --color-rule-soft: #e6eaef;
+  --color-rule-strong: #afb8c1;
+
+  /* Text */
+  --color-ink: #1f2328;
+  --color-ink-soft: #424a53;
+  --color-ink-muted: #656d76;
+  --color-ink-faint: #8c959f;
+  --color-ink-invert: #ffffff;
+
+  /* Legacy aliases used by the shell. The rail is now a light neutral. */
+  --color-spine: #f6f8fa;
+  --color-spine-raised: #ffffff;
+  --color-spine-rule: #d1d9e0;
+
+  /* Functional colour */
+  --color-blue: #0969da;
+  --color-blue-deep: #0757ba;
+  --color-blue-soft: #ddf4ff;
+  --color-blue-muted: #54aeff;
+
+  --color-green: #1f883d;
+  --color-green-deep: #1a7f37;
+  --color-green-soft: #dafbe1;
+  --color-green-bright: #2da44e;
+
+  --color-amber: #9a6700;
+  --color-amber-soft: #fff8c5;
+  --color-amber-strong: #bf8700;
+
+  --color-rust: #cf222e;
+  --color-rust-soft: #ffebe9;
+
+  --color-purple: #8250df;
+  --color-purple-soft: #fbefff;
+  --color-purple-strong: #a475f9;
+
+  /* Type: system sans for the interface, system mono for identifiers. */
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji";
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  --font-display: var(--font-sans);
+
+  --text-2xs: 0.75rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 2rem;
+  --text-4xl: 2.5rem;
+
+  /* Radii: 6px is the default control/card radius. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* One elevation token, used only for popovers and dialogs. */
+  --shadow-overlay: 0 1px 3px rgb(31 35 40 / 0.08),
+    0 8px 24px rgb(31 35 40 / 0.12);
+
+  --breakpoint-xs: 26rem;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
+  ::selection {
+    background-color: var(--color-blue-soft);
+    color: var(--color-blue-deep);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+
+  .on-ink :focus-visible,
+  .on-ink:focus-visible {
+    outline-color: var(--color-blue-muted);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  summary {
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  .display {
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+
+  .skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: -4rem;
+    z-index: 100;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-ink);
+    color: var(--color-paper);
+    padding: 0.5rem 0.875rem;
+    font-size: var(--text-sm);
+    transition: top 120ms ease;
+  }
+
+  .skip-link:focus {
+    top: 0.75rem;
+  }
+
+  .row-link {
+    position: relative;
+    transition: background-color 140ms ease;
+  }
+
+  .row-link::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 2px;
+    background-color: var(--color-blue);
+    transform: scaleY(0);
+    transform-origin: center;
+    transition: transform 140ms ease;
+  }
+
+  .row-link:hover::before,
+  .row-link:focus-visible::before {
+    transform: scaleY(1);
+  }
+
+  .row-link:hover {
+    background-color: var(--color-paper-sunk);
+  }
+
+  .field {
+    height: 2rem;
+    width: 100%;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-paper);
+    padding-inline: 0.625rem;
+    font-size: var(--text-sm);
+    color: var(--color-ink);
+  }
+
+  .field::placeholder {
+    color: var(--color-ink-muted);
+  }
+
+  .field:hover {
+    border-color: var(--color-rule-strong);
+  }
+
+  .field:focus {
+    border-color: var(--color-blue);
+    outline: 2px solid var(--color-blue-soft);
+    outline-offset: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Motion
+   One orchestrated entrance per page. Charts draw once. Everything that moves
+   is disabled when the visitor asks for reduced motion.
+   ------------------------------------------------------------------------- */
+
+@keyframes bt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bt-draw {
+  from {
+    stroke-dashoffset: var(--draw-length, 1400);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes bt-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bt-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.enter {
+  animation: bt-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.enter-late {
+  animation: bt-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+
+.chart-line {
+  stroke-dasharray: var(--draw-length, 1400);
+  animation: bt-draw 900ms cubic-bezier(0.33, 1, 0.68, 1) 120ms both;
+}
+
+.chart-area {
+  animation: bt-fade 500ms ease-out 320ms both;
+}
+
+.chart-point {
+  animation: bt-fade 300ms ease-out 600ms both;
+}
+
+.skeleton {
+  background-color: var(--color-paper-inset);
+  animation: bt-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .chart-line {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+
+  .enter,
+  .enter-late {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: white;
+  }
+}

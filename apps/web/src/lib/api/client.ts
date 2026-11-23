@@ -1,0 +1,179 @@
+import {
+  installationsPath,
+  queryString,
+  repositoryPath,
+  workspacePath,
+  type QueryValue
+} from "./paths";
+import type {
+  ActivityItem,
+  ContributorListItem,
+  InstallStart,
+  Installation,
+  IssueListItem,
+  MetricHistory,
+  MetricSnapshot,
+  Page,
+  PullRequestListItem,
+  Repository,
+  SyncRun,
+  Workspace
+} from "./types";
+
+/**
+ * Browser API client.
+ *
+ * - Same-origin cookies carry the Better Auth session; `credentials: "include"`
+ *   is required because the API runs on port 4000 during local development.
+ * - The API envelope is unwrapped once here. Callers never read `success`.
+ * - Errors become one typed class so a form can distinguish "sign in again"
+ *   from "the request failed".
+ */
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+interface RequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+}
+
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { body, headers, ...rest } = options;
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...rest,
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...headers
+    },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new ApiError("The API returned an unreadable response.", response.status, "BAD_RESPONSE");
+  }
+
+  if (!response.ok) {
+    const error = payload as { message?: string; code?: string };
+    throw new ApiError(
+      error.message ?? "The request could not be completed.",
+      response.status,
+      error.code ?? "UNKNOWN"
+    );
+  }
+
+  return (payload as { success: true; data: T }).data;
+}
+
+export const api = {
+  listWorkspaces: () => apiFetch<Workspace[]>("/api/v1/workspaces"),
+
+  createWorkspace: (input: { name: string; slug: string }) =>
+    apiFetch<Workspace>("/api/v1/workspaces", { method: "POST", body: input }),
+
+  getWorkspace: (organizationId: string) =>
+    apiFetch<Workspace>(workspacePath(organizationId)),
+
+  listRepositories: (organizationId: string) =>
+    apiFetch<Repository[]>(`${workspacePath(organizationId)}/repositories`),
+
+  getRepository: (organizationId: string, repositoryId: string) =>
+    apiFetch<Repository>(repositoryPath(organizationId, repositoryId)),
+
+  setRepositoryActive: (organizationId: string, repositoryId: string, isActive: boolean) =>
+    apiFetch<Repository>(repositoryPath(organizationId, repositoryId), {
+      method: "PATCH",
+      body: { isActive }
+    }),
+
+  getMetrics: (organizationId: string, repositoryId: string, window = "30d") =>
+    apiFetch<MetricSnapshot>(
+      `${repositoryPath(organizationId, repositoryId)}/metrics?window=${encodeURIComponent(window)}`
+    ),
+
+  getMetricHistory: (organizationId: string, repositoryId: string, limit = 365) =>
+    apiFetch<MetricHistory>(
+      `${repositoryPath(organizationId, repositoryId)}/metrics${queryString({
+        mode: "history",
+        window: "30d",
+        limit
+      })}`
+    ),
+
+  listIssues: (
+    organizationId: string,
+    repositoryId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<Page<IssueListItem>>(
+      `${repositoryPath(organizationId, repositoryId)}/issues${queryString(query)}`
+    ),
+
+  listPulls: (
+    organizationId: string,
+    repositoryId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<Page<PullRequestListItem>>(
+      `${repositoryPath(organizationId, repositoryId)}/pulls${queryString(query)}`
+    ),
+
+  listContributors: (
+    organizationId: string,
+    repositoryId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<Page<ContributorListItem>>(
+      `${repositoryPath(organizationId, repositoryId)}/contributors${queryString(query)}`
+    ),
+
+  listActivity: (
+    organizationId: string,
+    repositoryId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<Page<ActivityItem>>(
+      `${repositoryPath(organizationId, repositoryId)}/activity${queryString(query)}`
+    ),
+
+  listSyncRuns: (organizationId: string, repositoryId: string) =>
+    apiFetch<SyncRun[]>(`${repositoryPath(organizationId, repositoryId)}/sync-runs`),
+
+  triggerSync: (organizationId: string, repositoryId: string, type: "initial" | "incremental" = "incremental") =>
+    apiFetch<{ syncRunId: string; status: string; type: string }>(
+      `${repositoryPath(organizationId, repositoryId)}/sync`,
+      { method: "POST", body: { type } }
+    ),
+
+  listInstallations: (organizationId: string) =>
+    apiFetch<Installation[]>(installationsPath(organizationId)),
+
+  startInstallation: (organizationId: string) =>
+    apiFetch<InstallStart>(`${installationsPath(organizationId)}/start`, { method: "POST" }),
+
+  disconnectInstallation: (organizationId: string, installationId: string) =>
+    apiFetch<null>(
+      `${installationsPath(organizationId)}/${encodeURIComponent(installationId)}`,
+      { method: "DELETE" }
+    )
+};
