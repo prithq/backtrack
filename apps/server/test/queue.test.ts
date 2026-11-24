@@ -94,8 +94,24 @@ describe("queue payload contracts", () => {
       new Set([
         QUEUE_NAMES.githubWebhooks,
         QUEUE_NAMES.githubSync,
-        QUEUE_NAMES.repositoryMetrics
+        QUEUE_NAMES.repositoryMetrics,
+        QUEUE_NAMES.notifications
       ])
+    );
+  });
+
+  it("parses notification and attention scan payloads", () => {
+    assert.deepEqual(
+      parseJobPayload(JOB_NAMES.processNotificationEvent, {
+        outboxEventId: "outbox_1"
+      }),
+      { outboxEventId: "outbox_1" }
+    );
+
+    assert.deepEqual(parseJobPayload(JOB_NAMES.scanAttention, {}), {});
+    assert.deepEqual(
+      parseJobPayload(JOB_NAMES.scanAttention, { repositoryId: "repo_1" }),
+      { repositoryId: "repo_1" }
     );
   });
 
