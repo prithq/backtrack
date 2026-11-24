@@ -14,6 +14,7 @@ import {
 import { actionsRouter } from "./routes/actions.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { intelligenceRouter } from "./routes/intelligence.routes.js";
+import { notificationsRouter } from "./routes/notifications.routes.js";
 import { repositoryRouter } from "./routes/repository.routes.js";
 import { savedViewsRouter } from "./routes/saved-views.routes.js";
 import { syncRouter } from "./routes/sync.routes.js";
@@ -48,6 +49,7 @@ app.use("/api/v1/workspaces", workspaceRouter);
 app.use("/api/v1/workspaces", intelligenceRouter);
 app.use("/api/v1/workspaces", actionsRouter);
 app.use("/api/v1/workspaces", savedViewsRouter);
+app.use("/api/v1/workspaces", notificationsRouter);
 app.use("/api/v1/workspaces", workspaceGithubRouter);
 app.use("/api/v1/workspaces", repositoryRouter);
 app.use("/api/v1/workspaces", syncRouter);

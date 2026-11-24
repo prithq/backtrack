@@ -213,6 +213,7 @@ export interface ActionDto {
   undoOfActionId: string | null;
   undoneByActionId: string | null;
   undoAvailable: boolean;
+  batchId: string | null;
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;

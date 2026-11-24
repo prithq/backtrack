@@ -108,6 +108,7 @@ export const actionParamsSchema = repositoryActionParamsSchema.extend({
 
 export const workspaceActionQuerySchema = z.object({
   repositoryId: idSchema.optional(),
+  batchId: idSchema.optional(),
   targetNumber: z.coerce.number().int().positive().max(1_000_000_000).optional(),
   status: z.enum(["pending", "running", "succeeded", "failed"]).optional(),
   action: z
