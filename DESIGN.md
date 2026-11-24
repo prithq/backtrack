@@ -27,11 +27,26 @@ The interface has one primary output: **needs attention**. Activity charts, back
 - Server-owned deterministic health and attention read models with explicit evidence, confidence, warnings, and structured reasons.
 - URL-driven filters and pagination on issue and pull-request lists.
 - Installation reconciliation reporting and a safe apply route.
+- Confirmed, idempotent, audited triage actions for issue close/reopen,
+  assign/unassign, label add/remove, and pull-request close/reopen.
+- Capability gating when the GitHub App lacks `issues: write`.
+
+### Action interface rules
+
+- Destructive operations never execute from a single click. The Triage menu,
+  selection, expected-result panel, and explicit Confirm action are separate
+  steps.
+- Disabled actions print the missing permission or state reason.
+- Success, failure, pending, and running are text plus colour.
+- Undo is shown only when the server says the action succeeded, is reversible,
+  and has no pending reversal.
+- Review actions (approve / request changes) are not offered; they need broader
+  permissions and have no reliable automatic reversal.
 
 ### Planned, not implemented
 
-- Live issue/PR write actions with confirmation and undo.
 - Saved views and bulk triage.
+- Action completion notifications.
 - Notifications transport.
 - AI-assisted triage, summaries, and repository insights. **No AI endpoint exists in the backend.**
 - A dedicated `90d`/`all` metric snapshot feed (the current feed writes `30d` rows).

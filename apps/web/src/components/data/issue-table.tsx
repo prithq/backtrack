@@ -1,10 +1,17 @@
 import Link from "next/link";
 
+import { ActionMenu } from "@/components/actions/action-menu";
 import { Icon } from "@/components/icons";
 import { Tag } from "@/components/ui/tag";
-import type { IssueListItem, Repository } from "@/lib/api/types";
+import type { ActionCapabilities, IssueListItem, Repository } from "@/lib/api/types";
 import { formatRelativeTime } from "@/lib/dates";
 import { route } from "@/lib/navigation";
+
+export interface RowActionContext {
+  organizationId: string;
+  repository: { id: string; name: string; fullName: string };
+  capabilities: ActionCapabilities;
+}
 
 function StateTag({ state }: { state: "OPEN" | "CLOSED" }) {
   return <Tag tone={state === "OPEN" ? "blue" : "neutral"}>{state === "OPEN" ? "Open" : "Closed"}</Tag>;
@@ -13,11 +20,13 @@ function StateTag({ state }: { state: "OPEN" | "CLOSED" }) {
 export function IssueTable({
   items,
   workspaceSlug,
-  showRepository = false
+  showRepository = false,
+  actionContext
 }: {
   items: (IssueListItem & { repository?: Repository })[];
   workspaceSlug: string;
   showRepository?: boolean;
+  actionContext?: RowActionContext;
 }) {
   if (items.length === 0) {
     return (
@@ -47,6 +56,11 @@ export function IssueTable({
               <th scope="col" className="py-2 pr-3 font-medium">Repository</th>
             ) : null}
             <th scope="col" className="py-2 text-right font-medium">Updated</th>
+            {actionContext ? (
+              <th scope="col" className="py-2 pl-3 text-right font-medium">
+                Actions
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -134,6 +148,20 @@ export function IssueTable({
                   {formatRelativeTime(issue.remoteUpdatedAt)}
                 </span>
               </td>
+              {actionContext ? (
+                <td className="py-3 pl-3 text-right">
+                  <ActionMenu
+                    organizationId={actionContext.organizationId}
+                    repository={actionContext.repository}
+                    capabilities={actionContext.capabilities}
+                    targetType="issue"
+                    number={issue.number}
+                    title={issue.title}
+                    state={issue.state === "OPEN" ? "open" : "closed"}
+                    updatedAt={issue.remoteUpdatedAt}
+                  />
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>

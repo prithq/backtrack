@@ -24,6 +24,7 @@ export const JOB_NAMES = {
   initialRepositorySync: "initial-repository-sync",
   incrementalRepositorySync: "incremental-repository-sync",
   reconcileRepository: "reconcile-repository",
+  executeGitHubAction: "execute-github-action",
   calculateRepositoryMetrics: "calculate-repository-metrics",
   pruneWebhookPayloads: "prune-webhook-payloads"
 } as const;
@@ -51,6 +52,7 @@ export const JOB_QUEUE: Record<JobName, QueueName> = {
   [JOB_NAMES.initialRepositorySync]: QUEUE_NAMES.githubSync,
   [JOB_NAMES.incrementalRepositorySync]: QUEUE_NAMES.githubSync,
   [JOB_NAMES.reconcileRepository]: QUEUE_NAMES.githubSync,
+  [JOB_NAMES.executeGitHubAction]: QUEUE_NAMES.githubSync,
   [JOB_NAMES.calculateRepositoryMetrics]: QUEUE_NAMES.repositoryMetrics,
   [JOB_NAMES.pruneWebhookPayloads]: QUEUE_NAMES.repositoryMetrics
 };

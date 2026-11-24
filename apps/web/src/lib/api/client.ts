@@ -6,6 +6,10 @@ import {
   type QueryValue
 } from "./paths";
 import type {
+  ActionCapabilities,
+  ActionList,
+  ActionRecord,
+  ActionRequest,
   ActivityItem,
   ContributorListItem,
   InstallStart,
@@ -181,5 +185,50 @@ export const api = {
     apiFetch<null>(
       `${installationsPath(organizationId)}/${encodeURIComponent(installationId)}`,
       { method: "DELETE" }
+    ),
+
+  getActionCapabilities: (organizationId: string, repositoryId: string) =>
+    apiFetch<ActionCapabilities>(
+      `${repositoryPath(organizationId, repositoryId)}/actions/capabilities`
+    ),
+
+  listActions: (
+    organizationId: string,
+    repositoryId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<ActionList>(
+      `${repositoryPath(organizationId, repositoryId)}/actions${queryString(query)}`
+    ),
+
+  createAction: (
+    organizationId: string,
+    repositoryId: string,
+    idempotencyKey: string,
+    input: ActionRequest
+  ) =>
+    apiFetch<ActionRecord>(
+      `${repositoryPath(organizationId, repositoryId)}/actions`,
+      {
+        method: "POST",
+        body: input,
+        headers: { "Idempotency-Key": idempotencyKey }
+      }
+    ),
+
+  getAction: (organizationId: string, repositoryId: string, actionId: string) =>
+    apiFetch<ActionRecord>(
+      `${repositoryPath(organizationId, repositoryId)}/actions/${encodeURIComponent(actionId)}`
+    ),
+
+  undoAction: (
+    organizationId: string,
+    repositoryId: string,
+    actionId: string,
+    idempotencyKey: string
+  ) =>
+    apiFetch<ActionRecord>(
+      `${repositoryPath(organizationId, repositoryId)}/actions/${encodeURIComponent(actionId)}/undo`,
+      { method: "POST", body: {}, headers: { "Idempotency-Key": idempotencyKey } }
     )
 };

@@ -30,6 +30,7 @@ model User {
 
   connectedInstallations GitHubInstallation[]      @relation("InstallationConnectedBy")
   installationStates     GitHubInstallationState[] @relation("InstallationStateUser")
+  maintenanceActions     MaintenanceAction[]       @relation("ActionActor")
 
   @@unique([email])
   @@map("user")
@@ -93,6 +94,7 @@ model Organization {
   metadata    String?
   members     Member[]
   invitations Invitation[]
+  actions     MaintenanceAction[]
 
   installations      GitHubInstallation[]
   installationStates GitHubInstallationState[]
@@ -159,6 +161,10 @@ model GitHubInstallation {
   accountType          GitHubAccountType
   status               GitHubInstallationStatus @default(ACTIVE)
   suspendedAt          DateTime?
+  /// Last permissions reported by GitHub. Used by write-action capabilities;
+  /// null means the permissions have not been refreshed yet.
+  permissions         Json?
+  permissionsUpdatedAt DateTime?
   connectedByUserId    String
   connectedBy          User                     @relation("InstallationConnectedBy", fields: [connectedByUserId], references: [id], onDelete: Restrict)
   createdAt            DateTime                 @default(now())
@@ -243,6 +249,7 @@ model Repository {
   contributors              RepositoryContributor[]
   syncRuns                  SyncRun[]
   metricSnapshots           RepositoryMetricSnapshot[]
+  actions                   MaintenanceAction[]
 
   @@unique([organizationId, githubRepositoryId])
   @@unique([id, organizationId])
@@ -287,6 +294,32 @@ enum RepositoryAvailability {
   AVAILABLE
   SUSPENDED
   REMOVED
+}
+
+/// Supported write actions. Review actions are deliberately absent: approving
+/// or requesting changes requires broader GitHub permissions and creates review
+/// events that cannot be reliably undone.
+enum GitHubActionType {
+  ISSUE_CLOSE
+  ISSUE_REOPEN
+  ISSUE_ASSIGN
+  ISSUE_UNASSIGN
+  ISSUE_ADD_LABEL
+  ISSUE_REMOVE_LABEL
+  PULL_CLOSE
+  PULL_REOPEN
+}
+
+enum GitHubActionTargetType {
+  ISSUE
+  PULL_REQUEST
+}
+
+enum GitHubActionStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
 }
 
 enum WebhookDeliveryStatus {
@@ -845,4 +878,58 @@ model RepositoryMetricSnapshot {
   @@unique([repositoryId, snapshotDate, window])
   @@index([organizationId, snapshotDate])
   @@map("repository_metric_snapshot")
+}
+
+/// One user-requested GitHub write action and its audit trail.
+///
+/// This is both the idempotency ledger and the action history: the row is
+/// written before dispatch, transitioned by the worker, and never deleted so an
+/// action can always be explained after the fact. It stores a snapshot of the
+/// target title/state at request time so history stays readable if the issue is
+/// later edited.
+model MaintenanceAction {
+  id             String                  @id @default(cuid())
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId   String
+  repository     Repository              @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  actorUserId    String
+  actor          User                    @relation("ActionActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  action     GitHubActionType
+  targetType GitHubActionTargetType
+  /// Local Issue id. A pull request is also an issue, so this covers both.
+  targetIssueId      String
+  targetNumber       Int
+  targetTitle        String
+  targetHtmlUrl      String
+  targetStateAtRequest String
+
+  /// SHA-free idempotency key supplied by the client; unique per workspace.
+  idempotencyKey String
+  /// Normalized, validated request body (no tokens or secrets).
+  requestPayload Json
+  expectedState  String?
+  expectedUpdatedAt DateTime?
+
+  status       GitHubActionStatus @default(PENDING)
+  resultPayload Json?
+  errorCode     String?
+  errorMessage  String?
+  reversible    Boolean           @default(true)
+  /// Set on the reversal action to link it to the action being undone.
+  undoOfActionId String?
+
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([repositoryId, createdAt])
+  @@index([targetIssueId, createdAt])
+  @@index([status, createdAt])
+  @@index([undoOfActionId])
+  @@index([actorUserId, createdAt])
+  @@map("maintenance_action")
 }

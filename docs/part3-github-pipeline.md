@@ -117,14 +117,21 @@ The Repair 2.1 migrations are additive:
 
 Code cannot change these; they must be set in the GitHub App settings.
 
-### Permissions (read-only; no write access is needed or requested)
+### Permissions
 
-| Permission    | Access    | Used for                          |
-| ------------- | --------- | --------------------------------- |
+Part 3 ingestion needs read access only. Part 7A adds optional triage actions
+that require Issues write; the capability API disables actions when it is absent.
+
+| Permission    | Required access | Used for |
+| ------------- | --------------- | -------- |
 | Metadata      | Read-only | Repository discovery, identifiers |
-| Issues        | Read-only | Issues, issue comments            |
-| Pull requests | Read-only | PRs, reviews, review comments     |
-| Contents      | Read-only | Commit metadata                   |
+| Issues        | Read for ingestion; **Read and write** for triage actions | Issues, comments, close/reopen, assignees, labels |
+| Pull requests | Read-only | PRs, reviews, review comments |
+| Contents      | Read-only | Commit metadata |
+
+If the App remains read-only, Backtrack still reads and displays data and shows
+every triage action as unavailable with the missing permission. See
+[`part7-safe-triage.md`](./part7-safe-triage.md).
 
 ### Webhook subscriptions
 

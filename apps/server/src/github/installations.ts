@@ -213,6 +213,8 @@ export const completeInstallationCallback = async (
         data: {
           accountLogin: details.accountLogin,
           accountType: details.accountType,
+          permissions: details.permissions,
+          permissionsUpdatedAt: new Date(),
           status: "ACTIVE",
           suspendedAt: null,
           deletedAt: null,
@@ -227,6 +229,8 @@ export const completeInstallationCallback = async (
         organizationId: state.organizationId,
         accountLogin: details.accountLogin,
         accountType: details.accountType,
+        permissions: details.permissions,
+        permissionsUpdatedAt: new Date(),
         connectedByUserId: state.userId
       }
     });

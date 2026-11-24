@@ -59,8 +59,8 @@ the real API.
 
 - `apps/web/src/app/(app)/[workspace]` — authenticated product routes
 - `apps/web/src/components` — shell, primitives, charts, and data views
-- `apps/web/src/lib` — API seam, session guard, deterministic health and
-  attention derivations
+- `apps/web/src/lib` — API seam, session guard, and server-owned health,
+  attention, and action clients
 - `/states` — the interface-state gallery used for design review
 
 The maintenance index and attention ledger are server-owned, deterministic read
@@ -78,10 +78,20 @@ GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/attention
 GET  /api/v1/workspaces/:organizationId/intelligence/metadata
 GET  /api/v1/workspaces/:organizationId/github/installations/:installationId/reconciliation
 POST /api/v1/workspaces/:organizationId/github/installations/:installationId/reconcile
+
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/capabilities
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/:actionId
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/:actionId/undo
 ```
 
 See [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md)
-for contracts, formulas, reconciliation rules, migration risks, and verification.
+for health/attention contracts, formulas, reconciliation rules, migration risks,
+and verification. See
+[`docs/part7-safe-triage.md`](./docs/part7-safe-triage.md) for supported actions,
+idempotency, confirmation/undo semantics, the `issues: write` requirement, and
+action audit behavior.
 
 ## Checks
 
@@ -104,11 +114,17 @@ unit tests, integration tests, and a built-route smoke test.
 - [`docs/part5-design-direction.md`](./docs/part5-design-direction.md) — information architecture and design direction
 - [`docs/FRONTEND_IMPLEMENTATION_AUDIT.md`](./docs/FRONTEND_IMPLEMENTATION_AUDIT.md) — frontend audit, implementation status, and known limitations
 - [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md) — health/attention contracts, reconciliation, migration safety, CI
+- [`docs/part7-safe-triage.md`](./docs/part7-safe-triage.md) — action architecture, supported operations, permissions, idempotency, undo, audit
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
 
 The frontend and backend share server-owned health and attention read models.
-The next phase is write-safe triage (with confirmation and undo), saved views,
-notification transport, and eventually labelled AI surfaces. Before deploying,
-follow the migration procedure in `docs/part6-backend-intelligence.md`.
+Write-safe triage supports issue close/reopen, assign/unassign, label add/remove,
+and pull-request close/reopen through a confirmed, idempotent, audited action
+queue. The GitHub App must be granted **Issues: Read and write** for actions;
+without it, all actions are shown as unavailable.
+
+The next phase is saved views, action completion feedback, and notification
+transport. Before deploying, follow the migration procedures in
+`docs/part6-backend-intelligence.md` and `docs/part7-safe-triage.md`.

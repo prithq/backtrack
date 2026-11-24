@@ -97,6 +97,14 @@ Installation reconciliation has a read-only report and a safe apply route.
 Repository metadata is never deleted; repositories that disappear from GitHub
 are deactivated and marked unavailable while their history is kept.
 
+Maintainers can perform a deliberately narrow set of GitHub writes: close and
+reopen issues, assign and unassign contributors, add and remove labels, and
+close or reopen pull requests. Every action is confirmed, idempotent, rate
+limited, audited, and executed by the worker through the outbox. Actions are
+capability-gated on the GitHub App's `issues: write` permission, and undo is
+offered only for actions with a safe, explicit reversal. Review actions,
+merges, comments, and bulk operations are not implemented.
+
 CI covers lint, typecheck, builds, backend unit and integration tests, frontend
 unit tests, and a built-route smoke check. Database migrations remain an explicit
 deployment step.

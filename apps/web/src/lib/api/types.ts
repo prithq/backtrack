@@ -523,3 +523,90 @@ export interface InstallationReconciliation {
   recommendedAction: "none" | "reconcile" | "sync";
   notes: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Write-safe triage actions
+// ---------------------------------------------------------------------------
+
+export type ActionCode =
+  | "issue.close"
+  | "issue.reopen"
+  | "issue.assign"
+  | "issue.unassign"
+  | "issue.add_label"
+  | "issue.remove_label"
+  | "pull.close"
+  | "pull.reopen";
+
+export type ActionTargetType = "issue" | "pull_request";
+export type ActionStatus = "pending" | "running" | "succeeded" | "failed";
+
+export interface ActionCapability {
+  action: ActionCode;
+  label: string;
+  available: boolean;
+  reason: string | null;
+  reversible: boolean;
+}
+
+export interface ActionCapabilities {
+  repository: { id: string; name: string; fullName: string };
+  installation: {
+    status: string;
+    permissionsKnown: boolean;
+    permissionsStale: boolean;
+    permissionsUpdatedAt: string | null;
+    permissions: Record<string, string>;
+  };
+  requiredPermission: string;
+  actions: ActionCapability[];
+}
+
+export interface ActionRecord {
+  id: string;
+  status: ActionStatus;
+  action: ActionCode;
+  label: string;
+  targetType: ActionTargetType;
+  repository: { id: string; name: string; fullName: string };
+  target: {
+    issueId: string;
+    number: number;
+    title: string;
+    htmlUrl: string;
+    stateAtRequest: "open" | "closed" | "merged";
+  };
+  actor: { id: string; name: string | null };
+  request: { login?: string; label?: string };
+  expectedState: string | null;
+  expectedUpdatedAt: string | null;
+  result: {
+    state?: "open" | "closed";
+    login?: string;
+    label?: string;
+    noop?: boolean;
+  } | null;
+  error: { code: string; message: string } | null;
+  reversible: boolean;
+  undoOfActionId: string | null;
+  undoneByActionId: string | null;
+  undoAvailable: boolean;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface ActionRequest {
+  action: ActionCode;
+  targetType: ActionTargetType;
+  number: number;
+  login?: string;
+  label?: string;
+  expectedState?: "open" | "closed" | "merged";
+  expectedUpdatedAt?: string;
+}
+
+export interface ActionList {
+  items: ActionRecord[];
+  hasMore: boolean;
+}

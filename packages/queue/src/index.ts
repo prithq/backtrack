@@ -19,6 +19,7 @@ export {
 export {
   calculateRepositoryMetricsPayloadSchema,
   dispatchOutboxPayloadSchema,
+  executeGitHubActionPayloadSchema,
   incrementalRepositorySyncPayloadSchema,
   initialRepositorySyncPayloadSchema,
   parseJobPayload,
@@ -26,6 +27,7 @@ export {
   pruneWebhookPayloadsPayloadSchema,
   reconcileRepositoryPayloadSchema,
   type CalculateRepositoryMetricsPayload,
+  type ExecuteGitHubActionPayload,
   type DispatchOutboxPayload,
   type IncrementalRepositorySyncPayload,
   type InitialRepositorySyncPayload,

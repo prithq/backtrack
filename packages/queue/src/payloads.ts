@@ -39,6 +39,10 @@ export const reconcileRepositoryPayloadSchema = z.object({
   syncRunId: idSchema
 });
 
+export const executeGitHubActionPayloadSchema = z.object({
+  actionId: idSchema
+});
+
 export const calculateRepositoryMetricsPayloadSchema = z.object({
   repositoryId: idSchema,
   /**
@@ -65,6 +69,9 @@ export type IncrementalRepositorySyncPayload = z.infer<
 export type ReconcileRepositoryPayload = z.infer<
   typeof reconcileRepositoryPayloadSchema
 >;
+export type ExecuteGitHubActionPayload = z.infer<
+  typeof executeGitHubActionPayloadSchema
+>;
 export type CalculateRepositoryMetricsPayload = z.infer<
   typeof calculateRepositoryMetricsPayloadSchema
 >;
@@ -83,6 +90,7 @@ export interface JobPayloadMap {
   "initial-repository-sync": InitialRepositorySyncPayload;
   "incremental-repository-sync": IncrementalRepositorySyncPayload;
   "reconcile-repository": ReconcileRepositoryPayload;
+  "execute-github-action": ExecuteGitHubActionPayload;
   "calculate-repository-metrics": CalculateRepositoryMetricsPayload;
   "prune-webhook-payloads": PruneWebhookPayloadsPayload;
 }
@@ -114,6 +122,7 @@ const PAYLOAD_SCHEMAS: {
   "initial-repository-sync": initialRepositorySyncPayloadSchema,
   "incremental-repository-sync": incrementalRepositorySyncPayloadSchema,
   "reconcile-repository": reconcileRepositoryPayloadSchema,
+  "execute-github-action": executeGitHubActionPayloadSchema,
   "calculate-repository-metrics": calculateRepositoryMetricsPayloadSchema,
   "prune-webhook-payloads": pruneWebhookPayloadsPayloadSchema
 };

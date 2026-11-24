@@ -10,6 +10,7 @@ import {
   type QueryValue
 } from "./paths";
 import type {
+  ActionCapabilities,
   ActivityItem,
   ContributorListItem,
   Installation,
@@ -209,6 +210,16 @@ export const getIntelligenceMetadata = cache(
   async (organizationId: string): Promise<IntelligenceMetadata> =>
     serverApiFetch<IntelligenceMetadata>(
       `${workspacePath(organizationId)}/intelligence/metadata`
+    )
+);
+
+export const getActionCapabilities = cache(
+  async (
+    organizationId: string,
+    repositoryId: string
+  ): Promise<ActionCapabilities> =>
+    serverApiFetch<ActionCapabilities>(
+      `${repositoryPath(organizationId, repositoryId)}/actions/capabilities`
     )
 );
 

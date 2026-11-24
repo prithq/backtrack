@@ -8,6 +8,7 @@ import {
   failOutboxEvent,
   markOutboxPublished,
   OUTBOX_EVENT_TYPES,
+  actionRequestOutboxPayloadSchema,
   PermanentOutboxError,
   reconciliationRequestOutboxPayloadSchema,
   releaseOutboxForRetry,
@@ -211,6 +212,32 @@ export const enqueueReconciliationRequest = async (input: {
 };
 
 /**
+ * Publishes one user-requested GitHub action. The action row is created in the
+ * same transaction as this intent, so a crash before publication is recovered
+ * by the next dispatcher sweep rather than losing the request.
+ */
+export const enqueueActionRequest = async (input: {
+  outboxEventId: string;
+  payload: unknown;
+  lockedBy: string;
+  lockedAt: Date;
+}): Promise<void> => {
+  const parsed = actionRequestOutboxPayloadSchema.safeParse(input.payload);
+
+  if (!parsed.success) {
+    throw new PermanentOutboxError("Outbox payload is malformed");
+  }
+
+  await enqueue(
+    JOB_NAMES.executeGitHubAction,
+    { actionId: parsed.data.actionId },
+    { jobId: buildJobId("action", parsed.data.actionId) }
+  );
+
+  await publishClaim(input.outboxEventId, input.lockedBy, input.lockedAt);
+};
+
+/**
  * Publishes a claimed outbox row according to its event type.
  *
  * Callers own the failure policy (retry, backoff, dead-letter); this function
@@ -244,6 +271,17 @@ export const dispatchOutboxEvent = async (
 
   if (event.eventType === OUTBOX_EVENT_TYPES.requestReconciliation) {
     await enqueueReconciliationRequest({
+      outboxEventId: event.id,
+      payload: event.payload,
+      lockedBy: event.lockedBy,
+      lockedAt: event.lockedAt
+    });
+
+    return;
+  }
+
+  if (event.eventType === OUTBOX_EVENT_TYPES.requestAction) {
+    await enqueueActionRequest({
       outboxEventId: event.id,
       payload: event.payload,
       lockedBy: event.lockedBy,
@@ -298,6 +336,29 @@ const failReconciliationRun = async (
 };
 
 /**
+ * A permanently undispatchable action intent must not leave the audit row in
+ * PENDING forever. Mark it FAILED so the UI stops polling and the failure is
+ * visible with the rest of the action history.
+ */
+const failActionRequest = async (
+  event: ClaimedOutboxEvent,
+  message: string
+): Promise<void> => {
+  const parsed = actionRequestOutboxPayloadSchema.safeParse(event.payload);
+  if (!parsed.success) return;
+
+  await prisma.maintenanceAction.updateMany({
+    where: { id: parsed.data.actionId, status: "PENDING" },
+    data: {
+      status: "FAILED",
+      errorCode: "OUTBOX_FAILED",
+      errorMessage: message.slice(0, 1_000),
+      completedAt: new Date()
+    }
+  });
+};
+
+/**
  * Dispatches every due outbox row. Used by the periodic scheduler and by the
  * immediate hint path.
  *
@@ -323,6 +384,9 @@ export const dispatchDueOutboxEvents = async (
 
       if (outcome === "failed") {
         await failReconciliationRun(event, message);
+        if (event.eventType === OUTBOX_EVENT_TYPES.requestAction) {
+          await failActionRequest(event, message);
+        }
       }
 
       logger.error(
