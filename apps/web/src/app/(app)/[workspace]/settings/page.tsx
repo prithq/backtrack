@@ -8,6 +8,7 @@ import {
   ReconcileInstallationButton
 } from "@/components/settings/installation-controls";
 import { RepositoryAccess } from "@/components/settings/repository-access";
+import { NotificationPreferences } from "@/components/settings/notification-preferences";
 import { Notice } from "@/components/ui/notice";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
@@ -201,6 +202,17 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
             repositories={repositories}
             canManage={canManage}
           />
+        </div>
+      </section>
+
+      <section aria-labelledby="notifications-heading" id="notifications" className="mt-12 scroll-mt-20">
+        <SectionHeading
+          id="notifications-heading"
+          title="Notifications"
+          description="Choose which in-app notification categories are generated for you in this workspace. These preferences never affect whether maintenance actions execute."
+        />
+        <div className="mt-5">
+          <NotificationPreferences organizationId={workspace.id} />
         </div>
       </section>
 
