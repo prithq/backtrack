@@ -34,7 +34,11 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
 
 const readInstallation = (
   payload: unknown
-): { githubInstallationId: bigint; accountLogin: string | null } | null => {
+): {
+  githubInstallationId: bigint;
+  accountLogin: string | null;
+  permissions: Record<string, string> | null;
+} | null => {
   const record = asRecord(payload);
   const installation = record ? asRecord(record.installation) : null;
 
@@ -43,11 +47,21 @@ const readInstallation = (
   }
 
   const account = asRecord(installation.account);
+  const rawPermissions = asRecord(installation.permissions);
+  const permissions: Record<string, string> = {};
+
+  if (rawPermissions) {
+    for (const [key, value] of Object.entries(rawPermissions)) {
+      if (typeof value === "string") permissions[key] = value;
+    }
+  }
 
   return {
     githubInstallationId: BigInt(installation.id),
     accountLogin:
-      account && typeof account.login === "string" ? account.login : null
+      account && typeof account.login === "string" ? account.login : null,
+    permissions:
+      rawPermissions && Object.keys(permissions).length > 0 ? permissions : null
   };
 };
 
@@ -83,6 +97,13 @@ export const applyInstallationEvent = async (
   const accountLoginData = parsed.accountLogin
     ? { accountLogin: parsed.accountLogin }
     : {};
+  const permissionData = parsed.permissions
+    ? {
+        permissions: parsed.permissions,
+        permissionsUpdatedAt: new Date()
+      }
+    : {};
+  const metadataData = { ...accountLoginData, ...permissionData };
 
   switch (input.action) {
     case "deleted": {
@@ -208,7 +229,7 @@ export const applyInstallationEvent = async (
           data: {
             status: "ACTIVE",
             suspendedAt: null,
-            ...accountLoginData
+            ...metadataData
           }
         });
 
@@ -250,7 +271,7 @@ export const applyInstallationEvent = async (
               suspendedAt: null,
               deletedAt: null,
               reinstatedAt: new Date(),
-              ...accountLoginData
+              ...metadataData
             }
           });
 
@@ -283,7 +304,7 @@ export const applyInstallationEvent = async (
             data: {
               status: "ACTIVE",
               suspendedAt: null,
-              ...accountLoginData
+              ...metadataData
             }
           });
 
@@ -310,7 +331,7 @@ export const applyInstallationEvent = async (
 
       await client.gitHubInstallation.updateMany({
         where: { id: existing.id, status: "ACTIVE" },
-        data: accountLoginData
+        data: metadataData
       });
 
       return {
@@ -331,7 +352,7 @@ export const applyInstallationEvent = async (
 
       await client.gitHubInstallation.updateMany({
         where: { id: existing.id, status: { not: "DELETED" } },
-        data: accountLoginData
+        data: metadataData
       });
 
       return {

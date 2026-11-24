@@ -110,6 +110,8 @@ export interface GitHubInstallationDetails {
   installationId: bigint;
   accountLogin: string;
   accountType: "USER" | "ORGANIZATION";
+  /** Permission map reported by the GitHub App installation. */
+  permissions: Record<string, string>;
 }
 
 /**
@@ -134,12 +136,21 @@ export const fetchInstallationDetails = async (
       return null;
     }
 
+    const permissions: Record<string, string> = {};
+
+    for (const [key, value] of Object.entries(data.permissions ?? {})) {
+      if (typeof value === "string") {
+        permissions[key] = value;
+      }
+    }
+
     return {
       installationId: BigInt(data.id),
       accountLogin: account.login,
       // GitHub only ever returns "User" or "Organization" here.
       accountType:
-        data.target_type === "Organization" ? "ORGANIZATION" : "USER"
+        data.target_type === "Organization" ? "ORGANIZATION" : "USER",
+      permissions
     };
   } catch (error) {
     if (isNotFoundError(error)) {

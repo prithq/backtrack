@@ -1,0 +1,355 @@
+import { prisma, type Prisma } from "@backtrack/database";
+import { logger } from "@backtrack/logger";
+import {
+  executeGitHubAction,
+  getInstallationOctokitForApp,
+  GitHubRequestFailure,
+  RateLimiter,
+  withGitHubRetry,
+  type ActionCode,
+  type ActionExecutionInput,
+  type ActionExecutionResult,
+  type InstallationOctokit
+} from "@backtrack/github";
+import { JOB_NAMES, parseJobPayload } from "@backtrack/queue";
+import type { Job } from "bullmq";
+
+/**
+ * Action processor.
+ *
+ * Claims one durable action row, re-checks authorization state, executes one
+ * idempotent GitHub operation, and records the terminal outcome. A transient
+ * failure resets the row to PENDING and throws so BullMQ's bounded retry budget
+ * can run; a permanent failure is recorded once and the job succeeds so it is
+ * not retried pointlessly.
+ */
+
+const STALE_RUNNING_MS = 2 * 60 * 1_000;
+
+const DB_TO_ACTION: Record<string, ActionCode> = {
+  ISSUE_CLOSE: "issue.close",
+  ISSUE_REOPEN: "issue.reopen",
+  ISSUE_ASSIGN: "issue.assign",
+  ISSUE_UNASSIGN: "issue.unassign",
+  ISSUE_ADD_LABEL: "issue.add_label",
+  ISSUE_REMOVE_LABEL: "issue.remove_label",
+  PULL_CLOSE: "pull.close",
+  PULL_REOPEN: "pull.reopen"
+};
+
+const payloadRecord = (value: unknown): { login?: string; label?: string } => {
+  if (typeof value !== "object" || value === null) return {};
+  const record = value as Record<string, unknown>;
+  return {
+    ...(typeof record.login === "string" ? { login: record.login } : {}),
+    ...(typeof record.label === "string" ? { label: record.label } : {})
+  };
+};
+
+const permissionsRecord = (value: unknown): Record<string, string> | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const result: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === "string") result[key] = entry;
+  }
+  return Object.keys(result).length > 0 ? result : null;
+};
+
+export interface ActionProcessorDeps {
+  client?: typeof prisma;
+  getInstallationOctokit?: typeof getInstallationOctokitForApp;
+  runAction?: (
+    octokit: InstallationOctokit,
+    input: ActionExecutionInput
+  ) => Promise<ActionExecutionResult>;
+  now?: () => Date;
+}
+
+const runOnGitHub = async (
+  octokit: InstallationOctokit,
+  input: ActionExecutionInput
+): Promise<ActionExecutionResult> =>
+  withGitHubRetry(
+    () => executeGitHubAction(octokit, input),
+    octokit,
+    new RateLimiter()
+  );
+
+const failAction = async (
+  client: typeof prisma,
+  actionId: string,
+  code: string,
+  message: string
+): Promise<void> => {
+  await client.maintenanceAction.updateMany({
+    where: { id: actionId, status: "RUNNING" },
+    data: {
+      status: "FAILED",
+      errorCode: code,
+      errorMessage: message.slice(0, 1_000),
+      completedAt: new Date()
+    }
+  });
+};
+
+const resetForRetry = async (
+  client: typeof prisma,
+  actionId: string,
+  message: string
+): Promise<void> => {
+  await client.maintenanceAction.updateMany({
+    where: { id: actionId, status: "RUNNING" },
+    data: {
+      status: "PENDING",
+      errorCode: "RETRYING",
+      errorMessage: message.slice(0, 1_000)
+    }
+  });
+};
+
+const classify = (
+  error: unknown
+): { code: string; message: string; retryable: boolean; status: number | null } => {
+  if (error instanceof GitHubRequestFailure) {
+    const status = error.status;
+    if (status === 401 || status === 403) {
+      return {
+        code: "GITHUB_PERMISSION_MISSING",
+        message: error.message,
+        retryable: false,
+        status
+      };
+    }
+    if (status === 404) {
+      return {
+        code: "GITHUB_NOT_FOUND",
+        message: error.message,
+        retryable: false,
+        status
+      };
+    }
+    if (status === 409 || status === 422) {
+      return {
+        code: "STALE_STATE",
+        message: error.message,
+        retryable: false,
+        status
+      };
+    }
+    return {
+      code: "GITHUB_TRANSIENT",
+      message: error.message,
+      retryable:
+        status === null || status === 429 || (status !== null && status >= 500),
+      status
+    };
+  }
+
+  return {
+    code: "GITHUB_ERROR",
+    message: error instanceof Error ? error.message : "GitHub action failed",
+    retryable: false,
+    status: null
+  };
+};
+
+export const runActionJob = async (
+  job: Job,
+  deps: ActionProcessorDeps = {}
+): Promise<void> => {
+  const client = deps.client ?? prisma;
+  const getOctokit = deps.getInstallationOctokit ?? getInstallationOctokitForApp;
+  const runAction = deps.runAction ?? runOnGitHub;
+  const now = deps.now?.() ?? new Date();
+  const payload = parseJobPayload(JOB_NAMES.executeGitHubAction, job.data);
+
+  const initial = await client.maintenanceAction.findUnique({
+    where: { id: payload.actionId },
+    select: { status: true, startedAt: true, updatedAt: true }
+  });
+
+  if (!initial) {
+    logger.warn({ actionId: payload.actionId }, "Action skipped: row no longer exists");
+    return;
+  }
+
+  if (initial.status === "SUCCEEDED" || initial.status === "FAILED") {
+    return;
+  }
+
+  const staleRunning =
+    initial.status === "RUNNING" &&
+    now.getTime() - initial.updatedAt.getTime() > STALE_RUNNING_MS;
+
+  if (initial.status !== "PENDING" && !staleRunning) {
+    return;
+  }
+
+  const claimed = await client.maintenanceAction.updateMany({
+    where: {
+      id: payload.actionId,
+      OR: [
+        { status: "PENDING" },
+        {
+          status: "RUNNING",
+          updatedAt: { lt: new Date(now.getTime() - STALE_RUNNING_MS) }
+        }
+      ]
+    },
+    data: {
+      status: "RUNNING",
+      startedAt: initial.startedAt ?? now,
+      errorCode: null,
+      errorMessage: null
+    }
+  });
+
+  if (claimed.count !== 1) {
+    return;
+  }
+
+  const action = await client.maintenanceAction.findUnique({
+    where: { id: payload.actionId },
+    include: {
+      repository: {
+        select: {
+          id: true,
+          name: true,
+          fullName: true,
+          ownerLogin: true,
+          availability: true,
+          isArchived: true,
+          installation: {
+            select: {
+              githubInstallationId: true,
+              status: true,
+              deletedAt: true,
+              permissions: true
+            }
+          }
+        }
+      }
+    }
+  });
+
+  if (!action) return;
+
+  const finalAttempt =
+    job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+  const repository = action.repository;
+
+  if (
+    repository.installation.deletedAt ||
+    repository.installation.status !== "ACTIVE"
+  ) {
+    await failAction(client, action.id, "TARGET_UNAVAILABLE", "The GitHub App installation is not active.");
+    return;
+  }
+
+  if (repository.availability !== "AVAILABLE" || repository.isArchived) {
+    await failAction(client, action.id, "TARGET_UNAVAILABLE", "The repository is not available for writes.");
+    return;
+  }
+
+  const permissions = permissionsRecord(repository.installation.permissions);
+
+  if (!permissions || permissions.issues !== "write") {
+    await failAction(
+      client,
+      action.id,
+      "GITHUB_PERMISSION_MISSING",
+      "The GitHub App needs issues: write to perform this action."
+    );
+    return;
+  }
+
+  const target = await client.issue.findFirst({
+    where: {
+      id: action.targetIssueId,
+      organizationId: action.organizationId,
+      repositoryId: action.repositoryId
+    },
+    select: {
+      state: true,
+      remoteUpdatedAt: true,
+      pullRequest: { select: { state: true, merged: true } }
+    }
+  });
+
+  if (!target) {
+    await failAction(client, action.id, "GITHUB_NOT_FOUND", "The issue or pull request no longer exists.");
+    return;
+  }
+
+  // A reversal may run before the webhook has updated local state; GitHub's
+  // current state is authoritative there. Normal actions still reject a local
+  // change made after the confirmation view was rendered.
+  if (!action.undoOfActionId) {
+    const currentState = target.pullRequest?.merged
+      ? "merged"
+      : target.state === "CLOSED"
+        ? "closed"
+        : "open";
+    if (currentState !== action.targetStateAtRequest) {
+      await failAction(
+        client,
+        action.id,
+        "STALE_STATE",
+        "The conversation changed after the action was confirmed."
+      );
+      return;
+    }
+    if (
+      action.expectedUpdatedAt &&
+      action.expectedUpdatedAt.getTime() !== target.remoteUpdatedAt.getTime()
+    ) {
+      await failAction(
+        client,
+        action.id,
+        "STALE_STATE",
+        "The conversation was updated after the action was confirmed."
+      );
+      return;
+    }
+  }
+
+  const octokit = await getOctokit(Number(repository.installation.githubInstallationId));
+
+  if (!octokit) {
+    await failAction(client, action.id, "GITHUB_UNAVAILABLE", "GitHub is not configured or the installation is unreachable.");
+    return;
+  }
+
+  const actionCode = DB_TO_ACTION[action.action];
+  const request = payloadRecord(action.requestPayload);
+
+  try {
+    const result = await runAction(octokit, {
+      owner: repository.ownerLogin,
+      repo: repository.name,
+      issueNumber: action.targetNumber,
+      action: actionCode,
+      ...request
+    });
+
+    await client.maintenanceAction.updateMany({
+      where: { id: action.id, status: "RUNNING" },
+      data: {
+        status: "SUCCEEDED",
+        resultPayload: result as unknown as Prisma.InputJsonValue,
+        errorCode: null,
+        errorMessage: null,
+        completedAt: new Date()
+      }
+    });
+  } catch (error) {
+    const failure = classify(error);
+
+    if (failure.retryable && !finalAttempt) {
+      await resetForRetry(client, action.id, failure.message);
+      throw error;
+    }
+
+    await failAction(client, action.id, failure.code, failure.message);
+  }
+};

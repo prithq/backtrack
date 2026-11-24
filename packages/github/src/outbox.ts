@@ -20,7 +20,8 @@ import { z } from "zod";
 export const OUTBOX_EVENT_TYPES = {
   processWebhookDelivery: "webhook.delivery.received",
   requestSync: "github.sync.requested",
-  requestReconciliation: "github.reconciliation.requested"
+  requestReconciliation: "github.reconciliation.requested",
+  requestAction: "github.action.requested"
 } as const;
 
 /**
@@ -49,6 +50,15 @@ export const reconciliationRequestOutboxPayloadSchema = z.object({
 
 export type ReconciliationRequestOutboxPayload = z.infer<
   typeof reconciliationRequestOutboxPayloadSchema
+>;
+
+/** One durable user-requested GitHub action. */
+export const actionRequestOutboxPayloadSchema = z.object({
+  actionId: z.string().min(1).max(128)
+});
+
+export type ActionRequestOutboxPayload = z.infer<
+  typeof actionRequestOutboxPayloadSchema
 >;
 
 export interface RecordDeliveryInput {

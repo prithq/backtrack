@@ -141,6 +141,7 @@ export {
 } from "./webhook-signature.js";
 
 export {
+  actionRequestOutboxPayloadSchema,
   claimDueOutboxEvents,
   failOutboxEvent,
   markOutboxPublished,
@@ -151,6 +152,7 @@ export {
   reconciliationRequestOutboxPayloadSchema,
   releaseOutboxForRetry,
   syncRequestOutboxPayloadSchema,
+  type ActionRequestOutboxPayload,
   type ClaimedOutboxEvent,
   type ClaimOptions,
   type OutboxReleaseOutcome,
@@ -198,3 +200,20 @@ export {
   type SyncProgress,
   type SyncRepositoryRef
 } from "./sync.js";
+
+export {
+  ACTION_CODES,
+  actionIsSupported,
+  actionsForPermissions,
+  actionTargetType,
+  executeGitHubAction,
+  REQUIRED_PERMISSION,
+  REQUIRED_PERMISSION_LEVEL,
+  reversalFor,
+  type ActionCapability,
+  type ActionCode,
+  type ActionExecutionInput,
+  type ActionExecutionResult,
+  type ActionTargetType,
+  type InstallationPermissions
+} from "./actions.js";

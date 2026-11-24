@@ -14,6 +14,7 @@ import {
   reconcileJob
 } from "./processors/sync.processor.js";
 import { runMetricsJob } from "./processors/metrics.processor.js";
+import { runActionJob } from "./processors/actions.processor.js";
 import { pruneWebhookPayloadsJob } from "./processors/webhook.processor.js";
 
 /**
@@ -35,6 +36,7 @@ const processors: Record<string, (job: Job) => Promise<void>> = {
   [JOB_NAMES.initialRepositorySync]: initialSyncJob,
   [JOB_NAMES.incrementalRepositorySync]: incrementalSyncJob,
   [JOB_NAMES.reconcileRepository]: reconcileJob,
+  [JOB_NAMES.executeGitHubAction]: runActionJob,
   [JOB_NAMES.calculateRepositoryMetrics]: runMetricsJob,
   [JOB_NAMES.pruneWebhookPayloads]: pruneWebhookPayloadsJob
 };
