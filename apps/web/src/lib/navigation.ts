@@ -22,6 +22,8 @@ export const route = {
   pulls: (slug: string) => `/${slug}/pull-requests`,
   contributors: (slug: string) => `/${slug}/contributors`,
   insights: (slug: string) => `/${slug}/insights`,
+  savedViews: (slug: string) => `/${slug}/views`,
+  actions: (slug: string) => `/${slug}/actions`,
   settings: (slug: string) => `/${slug}/settings`,
   states: () => "/states",
   signIn: (next?: string) => (next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in"),
@@ -41,6 +43,8 @@ export const workspaceNav = (slug: string): { label: string; items: NavItem[] }[
     items: [
       { label: "Issues", href: route.issues(slug), icon: "issues" },
       { label: "Pull requests", href: route.pulls(slug), icon: "pulls" },
+      { label: "Saved views", href: route.savedViews(slug), icon: "filter" },
+      { label: "Action history", href: route.actions(slug), icon: "activity" },
       { label: "Contributors", href: route.contributors(slug), icon: "contributors" }
     ]
   },

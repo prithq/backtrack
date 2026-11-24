@@ -6,11 +6,14 @@ import { IssueTable } from "@/components/data/issue-table";
 import { Pagination } from "@/components/data/pagination";
 import { MetaItem, PageHeader } from "@/components/shell/page-header";
 import { Tabs } from "@/components/shell/tabs";
+import { SavedViewsBar } from "@/components/views/saved-views-bar";
 import { ButtonLink } from "@/components/ui/button";
 import {
   findRepositoryByName,
   getActionCapabilities,
-  listIssues
+  getSavedViews,
+  listIssues,
+  listRepositories
 } from "@/lib/api/queries";
 import { route, repositoryTabs } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -22,6 +25,7 @@ type Query = {
   label?: string;
   author?: string;
   assignee?: string;
+  sort?: string;
   offset?: string;
 };
 
@@ -50,21 +54,33 @@ export default async function RepositoryIssuesPage({
       ? query.state
       : "open";
   const offset = Math.max(0, Number.parseInt(query.offset ?? "0", 10) || 0);
+  const sort =
+    query.sort === "created_desc" ||
+    query.sort === "created_asc" ||
+    query.sort === "updated_desc"
+      ? query.sort
+      : "updated_desc";
 
-  const [page, capabilities] = await Promise.all([
+  const [page, capabilities, savedViews, repositories] = await Promise.all([
     listIssues(workspace.id, repository.id, {
       state,
       kind: "issues",
       limit: LIMIT,
       offset,
+      sort,
       search: query.search?.trim() || undefined,
       label: query.label?.trim() || undefined,
       author: query.author?.trim() || undefined,
       assignee: query.assignee?.trim() || undefined
     }),
-    getActionCapabilities(workspace.id, repository.id)
+    getActionCapabilities(workspace.id, repository.id),
+    getSavedViews(workspace.id, "issues", repository.id),
+    listRepositories(workspace.id)
   ]);
 
+  const repositoryNames = Object.fromEntries(
+    repositories.map((entry) => [entry.id, entry.name])
+  );
   const basePath = route.repoIssues(workspace.slug, repository.name);
 
   return (
@@ -93,7 +109,17 @@ export default async function RepositoryIssuesPage({
         </div>
       </PageHeader>
 
-      <div className="mt-6">
+      <SavedViewsBar
+        organizationId={workspace.id}
+        workspaceSlug={workspace.slug}
+        surface="issues"
+        repositoryId={repository.id}
+        views={savedViews.items}
+        repositoryNames={repositoryNames}
+        manageHref={route.savedViews(workspace.slug)}
+      />
+
+      <div className="mt-4">
         <FilterBar action={basePath} resetHref={basePath}>
           <FilterField label="State">
             <select name="state" defaultValue={state} className="field">
@@ -129,6 +155,13 @@ export default async function RepositoryIssuesPage({
               className="field"
             />
           </FilterField>
+          <FilterField label="Sort">
+            <select name="sort" defaultValue={sort} className="field">
+              <option value="updated_desc">Last updated</option>
+              <option value="created_desc">Newest first</option>
+              <option value="created_asc">Oldest first</option>
+            </select>
+          </FilterField>
         </FilterBar>
       </div>
 
@@ -153,7 +186,8 @@ export default async function RepositoryIssuesPage({
             search: query.search,
             label: query.label,
             assignee: query.assignee,
-            author: query.author
+            author: query.author,
+            sort
           }}
           offset={page.offset}
           limit={page.limit}

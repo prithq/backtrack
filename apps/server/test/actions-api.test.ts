@@ -150,6 +150,75 @@ describeIntegration("write-safe triage api", () => {
       }
     });
     issueId = issue.id;
+
+    await modules.prisma.issue.create({
+      data: {
+        organizationId,
+        repositoryId,
+        githubIssueId: BigInt(Date.now() * 1_000 + 20),
+        number: 102,
+        title: "Second open issue",
+        state: "OPEN",
+        htmlUrl: "https://github.com/actions-org/actions-repo/issues/102",
+        remoteCreatedAt: new Date(Date.now() - 2 * 86_400_000),
+        remoteUpdatedAt: new Date(Date.now() - 86_400_000)
+      }
+    });
+    await modules.prisma.issue.create({
+      data: {
+        organizationId,
+        repositoryId,
+        githubIssueId: BigInt(Date.now() * 1_000 + 21),
+        number: 103,
+        title: "Already closed",
+        state: "CLOSED",
+        htmlUrl: "https://github.com/actions-org/actions-repo/issues/103",
+        remoteCreatedAt: new Date(Date.now() - 3 * 86_400_000),
+        remoteUpdatedAt: new Date(Date.now() - 2 * 86_400_000),
+        remoteClosedAt: new Date(Date.now() - 2 * 86_400_000)
+      }
+    });
+    const pullIssue = await modules.prisma.issue.create({
+      data: {
+        organizationId,
+        repositoryId,
+        githubIssueId: BigInt(Date.now() * 1_000 + 22),
+        number: 104,
+        title: "A pull request, not an issue",
+        state: "OPEN",
+        htmlUrl: "https://github.com/actions-org/actions-repo/pull/104",
+        remoteCreatedAt: new Date(Date.now() - 4 * 86_400_000),
+        remoteUpdatedAt: new Date(Date.now() - 86_400_000)
+      }
+    });
+    await modules.prisma.issue.create({
+      data: {
+        organizationId,
+        repositoryId,
+        githubIssueId: BigInt(Date.now() * 1_000 + 24),
+        number: 105,
+        title: "Another open issue",
+        state: "OPEN",
+        htmlUrl: "https://github.com/actions-org/actions-repo/issues/105",
+        remoteCreatedAt: new Date(Date.now() - 5 * 86_400_000),
+        remoteUpdatedAt: new Date(Date.now() - 2 * 86_400_000)
+      }
+    });
+    await modules.prisma.pullRequest.create({
+      data: {
+        issueId: pullIssue.id,
+        organizationId,
+        repositoryId,
+        githubPullRequestId: BigInt(Date.now() * 1_000 + 23),
+        state: "OPEN",
+        draft: false,
+        baseRef: "main",
+        headRef: "bulk",
+        htmlUrl: "https://github.com/actions-org/actions-repo/pull/104",
+        remoteCreatedAt: new Date(Date.now() - 4 * 86_400_000),
+        remoteUpdatedAt: new Date(Date.now() - 86_400_000)
+      }
+    });
   });
 
   after(async () => {
@@ -287,6 +356,87 @@ describeIntegration("write-safe triage api", () => {
     assert.equal(detail.status, 200);
   });
 
+  it("previews bulk actions with per-issue eligibility and skip reasons", async () => {
+    const response = await post(`${basePath()}/bulk/preview`, {
+      action: "issue.close",
+      targets: [
+        { number: 102 },
+        { number: 105 },
+        { number: 103 },
+        { number: 104 },
+        { number: 999 }
+      ]
+    });
+    assert.equal(response.status, 200);
+
+    const body = (await response.json()) as {
+      data: {
+        summary: { eligible: number; skipped: number };
+        items: { number: number; status: string; reason: string | null }[];
+      };
+    };
+
+    assert.equal(body.data.summary.eligible, 2);
+    assert.equal(body.data.summary.skipped, 3);
+    assert.equal(
+      body.data.items.find((item) => item.number === 103)?.reason,
+      "The current state does not allow this action."
+    );
+    assert.equal(
+      body.data.items.find((item) => item.number === 104)?.reason,
+      "Bulk actions only apply to issues, not pull requests."
+    );
+    assert.equal(
+      body.data.items.find((item) => item.number === 999)?.reason,
+      "Issue not found in this repository."
+    );
+  });
+
+  it("queues eligible bulk targets and supports idempotent replay with partial skips", async () => {
+    const key = uniqueId("bulk");
+    const payload = {
+      action: "issue.close",
+      targets: [
+        { number: 102 },
+        { number: 105 },
+        { number: 103 },
+        { number: 104 },
+        { number: 999 }
+      ]
+    };
+
+    const first = await post(`${basePath()}/bulk`, payload, key);
+    assert.equal(first.status, 202, await first.clone().text());
+    const firstBody = (await first.json()) as {
+      data: {
+        summary: { queued: number; replayed: number; skipped: number };
+        items: { number: number; status: string; actionId: string | null }[];
+      };
+    };
+    assert.equal(firstBody.data.summary.queued, 2);
+    assert.equal(firstBody.data.summary.skipped, 3);
+    assert.equal(firstBody.data.summary.replayed, 0);
+
+    const actionIds = firstBody.data.items
+      .map((item) => item.actionId)
+      .filter((id): id is string => id !== null);
+    assert.equal(actionIds.length, 2);
+
+    const outbox = await modules.prisma.outboxEvent.findMany({
+      where: { dedupeKey: { in: actionIds.map((id) => `action:${id}`) } }
+    });
+    assert.equal(outbox.length, 2);
+
+    const duplicate = await post(`${basePath()}/bulk`, payload, key);
+    assert.equal(duplicate.status, 202);
+    const duplicateBody = (await duplicate.json()) as {
+      data: { summary: { queued: number; replayed: number; skipped: number } };
+    };
+    assert.equal(duplicateBody.data.summary.queued, 0);
+    assert.equal(duplicateBody.data.summary.replayed, 2);
+    assert.equal(duplicateBody.data.summary.skipped, 3);
+  });
+
   it("does not allow undo before the action succeeds", async () => {
     const list = await get(`${basePath()}?number=101`);
     const body = (await list.json()) as { data: { items: { id: string }[] } };
@@ -352,6 +502,30 @@ describeIntegration("write-safe triage api", () => {
     });
     assert.ok(row.completedAt);
     assert.equal(state, "closed");
+  });
+
+  it("lists and opens workspace action history with filters", async () => {
+    const list = await get(
+      `/api/v1/workspaces/${organizationId}/actions?targetNumber=101&status=succeeded`
+    );
+    assert.equal(list.status, 200);
+    const body = (await list.json()) as {
+      data: {
+        items: { id: string; status: string; target: { number: number } }[];
+        total: number;
+        hasMore: boolean;
+      };
+    };
+    assert.ok(body.data.total >= 1);
+    assert.equal(body.data.items.every((item) => item.status === "succeeded"), true);
+    assert.equal(body.data.items.every((item) => item.target.number === 101), true);
+
+    const detail = await get(
+      `/api/v1/workspaces/${organizationId}/actions/${body.data.items[0]!.id}`
+    );
+    assert.equal(detail.status, 200);
+    const detailBody = (await detail.json()) as { data: { id: string } };
+    assert.equal(detailBody.data.id, body.data.items[0]!.id);
   });
 
   it("creates and executes a linked reversal", async () => {
@@ -682,6 +856,52 @@ describeIntegration("write-safe triage api", () => {
     });
     assert.equal(row.status, "FAILED");
     assert.equal(row.errorCode, "STALE_STATE");
+  });
+
+  it("enforces the per-user action rate limit", async () => {
+    const keys: string[] = [];
+    for (let index = 0; index < 30; index += 1) {
+      const key = `rate-limit-test-${index}`;
+      keys.push(key);
+      await modules.prisma.maintenanceAction.create({
+        data: {
+          organizationId,
+          repositoryId,
+          actorUserId: session.userId,
+          action: "ISSUE_CLOSE",
+          targetType: "ISSUE",
+          targetIssueId: issueId,
+          targetNumber: 101,
+          targetTitle: "Close me",
+          targetHtmlUrl: "https://github.com/actions-org/actions-repo/issues/101",
+          targetStateAtRequest: "open",
+          idempotencyKey: key,
+          requestPayload: {},
+          status: "FAILED",
+          errorCode: "SEEDED",
+          errorMessage: "Rate-limit fixture",
+          reversible: true,
+          completedAt: new Date()
+        }
+      });
+    }
+
+    try {
+      const response = await post(
+        basePath(),
+        { action: "issue.close", targetType: "issue", number: 101 },
+        uniqueId("rate")
+      );
+      assert.equal(response.status, 429);
+      assert.equal(
+        ((await response.json()) as { code: string }).code,
+        "RATE_LIMITED"
+      );
+    } finally {
+      await modules.prisma.maintenanceAction.deleteMany({
+        where: { idempotencyKey: { in: keys } }
+      });
+    }
   });
 
   it("enforces authentication and workspace membership", async () => {

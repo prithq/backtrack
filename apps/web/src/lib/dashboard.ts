@@ -226,12 +226,17 @@ export interface WorkspaceIssueQueue {
 export async function getWorkspaceIssueQueue(
   workspace: Workspace,
   state: "open" | "closed" | "all" = "open",
-  search = ""
+  search = "",
+  repositoryIds?: string[],
+  sort: "updated_desc" | "created_desc" | "created_asc" = "updated_desc"
 ): Promise<WorkspaceIssueQueue> {
-  const repositories = await loadRepositoryCollection(
+  const allRepositories = await loadRepositoryCollection(
     workspace,
     await listRepositories(workspace.id)
   );
+  const repositories = repositoryIds
+    ? allRepositories.filter((repository) => repositoryIds.includes(repository.id))
+    : allRepositories;
 
   const pages = await Promise.all(
     repositories.map(async (repository) => ({
@@ -241,7 +246,8 @@ export async function getWorkspaceIssueQueue(
         kind: "issues",
         limit: WORKSPACE_ISSUE_LIMIT,
         offset: 0,
-        search: search || undefined
+        search: search || undefined,
+        sort
       })
     }))
   );
@@ -250,10 +256,15 @@ export async function getWorkspaceIssueQueue(
     .flatMap(({ repository, page }) =>
       page.items.map((item) => ({ ...item, repository }))
     )
-    .sort(
-      (a, b) =>
-        new Date(b.remoteUpdatedAt).getTime() - new Date(a.remoteUpdatedAt).getTime()
-    );
+    .sort((a, b) => {
+      if (sort === "created_asc") {
+        return new Date(a.remoteCreatedAt).getTime() - new Date(b.remoteCreatedAt).getTime();
+      }
+      if (sort === "created_desc") {
+        return new Date(b.remoteCreatedAt).getTime() - new Date(a.remoteCreatedAt).getTime();
+      }
+      return new Date(b.remoteUpdatedAt).getTime() - new Date(a.remoteUpdatedAt).getTime();
+    });
 
   return {
     repositories,
@@ -272,12 +283,17 @@ export interface WorkspacePullQueue {
 
 export async function getWorkspacePullQueue(
   workspace: Workspace,
-  state: "open" | "closed" | "merged" | "all" = "open"
+  state: "open" | "closed" | "merged" | "all" = "open",
+  repositoryIds?: string[],
+  sort: "updated_desc" | "created_desc" | "created_asc" = "updated_desc"
 ): Promise<WorkspacePullQueue> {
-  const repositories = await loadRepositoryCollection(
+  const allRepositories = await loadRepositoryCollection(
     workspace,
     await listRepositories(workspace.id)
   );
+  const repositories = repositoryIds
+    ? allRepositories.filter((repository) => repositoryIds.includes(repository.id))
+    : allRepositories;
 
   const pages = await Promise.all(
     repositories.map(async (repository) => ({
@@ -285,7 +301,8 @@ export async function getWorkspacePullQueue(
       page: await listPulls(workspace.id, repository.id, {
         state,
         limit: WORKSPACE_PULL_LIMIT,
-        offset: 0
+        offset: 0,
+        sort
       })
     }))
   );
@@ -294,10 +311,15 @@ export async function getWorkspacePullQueue(
     .flatMap(({ repository, page }) =>
       page.items.map((item) => ({ ...item, repository }))
     )
-    .sort(
-      (a, b) =>
-        new Date(b.remoteUpdatedAt).getTime() - new Date(a.remoteUpdatedAt).getTime()
-    );
+    .sort((a, b) => {
+      if (sort === "created_asc") {
+        return new Date(a.remoteCreatedAt).getTime() - new Date(b.remoteCreatedAt).getTime();
+      }
+      if (sort === "created_desc") {
+        return new Date(b.remoteCreatedAt).getTime() - new Date(a.remoteCreatedAt).getTime();
+      }
+      return new Date(b.remoteUpdatedAt).getTime() - new Date(a.remoteUpdatedAt).getTime();
+    });
 
   return {
     repositories,

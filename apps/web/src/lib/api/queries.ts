@@ -11,6 +11,7 @@ import {
 } from "./paths";
 import type {
   ActionCapabilities,
+  ActionRecord,
   ActivityItem,
   ContributorListItem,
   Installation,
@@ -25,8 +26,11 @@ import type {
   Repository,
   RepositoryAttention,
   RepositoryHealth,
+  SavedViewList,
+  SavedViewSurface,
   SyncRun,
   Workspace,
+  WorkspaceActionList,
   WorkspaceAttention,
   WorkspaceHealth
 } from "./types";
@@ -210,6 +214,37 @@ export const getIntelligenceMetadata = cache(
   async (organizationId: string): Promise<IntelligenceMetadata> =>
     serverApiFetch<IntelligenceMetadata>(
       `${workspacePath(organizationId)}/intelligence/metadata`
+    )
+);
+
+export const getWorkspaceActions = cache(
+  async (
+    organizationId: string,
+    query: Record<string, QueryValue> = {}
+  ): Promise<WorkspaceActionList> =>
+    serverApiFetch<WorkspaceActionList>(
+      `${workspacePath(organizationId)}/actions${queryString(query)}`
+    )
+);
+
+export const getWorkspaceAction = cache(
+  async (organizationId: string, actionId: string) =>
+    serverApiFetch<ActionRecord>(
+      `${workspacePath(organizationId)}/actions/${encodeURIComponent(actionId)}`
+    )
+);
+
+export const getSavedViews = cache(
+  async (
+    organizationId: string,
+    surface: SavedViewSurface,
+    repositoryId?: string
+  ): Promise<SavedViewList> =>
+    serverApiFetch<SavedViewList>(
+      `${workspacePath(organizationId)}/saved-views${queryString({
+        surface,
+        repositoryId
+      })}`
     )
 );
 

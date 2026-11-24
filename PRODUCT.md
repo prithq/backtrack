@@ -102,8 +102,13 @@ reopen issues, assign and unassign contributors, add and remove labels, and
 close or reopen pull requests. Every action is confirmed, idempotent, rate
 limited, audited, and executed by the worker through the outbox. Actions are
 capability-gated on the GitHub App's `issues: write` permission, and undo is
-offered only for actions with a safe, explicit reversal. Review actions,
-merges, comments, and bulk operations are not implemented.
+offered only for actions with a safe, explicit reversal.
+
+Saved views make recurring triage configurations reusable across sessions and
+workspace members. Workspace action history exposes the existing audit ledger in
+one place. Bulk issue actions preview per-target eligibility and support partial
+success without rolling back successful work. Review actions, merges, comments,
+and notifications remain unimplemented.
 
 CI covers lint, typecheck, builds, backend unit and integration tests, frontend
 unit tests, and a built-route smoke check. Database migrations remain an explicit

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { ActionActivity } from "@/components/actions/action-activity";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Icon } from "@/components/icons";
 import type { AuthUser, Workspace } from "@/lib/api/types";
@@ -44,6 +45,7 @@ export function Topbar({
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           {user ? (
             <>
+              <ActionActivity userId={user.id} />
               <span className="h-5 w-px bg-rule" aria-hidden="true" />
               <details className="group relative">
                 <summary className="flex items-center gap-2 rounded-sm p-1 pr-1.5 transition-colors hover:bg-paper-sunk">

@@ -30,6 +30,12 @@ The interface has one primary output: **needs attention**. Activity charts, back
 - Confirmed, idempotent, audited triage actions for issue close/reopen,
   assign/unassign, label add/remove, and pull-request close/reopen.
 - Capability gating when the GitHub App lacks `issues: write`.
+- Saved personal/shared triage views with filters, sorting, selected
+  repositories, defaults, duplication, and a management page.
+- Workspace action history with filters, pagination, detail, and linked undo.
+- A refresh-safe action watcher in the top bar with terminal-state cleanup.
+- Bulk issue triage with per-target preview, partial success, and independent
+  validation.
 
 ### Action interface rules
 
@@ -42,11 +48,19 @@ The interface has one primary output: **needs attention**. Activity charts, back
   and has no pending reversal.
 - Review actions (approve / request changes) are not offered; they need broader
   permissions and have no reliable automatic reversal.
+- Saved views are visible as chips above issue/PR tables; the current URL remains
+  the filter source of truth. Personal and shared views are labelled, not hidden
+  behind colour.
+- Bulk actions use a two-step preview/confirm flow. Eligible, skipped, and
+  failed targets are reported separately; successful work is never silently
+  rolled back.
+- The action watcher is a quiet top-bar control, not a toast storm. Terminal
+  actions stop polling and leave the tracker.
 
 ### Planned, not implemented
 
-- Saved views and bulk triage.
-- Action completion notifications.
+- Action completion notifications / SSE.
+- Review actions and bulk retry.
 - Notifications transport.
 - AI-assisted triage, summaries, and repository insights. **No AI endpoint exists in the backend.**
 - A dedicated `90d`/`all` metric snapshot feed (the current feed writes `30d` rows).

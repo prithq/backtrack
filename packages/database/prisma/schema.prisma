@@ -31,6 +31,8 @@ model User {
   connectedInstallations GitHubInstallation[]      @relation("InstallationConnectedBy")
   installationStates     GitHubInstallationState[] @relation("InstallationStateUser")
   maintenanceActions     MaintenanceAction[]       @relation("ActionActor")
+  savedViews             SavedView[]               @relation("SavedViewOwner")
+  savedViewDefaults      SavedViewDefault[]
 
   @@unique([email])
   @@map("user")
@@ -95,6 +97,8 @@ model Organization {
   members     Member[]
   invitations Invitation[]
   actions     MaintenanceAction[]
+  savedViews  SavedView[]
+  savedViewDefaults SavedViewDefault[]
 
   installations      GitHubInstallation[]
   installationStates GitHubInstallationState[]
@@ -250,6 +254,7 @@ model Repository {
   syncRuns                  SyncRun[]
   metricSnapshots           RepositoryMetricSnapshot[]
   actions                   MaintenanceAction[]
+  savedViews                SavedView[]
 
   @@unique([organizationId, githubRepositoryId])
   @@unique([id, organizationId])
@@ -320,6 +325,16 @@ enum GitHubActionStatus {
   RUNNING
   SUCCEEDED
   FAILED
+}
+
+enum SavedViewSurface {
+  ISSUES
+  PULL_REQUESTS
+}
+
+enum SavedViewVisibility {
+  PERSONAL
+  WORKSPACE
 }
 
 enum WebhookDeliveryStatus {
@@ -932,4 +947,53 @@ model MaintenanceAction {
   @@index([undoOfActionId])
   @@index([actorUserId, createdAt])
   @@map("maintenance_action")
+}
+
+/// A reusable triage filter configuration.
+///
+/// Personal views are visible only to their owner. Workspace views are visible
+/// to every member; only the owner (or a workspace owner/admin) may modify them.
+/// Filters are validated JSON, never executable expressions.
+model SavedView {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ownerUserId    String
+  owner          User               @relation("SavedViewOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  surface        SavedViewSurface
+  visibility     SavedViewVisibility @default(PERSONAL)
+  /// When set, the view is scoped to one repository. Null means workspace-wide.
+  repositoryId   String?
+  repository     Repository?        @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  /// Validated filter/sort object; shape depends on surface.
+  filters        Json
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  defaults SavedViewDefault[]
+
+  @@index([organizationId, surface, visibility])
+  @@index([organizationId, ownerUserId])
+  @@index([repositoryId])
+  @@map("saved_view")
+}
+
+/// A member's default saved view for one workspace surface.
+model SavedViewDefault {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  surface        SavedViewSurface
+  viewId         String
+  view           SavedView       @relation(fields: [viewId], references: [id], onDelete: Cascade)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([organizationId, userId, surface])
+  @@index([viewId])
+  @@map("saved_view_default")
 }
