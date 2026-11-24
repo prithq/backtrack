@@ -129,6 +129,13 @@ export const upsertReconcileScheduler = async (everyMs: number): Promise<void> =
     { name: JOB_NAMES.reconcileRepository, data: {} }
   );
 
+export const upsertAttentionScanScheduler = async (everyMs: number): Promise<void> =>
+  upsertScheduler(
+    SCHEDULER_IDS.attentionScan,
+    { every: everyMs },
+    { name: JOB_NAMES.scanAttention, data: {} }
+  );
+
 /** Closes every producer connection. Called on graceful shutdown. */
 export const closeProducers = async (): Promise<void> => {
   const open = [...queues.values()];

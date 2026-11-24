@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ActionActivity } from "@/components/actions/action-activity";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Icon } from "@/components/icons";
+import { NotificationCenter } from "@/components/notifications/notification-center";
 import type { AuthUser, Workspace } from "@/lib/api/types";
 import { initials } from "@/lib/format";
 import { activeWorkspace, route } from "@/lib/navigation";
@@ -46,6 +47,13 @@ export function Topbar({
           {user ? (
             <>
               <ActionActivity userId={user.id} />
+              {current ? (
+                <NotificationCenter
+                  userId={user.id}
+                  organizationId={current.id}
+                  workspaceSlug={current.slug}
+                />
+              ) : null}
               <span className="h-5 w-px bg-rule" aria-hidden="true" />
               <details className="group relative">
                 <summary className="flex items-center gap-2 rounded-sm p-1 pr-1.5 transition-colors hover:bg-paper-sunk">

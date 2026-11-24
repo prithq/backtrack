@@ -14,6 +14,8 @@ import {
 import { JOB_NAMES, parseJobPayload } from "@backtrack/queue";
 import type { Job } from "bullmq";
 
+import { scheduleActionNotification } from "../notifications/events.js";
+
 /**
  * Action processor.
  *
@@ -22,6 +24,11 @@ import type { Job } from "bullmq";
  * failure resets the row to PENDING and throws so BullMQ's bounded retry budget
  * can run; a permanent failure is recorded once and the job succeeds so it is
  * not retried pointlessly.
+ *
+ * Notification scheduling is best effort and never changes the action outcome:
+ * if the outbox insert cannot be committed, the action is still marked terminal
+ * and a later retry can schedule the notification. A successful GitHub write is
+ * never reported as failed because notification work failed.
  */
 
 const STALE_RUNNING_MS = 2 * 60 * 1_000;
@@ -75,20 +82,75 @@ const runOnGitHub = async (
     new RateLimiter()
   );
 
+const completeAction = async (
+  client: typeof prisma,
+  actionId: string,
+  data: Prisma.MaintenanceActionUpdateManyMutationInput
+): Promise<boolean> => {
+  let updated = false;
+
+  try {
+    await client.$transaction(async (tx) => {
+      const result = await tx.maintenanceAction.updateMany({
+        where: { id: actionId, status: "RUNNING" },
+        data
+      });
+
+      if (result.count === 1) {
+        await scheduleActionNotification(tx, actionId);
+        updated = true;
+      }
+    });
+
+    return updated;
+  } catch (error) {
+    // The action outcome is authoritative. If the notification/outbox insert in
+    // the transaction failed, persist the terminal state on its own and log the
+    // notification scheduling failure. Only a failure to persist the action
+    // state itself is allowed to reject this call and trigger a job retry.
+    logger.error(
+      {
+        actionId,
+        err: { message: error instanceof Error ? error.message : "unknown" }
+      },
+      "Terminal action transaction failed; retrying status-only update"
+    );
+
+    const result = await client.maintenanceAction.updateMany({
+      where: { id: actionId, status: "RUNNING" },
+      data
+    });
+
+    if (result.count === 1) {
+      await scheduleActionNotification(client, actionId).catch((scheduleError) => {
+        logger.error(
+          {
+            actionId,
+            err: {
+              message:
+                scheduleError instanceof Error ? scheduleError.message : "unknown"
+            }
+          },
+          "Could not schedule action notification"
+        );
+      });
+    }
+
+    return result.count === 1;
+  }
+};
+
 const failAction = async (
   client: typeof prisma,
   actionId: string,
   code: string,
   message: string
 ): Promise<void> => {
-  await client.maintenanceAction.updateMany({
-    where: { id: actionId, status: "RUNNING" },
-    data: {
-      status: "FAILED",
-      errorCode: code,
-      errorMessage: message.slice(0, 1_000),
-      completedAt: new Date()
-    }
+  await completeAction(client, actionId, {
+    status: "FAILED",
+    errorCode: code,
+    errorMessage: message.slice(0, 1_000),
+    completedAt: new Date()
   });
 };
 
@@ -323,24 +385,15 @@ export const runActionJob = async (
   const actionCode = DB_TO_ACTION[action.action];
   const request = payloadRecord(action.requestPayload);
 
+  let result: ActionExecutionResult;
+
   try {
-    const result = await runAction(octokit, {
+    result = await runAction(octokit, {
       owner: repository.ownerLogin,
       repo: repository.name,
       issueNumber: action.targetNumber,
       action: actionCode,
       ...request
-    });
-
-    await client.maintenanceAction.updateMany({
-      where: { id: action.id, status: "RUNNING" },
-      data: {
-        status: "SUCCEEDED",
-        resultPayload: result as unknown as Prisma.InputJsonValue,
-        errorCode: null,
-        errorMessage: null,
-        completedAt: new Date()
-      }
     });
   } catch (error) {
     const failure = classify(error);
@@ -351,5 +404,17 @@ export const runActionJob = async (
     }
 
     await failAction(client, action.id, failure.code, failure.message);
+    return;
   }
+
+  // The GitHub write succeeded. Persisting the terminal state is critical, so a
+  // database failure rejects the job for retry; it must not be classified as a
+  // GitHub failure and must not mark the action failed.
+  await completeAction(client, action.id, {
+    status: "SUCCEEDED",
+    resultPayload: result as unknown as Prisma.InputJsonValue,
+    errorCode: null,
+    errorMessage: null,
+    completedAt: new Date()
+  });
 };

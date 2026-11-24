@@ -66,7 +66,8 @@ the real API.
 The maintenance index and attention ledger are server-owned, deterministic read
 models over persisted metric and GitHub rows. The API returns the score,
 components, evidence, history, confidence, warnings, and structured attention
-reasons. There is no AI endpoint and no notification transport.
+reasons. There is no AI endpoint. In-app notifications are durable worker
+events; there is no email, push, Slack, or Discord transport.
 
 Intelligence endpoints:
 
@@ -96,6 +97,14 @@ POST /api/v1/workspaces/:organizationId/saved-views
 GET|PATCH|DELETE /api/v1/workspaces/:organizationId/saved-views/:viewId
 POST /api/v1/workspaces/:organizationId/saved-views/:viewId/duplicate
 PUT|DELETE /api/v1/workspaces/:organizationId/saved-views/:viewId/default
+
+GET   /api/v1/workspaces/:organizationId/notifications
+GET   /api/v1/workspaces/:organizationId/notifications/unread-count
+GET   /api/v1/workspaces/:organizationId/notifications/preferences
+PATCH /api/v1/workspaces/:organizationId/notifications/preferences
+POST  /api/v1/workspaces/:organizationId/notifications/read-all
+PATCH /api/v1/workspaces/:organizationId/notifications/:notificationId/read
+DELETE /api/v1/workspaces/:organizationId/notifications/:notificationId
 ```
 
 See [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md)
@@ -106,7 +115,10 @@ idempotency, confirmation/undo semantics, the `issues: write` requirement, and
 action audit behavior. See
 [`docs/part7b-triage-productivity.md`](./docs/part7b-triage-productivity.md) for
 saved views, workspace action history, the shared completion watcher, bulk
-triage, and their API contracts.
+triage, and their API contracts. See
+[`docs/part7c-notifications.md`](./docs/part7c-notifications.md) for the
+notification model, durable event lifecycle, recipient selection, preference
+semantics, polling behavior, and security rules.
 
 ## Checks
 
@@ -118,8 +130,9 @@ pnpm build
 
 `pnpm lint` runs one ESLint flat configuration across the monorepo. The backend
 has pure-function unit tests and PostgreSQL/Redis integration tests; the web app
-has unit tests for shared formatting helpers. CI runs lint, typecheck, build,
-unit tests, integration tests, and a built-route smoke test.
+has unit and server-rendered state tests for shared helpers and notification
+views. CI runs lint, typecheck, build, unit tests, integration tests, and a
+built-route smoke test.
 
 ## Documentation
 
@@ -131,6 +144,7 @@ unit tests, integration tests, and a built-route smoke test.
 - [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md) — health/attention contracts, reconciliation, migration safety, CI
 - [`docs/part7-safe-triage.md`](./docs/part7-safe-triage.md) — action architecture, supported operations, permissions, idempotency, undo, audit
 - [`docs/part7b-triage-productivity.md`](./docs/part7b-triage-productivity.md) — saved views, workspace history, completion watcher, bulk triage
+- [`docs/part7c-notifications.md`](./docs/part7c-notifications.md) — notification model, event delivery, preferences, polling, security
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
@@ -142,7 +156,9 @@ queue. The GitHub App must be granted **Issues: Read and write** for actions;
 without it, all actions are shown as unavailable.
 
 Saved, shareable triage views, workspace action history, a refresh-safe action
-watcher, and bulk issue triage are implemented. The next phase is review-action
-and notification contracts, plus bulk retry/export refinements. Before deploying,
-follow the migration procedures in `docs/part6-backend-intelligence.md`,
-`docs/part7-safe-triage.md`, and `docs/part7b-triage-productivity.md`.
+watcher, and bulk issue triage are implemented. In-app notifications cover
+action completions, opt-in GitHub activity, and high-severity attention
+transitions. The next phase is review-action and merge ownership, plus bulk
+retry/export refinements. Before deploying, follow the migration procedures in
+`docs/part6-backend-intelligence.md`, `docs/part7-safe-triage.md`,
+`docs/part7b-triage-productivity.md`, and `docs/part7c-notifications.md`.

@@ -16,6 +16,10 @@ import {
 import { runMetricsJob } from "./processors/metrics.processor.js";
 import { runActionJob } from "./processors/actions.processor.js";
 import { pruneWebhookPayloadsJob } from "./processors/webhook.processor.js";
+import {
+  processNotificationEventJob,
+  scanAttentionJob
+} from "./processors/notifications.processor.js";
 
 /**
  * Worker lifecycle.
@@ -38,7 +42,9 @@ const processors: Record<string, (job: Job) => Promise<void>> = {
   [JOB_NAMES.reconcileRepository]: reconcileJob,
   [JOB_NAMES.executeGitHubAction]: runActionJob,
   [JOB_NAMES.calculateRepositoryMetrics]: runMetricsJob,
-  [JOB_NAMES.pruneWebhookPayloads]: pruneWebhookPayloadsJob
+  [JOB_NAMES.pruneWebhookPayloads]: pruneWebhookPayloadsJob,
+  [JOB_NAMES.processNotificationEvent]: processNotificationEventJob,
+  [JOB_NAMES.scanAttention]: scanAttentionJob
 };
 
 const queueConcurrency: Record<string, number> = {
@@ -46,7 +52,10 @@ const queueConcurrency: Record<string, number> = {
   [QUEUE_NAMES.githubWebhooks]: 5,
   // Sync is network-bound; keep it low so GitHub rate limits are respected.
   [QUEUE_NAMES.githubSync]: 2,
-  [QUEUE_NAMES.repositoryMetrics]: 2
+  [QUEUE_NAMES.repositoryMetrics]: 2,
+  // Notification fan-out is database-bound and idempotent; keep latency low
+  // without competing with long synchronization work.
+  [QUEUE_NAMES.notifications]: 4
 };
 
 const createWorker = (queueName: string, concurrency: number): Worker => {
@@ -100,6 +109,10 @@ export const startWorkers = (): WorkerRuntime => {
     createWorker(
       QUEUE_NAMES.repositoryMetrics,
       queueConcurrency[QUEUE_NAMES.repositoryMetrics]
+    ),
+    createWorker(
+      QUEUE_NAMES.notifications,
+      queueConcurrency[QUEUE_NAMES.notifications]
     )
   ];
 

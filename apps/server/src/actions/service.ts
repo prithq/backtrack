@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { Prisma, prisma } from "@backtrack/database";
 import type { Request } from "express";
 import { logger } from "@backtrack/logger";
@@ -148,6 +150,7 @@ const toActionDto = (
       row.status === "SUCCEEDED" &&
       row.reversible &&
       undoneByActionId === null,
+    batchId: row.batchId,
     startedAt: row.startedAt?.toISOString() ?? null,
     completedAt: row.completedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString()
@@ -403,7 +406,11 @@ export const createAction = async (
   repositoryId: string,
   idempotencyKey: string,
   input: ActionRequestInput,
-  options: { undoOfActionId?: string; allowStateMismatch?: boolean } = {}
+  options: {
+    undoOfActionId?: string;
+    allowStateMismatch?: boolean;
+    batch?: { id: string; requestedCount: number; skippedCount: number };
+  } = {}
 ): Promise<CreateActionResult> => {
   const { context, repository } = await loadRepositoryForActions(
     request,
@@ -509,7 +516,10 @@ export const createAction = async (
             ? new Date(input.expectedUpdatedAt)
             : target.remoteUpdatedAt,
           reversible: reversalFor(input.action) !== null,
-          undoOfActionId: options.undoOfActionId ?? null
+          undoOfActionId: options.undoOfActionId ?? null,
+          batchId: options.batch?.id ?? null,
+          batchRequestedCount: options.batch?.requestedCount ?? null,
+          batchSkippedCount: options.batch?.skippedCount ?? null
         },
         include: ACTOR_INCLUDE
       });
@@ -703,6 +713,7 @@ export const listWorkspaceActions = async (
   const where = {
     organizationId,
     ...(query.repositoryId ? { repositoryId: query.repositoryId } : {}),
+    ...(query.batchId ? { batchId: query.batchId } : {}),
     ...(query.targetNumber ? { targetNumber: query.targetNumber } : {}),
     ...(query.status ? { status: STATUS_TO_DB[query.status] } : {}),
     ...(query.action ? { action: ACTION_TO_DB[query.action] } : {}),
@@ -1032,6 +1043,10 @@ export const createBulkActions = async (
   }
 
   const results: BulkActionResultItem[] = [];
+  const batchId = `batch_${createHash("sha256")
+    .update(`${organizationId}:${idempotencyKey}`)
+    .digest("hex")
+    .slice(0, 32)}`;
 
   for (const assessment of bulk.assessments) {
     if (assessment.status === "skipped") {
@@ -1073,7 +1088,14 @@ export const createBulkActions = async (
           ...( "label" in input ? { label: input.label } : {}),
           expectedState: target.state,
           expectedUpdatedAt: target.updatedAt.toISOString()
-        } as ActionRequestInput
+        } as ActionRequestInput,
+        {
+          batch: {
+            id: batchId,
+            requestedCount: input.targets.length,
+            skippedCount: 0
+          }
+        }
       );
 
       results.push({
@@ -1097,13 +1119,23 @@ export const createBulkActions = async (
     }
   }
 
+  const skipped = results.filter((item) => item.status === "skipped").length;
+
+  // The batch summary reads the requested count from the action rows. Keep the
+  // skipped count in step with the final result, including failures that only
+  // surfaced while queuing.
+  await prisma.maintenanceAction.updateMany({
+    where: { organizationId, batchId },
+    data: { batchSkippedCount: skipped }
+  });
+
   return {
     action: input.action,
     items: results,
     summary: {
       queued: results.filter((item) => item.status === "queued").length,
       replayed: results.filter((item) => item.status === "replayed").length,
-      skipped: results.filter((item) => item.status === "skipped").length
+      skipped
     }
   };
 };

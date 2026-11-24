@@ -17,7 +17,10 @@ import {
   type OutboxReleaseOutcome
 } from "@backtrack/github";
 import { buildJobId, enqueue, JOB_NAMES, parseJobPayload } from "@backtrack/queue";
+import { notificationEventSchema } from "@backtrack/shared";
 import { z } from "zod";
+
+import { scheduleActionNotification } from "./notifications/events.js";
 
 /**
  * Outbox → queue bridge (publisher side).
@@ -238,6 +241,32 @@ export const enqueueActionRequest = async (input: {
 };
 
 /**
+ * Publishes one durable notification event. The job id is derived from the
+ * outbox row, so a dispatcher crash between enqueue and publish can only submit
+ * the same job again. The processor is idempotent.
+ */
+export const enqueueNotificationEvent = async (input: {
+  outboxEventId: string;
+  payload: unknown;
+  lockedBy: string;
+  lockedAt: Date;
+}): Promise<void> => {
+  const parsed = notificationEventSchema.safeParse(input.payload);
+
+  if (!parsed.success) {
+    throw new PermanentOutboxError("Notification event payload is malformed");
+  }
+
+  await enqueue(
+    JOB_NAMES.processNotificationEvent,
+    { outboxEventId: input.outboxEventId },
+    { jobId: buildJobId("notification", input.outboxEventId) }
+  );
+
+  await publishClaim(input.outboxEventId, input.lockedBy, input.lockedAt);
+};
+
+/**
  * Publishes a claimed outbox row according to its event type.
  *
  * Callers own the failure policy (retry, backoff, dead-letter); this function
@@ -282,6 +311,17 @@ export const dispatchOutboxEvent = async (
 
   if (event.eventType === OUTBOX_EVENT_TYPES.requestAction) {
     await enqueueActionRequest({
+      outboxEventId: event.id,
+      payload: event.payload,
+      lockedBy: event.lockedBy,
+      lockedAt: event.lockedAt
+    });
+
+    return;
+  }
+
+  if (event.eventType === OUTBOX_EVENT_TYPES.emitNotification) {
+    await enqueueNotificationEvent({
       outboxEventId: event.id,
       payload: event.payload,
       lockedBy: event.lockedBy,
@@ -355,6 +395,19 @@ const failActionRequest = async (
       errorMessage: message.slice(0, 1_000),
       completedAt: new Date()
     }
+  });
+
+  // Best effort: an outbox failure while recording the failure must not stop
+  // the action from being visibly terminal. The same rule applies to the
+  // action processor below.
+  await scheduleActionNotification(prisma, parsed.data.actionId).catch((error) => {
+    logger.error(
+      {
+        actionId: parsed.data.actionId,
+        err: { message: error instanceof Error ? error.message : "unknown" }
+      },
+      "Could not schedule failure notification"
+    );
   });
 };
 

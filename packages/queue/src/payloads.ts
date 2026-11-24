@@ -56,6 +56,16 @@ export const calculateRepositoryMetricsPayloadSchema = z.object({
 
 export const pruneWebhookPayloadsPayloadSchema = z.object({});
 
+export const processNotificationEventPayloadSchema = z.object({
+  /** The durable outbox row whose payload is the notification event. */
+  outboxEventId: idSchema
+});
+
+export const scanAttentionPayloadSchema = z.object({
+  /** Optional single-repository scan, used by tests and manual recovery. */
+  repositoryId: idSchema.optional()
+});
+
 export type DispatchOutboxPayload = z.infer<typeof dispatchOutboxPayloadSchema>;
 export type ProcessWebhookDeliveryPayload = z.infer<
   typeof processWebhookDeliveryPayloadSchema
@@ -78,6 +88,10 @@ export type CalculateRepositoryMetricsPayload = z.infer<
 export type PruneWebhookPayloadsPayload = z.infer<
   typeof pruneWebhookPayloadsPayloadSchema
 >;
+export type ProcessNotificationEventPayload = z.infer<
+  typeof processNotificationEventPayloadSchema
+>;
+export type ScanAttentionPayload = z.infer<typeof scanAttentionPayloadSchema>;
 
 /**
  * Declarative map from job name to payload type. Processors use this so a
@@ -93,6 +107,8 @@ export interface JobPayloadMap {
   "execute-github-action": ExecuteGitHubActionPayload;
   "calculate-repository-metrics": CalculateRepositoryMetricsPayload;
   "prune-webhook-payloads": PruneWebhookPayloadsPayload;
+  "process-notification-event": ProcessNotificationEventPayload;
+  "scan-attention": ScanAttentionPayload;
 }
 
 /** Parses a raw job payload, throwing a readable error on mismatch. */
@@ -124,5 +140,7 @@ const PAYLOAD_SCHEMAS: {
   "reconcile-repository": reconcileRepositoryPayloadSchema,
   "execute-github-action": executeGitHubActionPayloadSchema,
   "calculate-repository-metrics": calculateRepositoryMetricsPayloadSchema,
-  "prune-webhook-payloads": pruneWebhookPayloadsPayloadSchema
+  "prune-webhook-payloads": pruneWebhookPayloadsPayloadSchema,
+  "process-notification-event": processNotificationEventPayloadSchema,
+  "scan-attention": scanAttentionPayloadSchema
 };

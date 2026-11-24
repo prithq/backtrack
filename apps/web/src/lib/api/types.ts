@@ -591,6 +591,7 @@ export interface ActionRecord {
   undoOfActionId: string | null;
   undoneByActionId: string | null;
   undoAvailable: boolean;
+  batchId: string | null;
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;
@@ -700,4 +701,106 @@ export interface BulkResult {
     reason: string | null;
   }[];
   summary: { queued: number; replayed: number; skipped: number };
+}
+
+// ---------------------------------------------------------------------------
+// In-app notifications
+// ---------------------------------------------------------------------------
+
+export type NotificationCategory =
+  | "action_completion"
+  | "github_activity"
+  | "maintenance_attention";
+
+export type NotificationReadState = "all" | "unread" | "read";
+
+export interface NotificationRepository {
+  id: string;
+  name: string;
+  fullName: string;
+  availability: string;
+  isArchived: boolean;
+  htmlUrl: string;
+}
+
+export interface NotificationIssue {
+  id: string;
+  kind: "issue" | "pull_request";
+  number: number;
+  title: string;
+  htmlUrl: string;
+  state: string;
+}
+
+export interface NotificationAction {
+  id: string;
+  status: ActionStatus;
+  targetNumber: number;
+  targetTitle: string;
+}
+
+export interface NotificationMetadata {
+  targetNumber?: number;
+  targetTitle?: string;
+  targetUrl?: string;
+  targetKind?: "issue" | "pull_request" | "batch";
+  actionLabel?: string;
+  actorLogin?: string | null;
+  outcome?: "succeeded" | "failed";
+  batchId?: string;
+  requested?: number;
+  succeeded?: number;
+  failed?: number;
+  skipped?: number;
+  reasonCode?: string;
+  transition?: "became_now" | "resolved";
+}
+
+export interface NotificationRecord {
+  id: string;
+  category: NotificationCategory;
+  type: string;
+  title: string;
+  body: string;
+  read: boolean;
+  readAt: string | null;
+  createdAt: string;
+  repository: NotificationRepository | null;
+  issue: NotificationIssue | null;
+  action: NotificationAction | null;
+  metadata: NotificationMetadata | null;
+}
+
+export interface NotificationList {
+  items: NotificationRecord[];
+  nextCursor: string | null;
+}
+
+export interface NotificationPreference {
+  category: NotificationCategory;
+  enabled: boolean;
+  isDefault: boolean;
+  updatedAt: string | null;
+}
+
+export interface NotificationPreferences {
+  categories: NotificationPreference[];
+}
+
+export interface NotificationReadResult {
+  id: string;
+  read: true;
+  readAt: string;
+  unreadCount: number;
+}
+
+export interface NotificationReadAllResult {
+  updated: number;
+  unreadCount: number;
+}
+
+export interface NotificationDismissResult {
+  id: string;
+  dismissedAt: string;
+  unreadCount: number;
 }

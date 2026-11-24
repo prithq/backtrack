@@ -20,6 +20,14 @@ import type {
   IssueListItem,
   MetricHistory,
   MetricSnapshot,
+  NotificationCategory,
+  NotificationDismissResult,
+  NotificationList,
+  NotificationPreferences,
+  NotificationPreference,
+  NotificationReadAllResult,
+  NotificationReadResult,
+  NotificationReadState,
   Page,
   PullRequestListItem,
   Repository,
@@ -354,5 +362,60 @@ export const api = {
     apiFetch<null>(
       `${workspacePath(organizationId)}/saved-views/${encodeURIComponent(viewId)}/default`,
       { method: "DELETE" }
+    ),
+
+  listNotifications: (
+    organizationId: string,
+    query: {
+      category?: NotificationCategory | "all";
+      state?: NotificationReadState;
+      cursor?: string | null;
+      limit?: number;
+    } = {}
+  ) =>
+    apiFetch<NotificationList>(
+      `${workspacePath(organizationId)}/notifications${queryString({
+        category: query.category === "all" ? undefined : query.category,
+        state: query.state,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit
+      })}`
+    ),
+
+  getUnreadNotificationCount: (organizationId: string) =>
+    apiFetch<{ count: number }>(
+      `${workspacePath(organizationId)}/notifications/unread-count`
+    ),
+
+  markNotificationRead: (organizationId: string, notificationId: string) =>
+    apiFetch<NotificationReadResult>(
+      `${workspacePath(organizationId)}/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: "PATCH" }
+    ),
+
+  markAllNotificationsRead: (organizationId: string) =>
+    apiFetch<NotificationReadAllResult>(
+      `${workspacePath(organizationId)}/notifications/read-all`,
+      { method: "POST" }
+    ),
+
+  dismissNotification: (organizationId: string, notificationId: string) =>
+    apiFetch<NotificationDismissResult>(
+      `${workspacePath(organizationId)}/notifications/${encodeURIComponent(notificationId)}`,
+      { method: "DELETE" }
+    ),
+
+  getNotificationPreferences: (organizationId: string) =>
+    apiFetch<NotificationPreferences>(
+      `${workspacePath(organizationId)}/notifications/preferences`
+    ),
+
+  updateNotificationPreference: (
+    organizationId: string,
+    input: { category: NotificationCategory; enabled: boolean }
+  ) =>
+    apiFetch<NotificationPreference>(
+      `${workspacePath(organizationId)}/notifications/preferences`,
+      { method: "PATCH", body: input }
     )
 };

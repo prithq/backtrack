@@ -19,6 +19,7 @@ import { resolveWorkspace } from "@/lib/workspace";
 type Params = { workspace: string };
 type Query = {
   repositoryId?: string;
+  batchId?: string;
   status?: string;
   action?: string;
   actorUserId?: string;
@@ -87,6 +88,7 @@ export default async function ActionHistoryPage({
       limit: LIMIT,
       offset,
       repositoryId: query.repositoryId,
+      batchId: query.batchId,
       status,
       action,
       actorUserId: query.actorUserId,
@@ -262,6 +264,7 @@ export default async function ActionHistoryPage({
           basePath={basePath}
           params={{
             repositoryId: query.repositoryId,
+            batchId: query.batchId,
             status,
             action,
             actorUserId: query.actorUserId,

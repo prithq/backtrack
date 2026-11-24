@@ -21,7 +21,11 @@ export const OUTBOX_EVENT_TYPES = {
   processWebhookDelivery: "webhook.delivery.received",
   requestSync: "github.sync.requested",
   requestReconciliation: "github.reconciliation.requested",
-  requestAction: "github.action.requested"
+  requestAction: "github.action.requested",
+  /// Durable notification event. The payload is a small, validated snapshot
+  /// (see `@backtrack/shared`); the worker resolves recipients and writes the
+  /// per-user notification rows idempotently.
+  emitNotification: "notification.emit"
 } as const;
 
 /**

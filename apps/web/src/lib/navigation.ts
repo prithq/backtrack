@@ -24,6 +24,8 @@ export const route = {
   insights: (slug: string) => `/${slug}/insights`,
   savedViews: (slug: string) => `/${slug}/views`,
   actions: (slug: string) => `/${slug}/actions`,
+  action: (slug: string, actionId: string) => `/${slug}/actions/${actionId}`,
+  notifications: (slug: string) => `/${slug}/notifications`,
   settings: (slug: string) => `/${slug}/settings`,
   states: () => "/states",
   signIn: (next?: string) => (next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in"),
