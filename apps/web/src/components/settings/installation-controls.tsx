@@ -43,6 +43,56 @@ export function ConnectInstallationButton({ organizationId }: { organizationId: 
   );
 }
 
+export function ReconcileInstallationButton({
+  organizationId,
+  installationId
+}: {
+  organizationId: string;
+  installationId: string;
+}) {
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={async () => {
+          setPending(true);
+          setMessage(null);
+          setError(null);
+          try {
+            const result = await api.reconcileInstallation(organizationId, installationId);
+            setMessage(
+              `Reconciled: ${result.added} added, ${result.updated} updated, ${result.deactivated} no longer available.`
+            );
+            window.location.reload();
+          } catch (cause) {
+            setError(
+              cause instanceof ApiError
+                ? cause.message
+                : "Repository metadata could not be reconciled with GitHub."
+            );
+            setPending(false);
+          }
+        }}
+        className="inline-flex h-7 items-center gap-1 rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
+      >
+        <Icon name="sync" size={12} />
+        {pending ? "Reconciling…" : "Reconcile"}
+      </button>
+      {message ? <p className="mt-1 text-2xs text-green-deep">{message}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-1 text-2xs text-rust">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function DisconnectInstallationButton({
   organizationId,
   installationId,

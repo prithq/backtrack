@@ -11,7 +11,6 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Status } from "@/components/ui/tag";
 import { findWorkspaceBySlug } from "@/lib/api/queries";
-import { attentionCounts } from "@/lib/attention";
 import { getWorkspaceDashboard } from "@/lib/dashboard";
 import { formatRelativeTime } from "@/lib/dates";
 import { route } from "@/lib/navigation";
@@ -29,7 +28,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
   const { workspace: slug } = await params;
   const workspace = await resolveWorkspace(slug);
   const dashboard = await getWorkspaceDashboard(workspace);
-  const counts = attentionCounts(dashboard.attention);
+  const counts = dashboard.attentionSummary;
   const activeInstallations = dashboard.installations.filter(
     (installation) => installation.status === "ACTIVE"
   );
@@ -52,7 +51,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
         description={
           connected === 0
             ? "No repositories are connected yet. Install the GitHub App and activate the ones you want Backtrack to read."
-            : `${connected} ${connected === 1 ? "repository" : "repositories"}, ${active} collecting data. ${dashboard.attention.length} ${dashboard.attention.length === 1 ? "item needs" : "items need"} a decision or an owner.`
+            : `${connected} ${connected === 1 ? "repository" : "repositories"}, ${active} collecting data. ${dashboard.attentionSummary.total} ${dashboard.attentionSummary.total === 1 ? "item needs" : "items need"} a decision or an owner.`
         }
         meta={
           <>
@@ -129,7 +128,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
               <dt className="text-2xs text-ink-muted">Needs attention</dt>
               <dd className="mt-1.5 flex items-baseline gap-1.5">
                 <span className="text-2xl font-semibold leading-none tracking-[-0.03em] text-amber tabular">
-                  {dashboard.attention.length}
+                  {dashboard.attentionSummary.total}
                 </span>
                 <span className="text-2xs text-ink-muted">items</span>
               </dd>
@@ -156,7 +155,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
               <SectionHeading
                 id="attention-heading"
                 title="Needs attention"
-                aside={`${dashboard.attention.length} items`}
+                aside={`${dashboard.attentionSummary.total} items`}
                 description="Derived from open issues and pull requests: unassigned, security-labelled, stale, or waiting on review."
               />
               <div className="mt-2">

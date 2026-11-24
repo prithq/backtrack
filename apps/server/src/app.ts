@@ -12,6 +12,7 @@ import {
   workspaceGithubRouter
 } from "./routes/github.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
+import { intelligenceRouter } from "./routes/intelligence.routes.js";
 import { repositoryRouter } from "./routes/repository.routes.js";
 import { syncRouter } from "./routes/sync.routes.js";
 import { webhookRouter } from "./routes/webhook.routes.js";
@@ -42,6 +43,7 @@ app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/v1/health", healthRouter);
 app.use("/api/v1/workspaces", workspaceRouter);
+app.use("/api/v1/workspaces", intelligenceRouter);
 app.use("/api/v1/workspaces", workspaceGithubRouter);
 app.use("/api/v1/workspaces", repositoryRouter);
 app.use("/api/v1/workspaces", syncRouter);

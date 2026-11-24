@@ -5,11 +5,9 @@ import type { Server } from "node:http";
 
 import {
   assertIntegrationPrerequisites,
-  hasTestDatabase,
   integrationGate,
   loadModules,
   uniqueEmail,
-  uniqueId,
   uniqueSlug,
   type TestModules
 } from "./helpers.ts";
@@ -66,8 +64,8 @@ const signUp = async (baseUrl: string, name: string): Promise<Session> => {
 describeIntegration("api integration", () => {
   let modules: TestModules;
   let api: RunningApi;
-  let createdUserIds: string[] = [];
-  let createdOrganizationIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdOrganizationIds: string[] = [];
 
   before(async () => {
     // Fails loudly when REQUIRE_INTEGRATION=1 but no scratch database is set.

@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint, tests, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: backtrack
+          POSTGRES_PASSWORD: backtrack
+          POSTGRES_DB: backtrack_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U backtrack -d backtrack_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://backtrack:backtrack@127.0.0.1:5432/backtrack_test
+      DIRECT_URL: postgresql://backtrack:backtrack@127.0.0.1:5432/backtrack_test
+      DATABASE_ADAPTER: postgres
+      TEST_DATABASE_URL: postgresql://backtrack:backtrack@127.0.0.1:5432/backtrack_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+      REQUIRE_INTEGRATION: "1"
+      BETTER_AUTH_SECRET: ci-only-secret-value-at-least-32-characters
+      BETTER_AUTH_URL: http://127.0.0.1:4000
+      FRONTEND_URL: http://127.0.0.1:3000
+      CORS_ORIGIN: http://127.0.0.1:3000
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:4000
+      LOG_LEVEL: silent
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Apply migrations to the disposable database
+        run: pnpm --filter @backtrack/database exec prisma migrate deploy
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Frontend unit tests
+        run: pnpm --filter @backtrack/web test
+
+      - name: Backend unit tests
+        run: pnpm --filter @backtrack/server test:unit
+
+      - name: Backend integration tests
+        run: pnpm --filter @backtrack/server test:integration
+
+      - name: Route smoke test
+        run: |
+          node apps/server/dist/server.js > /tmp/backtrack-api.log 2>&1 &
+          pnpm --filter @backtrack/web start > /tmp/backtrack-web.log 2>&1 &
+          node scripts/smoke-routes.mjs
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs
+          path: |
+            /tmp/backtrack-api.log
+            /tmp/backtrack-web.log
+          if-no-files-found: ignore

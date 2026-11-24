@@ -3,8 +3,8 @@
  *
  * As of the frontend implementation pass (23 Nov 2026) no product route imports
  * this module. It is kept only as a record of the Part 5 visual prototype; use
- * the API read layer in `lib/api/queries.ts` and the derivations in
- * `lib/health.ts` / `lib/attention.ts` instead.
+ * the API read layer in `lib/api/queries.ts` and the server-owned intelligence
+ * endpoints instead.
  *
  * This file is the only place sample numbers live. Every page that renders it
  * shows a visible "Sample data" marker. Nothing here is fetched, generated, or

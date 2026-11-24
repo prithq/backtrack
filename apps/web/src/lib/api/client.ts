@@ -171,6 +171,12 @@ export const api = {
   startInstallation: (organizationId: string) =>
     apiFetch<InstallStart>(`${installationsPath(organizationId)}/start`, { method: "POST" }),
 
+  reconcileInstallation: (organizationId: string, installationId: string) =>
+    apiFetch<{ added: number; updated: number; deactivated: number; total: number }>(
+      `${installationsPath(organizationId)}/${encodeURIComponent(installationId)}/reconcile`,
+      { method: "POST" }
+    ),
+
   disconnectInstallation: (organizationId: string, installationId: string) =>
     apiFetch<null>(
       `${installationsPath(organizationId)}/${encodeURIComponent(installationId)}`,

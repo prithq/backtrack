@@ -87,8 +87,26 @@ Avoid in the primary interface: pipeline, outbox, reconciliation, worker, job, p
 
 ## Current phase
 
-Part 5 establishes a GitHub-familiar, light-first design system, the application shell, and the representative repository overview. The repository health report and workspace overview are migrated to the same system. Issues, pull requests, contributors, insights, settings, and sign-in are explicit, designed placeholders rather than fake functionality.
+The frontend is wired to the authenticated API, and the backend now owns the
+deterministic maintenance index and attention ledger. Health responses include
+formula metadata, components, evidence, history, confidence, and explicit
+warnings for missing, stale, paused, and empty states. Attention responses
+include structured reasons, severity, matched rules, and deterministic ordering.
 
-The visual direction was revised from the earlier warm-paper editorial prototype. The architecture and audit remain valid; see `docs/part5-design-direction.md` for the current proposal, `DESIGN.md` for the visual system, and `docs/part4-design-foundation.md` for the original audit.
+Installation reconciliation has a read-only report and a safe apply route.
+Repository metadata is never deleted; repositories that disappear from GitHub
+are deactivated and marked unavailable while their history is kept.
 
-AI-assisted triage, summaries, and repository insights are part of the product vision, not the current implementation. No AI endpoint exists in the backend. Any future AI surface must be labelled, must cite deterministic evidence, and must not replace the persisted metrics.
+CI covers lint, typecheck, builds, backend unit and integration tests, frontend
+unit tests, and a built-route smoke check. Database migrations remain an explicit
+deployment step.
+
+The visual direction and information architecture remain those of Part 5. See
+`docs/part5-design-direction.md`, `DESIGN.md`, and
+`docs/part6-backend-intelligence.md`.
+
+AI-assisted triage, summaries, and repository insights are part of the product
+vision, not the current implementation. No AI endpoint exists in the backend.
+Notifications and write actions also have no contract yet. Any future AI surface
+must be labelled, must cite deterministic evidence, and must not replace the
+persisted metrics.

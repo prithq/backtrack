@@ -7,7 +7,6 @@ import { ButtonLink } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Tag } from "@/components/ui/tag";
-import { attentionCounts } from "@/lib/attention";
 import { getWorkspaceDashboard } from "@/lib/dashboard";
 import { formatRelativeTime } from "@/lib/dates";
 import { route } from "@/lib/navigation";
@@ -21,7 +20,7 @@ export default async function InsightsPage({ params }: { params: Promise<Params>
   const { workspace: slug } = await params;
   const workspace = await resolveWorkspace(slug);
   const dashboard = await getWorkspaceDashboard(workspace);
-  const counts = attentionCounts(dashboard.attention);
+  const counts = dashboard.attentionSummary;
 
   return (
     <>
@@ -34,7 +33,7 @@ export default async function InsightsPage({ params }: { params: Promise<Params>
         description="A workspace-level reading of attention, backlog pressure, and portfolio condition. Everything here is derived from the same persisted records as the repository pages."
         meta={
           <>
-            <MetaItem>{dashboard.attention.length} attention items</MetaItem>
+            <MetaItem>{dashboard.attentionSummary.total} attention items</MetaItem>
             <MetaItem>
               Last successful sync {formatRelativeTime(dashboard.lastSyncedAt)}
             </MetaItem>
@@ -130,13 +129,13 @@ export default async function InsightsPage({ params }: { params: Promise<Params>
                       </Tag>
                     </td>
                     <td className="py-3 pr-4 text-right text-ink tabular">
-                      {view.metrics?.openIssues ?? 0}
+                      {view.openIssues}
                     </td>
                     <td className="py-3 pr-4 text-right text-ink tabular">
-                      {view.metrics?.openPullRequests ?? 0}
+                      {view.openPullRequests}
                     </td>
                     <td className="py-3 pr-4 text-right text-ink tabular">
-                      {view.metrics?.staleOpenIssues ?? 0}
+                      {view.staleOpenIssues}
                     </td>
                     <td className="py-3 text-right text-ink tabular">{view.attention}</td>
                   </tr>
@@ -151,7 +150,7 @@ export default async function InsightsPage({ params }: { params: Promise<Params>
         <SectionHeading
           id="ledger-heading"
           title="Attention ledger"
-          aside={`${dashboard.attention.length} items`}
+          aside={`${dashboard.attentionSummary.total} items · ${dashboard.attentionSummary.returned} shown`}
           description="Every item that currently matches a printed attention rule, strongest first."
         />
         <div className="mt-2">

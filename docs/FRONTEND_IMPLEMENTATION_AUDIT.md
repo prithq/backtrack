@@ -62,6 +62,11 @@ connected.** Rendering successfully is not the same as working.
 > read-only audit. §13 records what was then implemented, verified, and left
 > outstanding. The findings in §2–§12 describe the starting state and remain the
 > rationale for the changes; where a finding was resolved, §13 says so.
+>
+> **Superseded in Part 6:** health and attention are now server-owned read models
+> (`apps/server/src/intelligence`). See
+> [`part6-backend-intelligence.md`](./part6-backend-intelligence.md) for the
+> contracts, tests, reconciliation report, migration procedure, and CI.
 
 ---
 
@@ -746,9 +751,8 @@ seeded.
    `20261115120000_auth_workspaces_github`. Authenticated routes cannot be
    exercised against it until `prisma migrate deploy` runs in that environment.
    This is an environment state, not a frontend defect.
-2. **Health and attention are still client-derived.** They are deterministic and
-   reproducible, but the correct long-term home is a server endpoint. This is the
-   next backend phase.
+2. **Health and attention were client-derived in this pass.** Part 6 moved both
+   into the API; see `docs/part6-backend-intelligence.md`.
 3. **No lint configuration exists for `apps/web`.** `pnpm lint` is a no-op across
    the monorepo. Add ESLint before treating CI as authoritative.
 4. **No Playwright visual-regression suite.** The route matrix was verified
@@ -770,17 +774,7 @@ seeded.
 
 ### 13.5 Next recommended phase
 
-The roadmap does not name a Part 6 explicitly. The highest-value next phase is
-**server-owned read models and write safety**:
-
-1. Move health and attention derivation into the API, with the same formula and
-   rules, covered by unit and integration tests.
-2. Add `GET /workspaces/:id/health` and `GET /workspaces/:id/attention` (or
-   repository-scoped equivalents) so clients cannot fork the definition.
-3. Add installation repository reconciliation to settings (the endpoint exists
-   but is not surfaced), and an operation log for sync runs.
-4. Add lint and a Playwright route matrix to CI.
-5. Only after those: saved views and issue/PR write actions, with explicit
-   confirmation and undo.
-
-Notifications and AI remain blocked on contracts that do not exist.
+Completed in Part 6: server-owned health/attention, installation reconciliation
+reporting, lint, and CI. The next phase is **write-safe triage**: issue/PR write
+actions with confirmation and undo, saved views, and then notification
+transport. Notifications and AI remain blocked on contracts that do not exist.

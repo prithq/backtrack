@@ -9,12 +9,12 @@ import { ComponentBar, HealthRuler } from "@/components/health/health-ruler";
 import { BranchMeta, MetaItem, PageHeader } from "@/components/shell/page-header";
 import { Tabs } from "@/components/shell/tabs";
 import { ButtonLink } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Tag } from "@/components/ui/tag";
-import { findRepositoryByName, getLatestMetrics, getMetricHistory } from "@/lib/api/queries";
+import { findRepositoryByName, getRepositoryHealth } from "@/lib/api/queries";
 import { formatDate, formatShortDate } from "@/lib/dates";
-import { computeHealth, computeHealthHistory } from "@/lib/health";
 import { route, repositoryTabs } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 
@@ -47,32 +47,26 @@ export default async function RepositoryHealthPage({
   const repository = await findRepositoryByName(workspace.id, repo);
   if (!repository) notFound();
 
-  const [metrics, history] = await Promise.all([
-    getLatestMetrics(workspace.id, repository.id),
-    getMetricHistory(workspace.id, repository.id)
-  ]);
-
   const windowKey: WindowKey =
     query.window === "30d" || query.window === "all" || query.window === "90d"
       ? query.window
       : "90d";
   const windowMeta = windows.find((entry) => entry.key === windowKey) ?? windows[1];
-  const cutoff =
-    windowMeta.days === null
-      ? null
-      : new Date(Date.now() - windowMeta.days * 86_400_000).toISOString();
-
-  const inWindow = cutoff
-    ? history.filter((snapshot) => snapshot.snapshotDate >= cutoff)
-    : history;
-  const points = computeHealthHistory(inWindow);
-  const health = metrics ? computeHealth(metrics) : null;
+  const health = await getRepositoryHealth(
+    workspace.id,
+    repository.id,
+    windowKey,
+    windowKey === "30d" ? 30 : windowKey === "90d" ? 90 : 365
+  );
+  const latest = health.latest;
+  const points = health.history;
   const first = points[0];
   const last = points[points.length - 1];
   const delta = first && last ? last.score - first.score : 0;
-  const signalWeight = health?.components
-    .filter((component) => component.score !== null)
-    .reduce((sum, component) => sum + component.weight, 0) ?? 0;
+  const signalWeight =
+    latest?.components
+      .filter((component) => component.available)
+      .reduce((sum, component) => sum + component.weight, 0) ?? 0;
 
   return (
     <>
@@ -89,7 +83,7 @@ export default async function RepositoryHealthPage({
           <>
             <MetaItem>{repository.fullName}</MetaItem>
             <MetaItem>
-              Snapshot {metrics ? formatDate(metrics.snapshotDate) : "not written"}
+              Snapshot {latest ? formatDate(latest.snapshotDate) : "not written"}
             </MetaItem>
             <BranchMeta branch={repository.defaultBranch} />
           </>
@@ -113,8 +107,8 @@ export default async function RepositoryHealthPage({
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-b border-rule pb-3">
         <p className="text-2xs text-ink-muted">
-          {history.length} stored {history.length === 1 ? "snapshot" : "snapshots"} ·{" "}
-          {points.length} in this window
+          {health.status} · {points.length} {points.length === 1 ? "snapshot" : "snapshots"}{" "}
+          in this window
         </p>
         <nav aria-label="Time window">
           <ul className="flex items-center gap-1">
@@ -141,7 +135,23 @@ export default async function RepositoryHealthPage({
         </nav>
       </div>
 
-      {!metrics || !health || points.length === 0 || health.score === null ? (
+      {health.warnings.length > 0 ? (
+        <div className="mt-5 space-y-3">
+          {health.warnings
+            .filter((warning) => warning.code !== "NO_SNAPSHOT")
+            .map((warning) => (
+              <Notice
+                key={warning.code}
+                tone={warning.code === "PARTIAL_SIGNALS" ? "info" : "attention"}
+                title={warning.code.replaceAll("_", " ").toLowerCase()}
+              >
+                {warning.message}
+              </Notice>
+            ))}
+        </div>
+      ) : null}
+
+      {!latest || points.length === 0 ? (
         <div className="mt-8">
           <StatePanel
             title="No health history in this window"
@@ -183,13 +193,13 @@ export default async function RepositoryHealthPage({
                 <div className="mt-7 flex flex-wrap items-end gap-x-7 gap-y-4">
                   <div className="flex items-start">
                     <span className="text-[4.5rem] font-semibold leading-[0.9] tracking-[-0.04em] text-ink tabular sm:text-[5.5rem]">
-                      {health.score}
+                      {latest.score}
                     </span>
                     <span className="ml-2 mt-2 text-xs text-ink-muted">/ 100</span>
                   </div>
                   <div className="mb-2">
-                    <Tag tone={health.score >= 60 ? "green" : health.score >= 40 ? "amber" : "rust"}>
-                      {health.label}
+                    <Tag tone={latest.score >= 60 ? "green" : latest.score >= 40 ? "amber" : "rust"}>
+                      {latest.label}
                     </Tag>
                     <p className="mt-2 text-2xs text-ink-muted">
                       <span
@@ -205,13 +215,13 @@ export default async function RepositoryHealthPage({
                 </div>
 
                 <div className="mt-8">
-                  <HealthRuler score={health.score} />
+                  <HealthRuler score={latest.score} />
                 </div>
 
                 <dl className="mt-7 grid grid-cols-2 gap-5 border-t border-rule pt-5">
                   <div>
                     <dt className="text-2xs text-ink-muted">Data confidence</dt>
-                    <dd className="mt-1 text-sm text-ink tabular">{health.confidence}%</dd>
+                    <dd className="mt-1 text-sm text-ink tabular">{latest.confidence}%</dd>
                   </div>
                   <div>
                     <dt className="text-2xs text-ink-muted">Snapshots in window</dt>
@@ -238,7 +248,7 @@ export default async function RepositoryHealthPage({
             </div>
 
             <div className="mt-9 grid gap-x-8 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 lg:grid-cols-4">
-              {health.components.map((component) => (
+              {latest.components.map((component) => (
                 <ComponentBar
                   key={component.key}
                   label={component.label}
@@ -252,18 +262,14 @@ export default async function RepositoryHealthPage({
 
           <div className="mt-4">
             <DataTableToggle
-              columns={["Date", "Index", "Open issues", "Stale", "Unassigned"]}
-              rows={[...inWindow].reverse().map((snapshot) => {
-                const point = computeHealth(snapshot).score;
-                return [
-                  formatDate(snapshot.snapshotDate),
-                  point ?? "—",
-                  snapshot.openIssues,
-                  snapshot.staleOpenIssues,
-                  snapshot.unassignedOpenIssues
-                ];
-              })}
-              caption="Stored metric snapshots and the derived index for the selected window"
+              columns={["Date", "Index", "Label", "Confidence"]}
+              rows={[...points].reverse().map((point) => [
+                formatDate(point.date),
+                point.score,
+                point.labelText,
+                `${point.confidence}%`
+              ])}
+              caption="Server-derived maintenance index points for the selected window"
             />
           </div>
 
@@ -272,11 +278,7 @@ export default async function RepositoryHealthPage({
               <SectionHeading
                 id="signals-heading"
                 title="What moves the number"
-                aside={
-                  health.weighted === null
-                    ? "No weighted total"
-                    : `${health.weighted.toFixed(1)} weighted`
-                }
+                aside={`${latest.weighted.toFixed(1)} weighted`}
                 description="Each signal is scored against a fixed threshold, multiplied by its weight, then renormalised over the samples that exist."
               />
 
@@ -299,7 +301,7 @@ export default async function RepositoryHealthPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {health.components.map((component) => (
+                    {latest.components.map((component) => (
                       <tr key={component.key} className="border-b border-rule/70 align-top">
                         <th scope="row" className="py-3 pr-4 font-normal">
                           <span className="block text-xs font-medium text-ink">
@@ -333,7 +335,7 @@ export default async function RepositoryHealthPage({
                       </td>
                       <td className="py-3 pr-4 text-right text-2xs text-ink-muted">—</td>
                       <td className="py-3 text-right text-xs font-medium text-ink tabular">
-                        {health.weighted === null ? "—" : health.weighted.toFixed(1)}
+                        {latest.weighted.toFixed(1)}
                       </td>
                     </tr>
                   </tfoot>
@@ -382,11 +384,11 @@ export default async function RepositoryHealthPage({
               </div>
               <div>
                 <p>
-                  The derivation currently runs in the frontend over the API&apos;s
-                  persisted <code className="font-mono text-2xs">RepositoryMetricSnapshot</code>{" "}
-                  rows. It is deterministic and reproducible, but it is not yet a
-                  server-owned endpoint. Moving it server-side is the next hardening
-                  step.
+                  The derivation runs in the API over persisted{" "}
+                  <code className="font-mono text-2xs">RepositoryMetricSnapshot</code>{" "}
+                  rows. The response includes its formula version, weights, targets,
+                  confidence, and warnings. The interface renders the score; it never
+                  recomputes it.
                 </p>
                 <p className="mt-3">
                   Missing samples lower data confidence; they never become an estimate.

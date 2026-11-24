@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { Icon } from "@/components/icons";
 import { Tag } from "@/components/ui/tag";
-import type { AttentionItem } from "@/lib/attention";
+import type { AttentionItem } from "@/lib/api/types";
 import { route } from "@/lib/navigation";
 
 const severityLabel: Record<AttentionItem["severity"], string> = {
@@ -36,8 +36,8 @@ export function AttentionList({
       {items.map((item) => {
         const href =
           item.kind === "issue"
-            ? route.repoIssues(workspaceSlug, item.repositoryName)
-            : route.repoPulls(workspaceSlug, item.repositoryName);
+            ? route.repoIssues(workspaceSlug, item.repository.name)
+            : route.repoPulls(workspaceSlug, item.repository.name);
 
         return (
           <li key={item.id} className="border-b border-rule last:border-b-0">
@@ -63,13 +63,13 @@ export function AttentionList({
                       {severityLabel[item.severity]}
                     </Tag>
                   ) : null}
-                  <span className="text-ink-soft">{item.reason}</span>
+                  <span className="text-ink-soft">{item.reason.message}</span>
                   {showRepository ? (
                     <>
                       <span className="text-rule-strong" aria-hidden="true">
                         /
                       </span>
-                      <span className="font-mono text-ink-muted">{item.repositoryFullName}</span>
+                      <span className="font-mono text-ink-muted">{item.repository.fullName}</span>
                     </>
                   ) : null}
                   {item.label ? (

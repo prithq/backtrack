@@ -5,7 +5,6 @@ import type { Request } from "express";
 
 import {
   assertIntegrationPrerequisites,
-  hasTestDatabase,
   integrationGate,
   loadModules,
   uniqueEmail,
