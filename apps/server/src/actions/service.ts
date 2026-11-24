@@ -34,7 +34,10 @@ import {
 import {
   actionQuerySchema,
   actionRequestSchema,
-  type ActionRequestInput
+  bulkActionRequestSchema,
+  workspaceActionQuerySchema,
+  type ActionRequestInput,
+  type BulkActionRequestInput
 } from "./schemas.js";
 
 /**
@@ -668,6 +671,433 @@ export const undoAction = async (
     input,
     { undoOfActionId: original.id, allowStateMismatch: true }
   );
+};
+
+export interface WorkspaceActionList {
+  items: ActionDto[];
+  hasMore: boolean;
+  total: number;
+}
+
+const STATUS_TO_DB = {
+  pending: "PENDING",
+  running: "RUNNING",
+  succeeded: "SUCCEEDED",
+  failed: "FAILED"
+} as const;
+
+/**
+ * Workspace-wide audit list. One query for actions, one for reversal links; no
+ * per-row repository or issue lookups because target and repository snapshots
+ * live on the action row.
+ */
+export const listWorkspaceActions = async (
+  request: Request,
+  organizationId: string,
+  rawQuery: unknown
+): Promise<WorkspaceActionList> => {
+  const context = getAuthContext(request);
+  await requireMembership(context.user.id, organizationId);
+  const query = parseInput(workspaceActionQuerySchema, rawQuery);
+
+  const where = {
+    organizationId,
+    ...(query.repositoryId ? { repositoryId: query.repositoryId } : {}),
+    ...(query.targetNumber ? { targetNumber: query.targetNumber } : {}),
+    ...(query.status ? { status: STATUS_TO_DB[query.status] } : {}),
+    ...(query.action ? { action: ACTION_TO_DB[query.action] } : {}),
+    ...(query.targetType
+      ? {
+          targetType:
+            query.targetType === "issue" ? ("ISSUE" as const) : ("PULL_REQUEST" as const)
+        }
+      : {}),
+    ...(query.actorUserId ? { actorUserId: query.actorUserId } : {})
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.maintenanceAction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: query.offset,
+      take: query.limit + 1,
+      include: ACTOR_INCLUDE
+    }),
+    prisma.maintenanceAction.count({ where })
+  ]);
+
+  const page = rows.slice(0, query.limit);
+  const undone = await undoFor(page.map((row) => row.id));
+
+  return {
+    items: page.map((row) => toActionDto(row, undone.get(row.id) ?? null)),
+    hasMore: rows.length > query.limit,
+    total
+  };
+};
+
+export const getWorkspaceAction = async (
+  request: Request,
+  organizationId: string,
+  actionId: string
+): Promise<ActionDto> => {
+  const context = getAuthContext(request);
+  await requireMembership(context.user.id, organizationId);
+
+  const row = await prisma.maintenanceAction.findFirst({
+    where: { id: actionId, organizationId },
+    include: ACTOR_INCLUDE
+  });
+
+  if (!row) throw new ApiError(404, "NOT_FOUND", "Action not found");
+
+  const undone = await undoFor([row.id]);
+  return toActionDto(row, undone.get(row.id) ?? null);
+};
+
+export const undoWorkspaceAction = async (
+  request: Request,
+  organizationId: string,
+  actionId: string,
+  idempotencyKey: string
+): Promise<CreateActionResult> => {
+  const context = getAuthContext(request);
+  await requireMembership(context.user.id, organizationId);
+
+  const row = await prisma.maintenanceAction.findFirst({
+    where: { id: actionId, organizationId },
+    select: { repositoryId: true }
+  });
+
+  if (!row) throw new ApiError(404, "NOT_FOUND", "Action not found");
+
+  return undoAction(
+    request,
+    organizationId,
+    row.repositoryId,
+    actionId,
+    idempotencyKey
+  );
+};
+
+export type BulkItemStatus = "eligible" | "skipped" | "queued" | "replayed";
+
+export interface BulkAssessmentItem {
+  number: number;
+  status: "eligible" | "skipped";
+  reason: string | null;
+  currentState: LocalTargetState | null;
+}
+
+export interface BulkPreview {
+  action: BulkActionRequestInput["action"];
+  items: BulkAssessmentItem[];
+  summary: {
+    eligible: number;
+    skipped: number;
+    rateLimitRemaining: number;
+  };
+}
+
+interface BulkContext {
+  context: ReturnType<typeof getAuthContext>;
+  repository: Awaited<ReturnType<typeof loadRepositoryForActions>>["repository"];
+  permissions: Awaited<ReturnType<typeof ensurePermissions>>;
+  assessments: BulkAssessmentItem[];
+  targets: Map<
+    number,
+    { id: string; state: LocalTargetState; updatedAt: Date; isPull: boolean }
+  >;
+}
+
+const assessBulk = async (
+  request: Request,
+  organizationId: string,
+  repositoryId: string,
+  input: BulkActionRequestInput
+): Promise<BulkContext> => {
+  const { context, repository } = await loadRepositoryForActions(
+    request,
+    organizationId,
+    repositoryId
+  );
+
+  const blocked = repositoryUnavailableReason(repository);
+  if (blocked) {
+    throw new ApiError(409, "TARGET_UNAVAILABLE", blocked);
+  }
+
+  const permissions = await ensurePermissions(repository);
+  const numbers = input.targets.map((target) => target.number);
+
+  const issues = await prisma.issue.findMany({
+    where: { organizationId, repositoryId, number: { in: numbers } },
+    select: {
+      id: true,
+      number: true,
+      state: true,
+      remoteUpdatedAt: true,
+      pullRequest: { select: { state: true, merged: true } }
+    }
+  });
+
+  const byNumber = new Map(issues.map((issue) => [issue.number, issue]));
+  const targets = new Map<
+    number,
+    { id: string; state: LocalTargetState; updatedAt: Date; isPull: boolean }
+  >();
+  const assessments: BulkAssessmentItem[] = [];
+
+  for (const target of input.targets) {
+    const issue = byNumber.get(target.number);
+
+    if (!issue) {
+      assessments.push({
+        number: target.number,
+        status: "skipped",
+        reason: "Issue not found in this repository.",
+        currentState: null
+      });
+      continue;
+    }
+
+    const state = targetState(issue);
+    const isPull = Boolean(issue.pullRequest);
+
+    if (isPull) {
+      assessments.push({
+        number: target.number,
+        status: "skipped",
+        reason: "Bulk actions only apply to issues, not pull requests.",
+        currentState: state
+      });
+      continue;
+    }
+
+    const failure = validateAction({
+      action: input.action,
+      targetType: "issue",
+      number: target.number,
+      login: "login" in input ? input.login : undefined,
+      label: "label" in input ? input.label : undefined,
+      expectedState: target.expectedState,
+      expectedUpdatedAt: target.expectedUpdatedAt,
+      currentState: state,
+      currentUpdatedAt: issue.remoteUpdatedAt.toISOString(),
+      isPullRequest: false
+    });
+
+    if (failure) {
+      assessments.push({
+        number: target.number,
+        status: "skipped",
+        reason:
+          failure === "INVALID_STATE"
+            ? "The current state does not allow this action."
+            : failure === "STALE_STATE"
+              ? "The conversation changed since this view loaded."
+              : "The action is not valid for this conversation.",
+        currentState: state
+      });
+      continue;
+    }
+
+    targets.set(target.number, {
+      id: issue.id,
+      state,
+      updatedAt: issue.remoteUpdatedAt,
+      isPull: false
+    });
+    assessments.push({
+      number: target.number,
+      status: "eligible",
+      reason: null,
+      currentState: state
+    });
+  }
+
+  return { context, repository, permissions, assessments, targets };
+};
+
+const bulkBudget = async (organizationId: string, actorUserId: string) => {
+  const count = await prisma.maintenanceAction.count({
+    where: {
+      organizationId,
+      actorUserId,
+      createdAt: { gte: new Date(Date.now() - 60_000) }
+    }
+  });
+  return Math.max(0, ACTIONS_PER_MINUTE - count);
+};
+
+export const previewBulkActions = async (
+  request: Request,
+  organizationId: string,
+  repositoryId: string,
+  rawInput: unknown
+): Promise<BulkPreview> => {
+  const input = parseInput(
+    bulkActionRequestSchema,
+    rawInput
+  ) as BulkActionRequestInput;
+  const bulk = await assessBulk(request, organizationId, repositoryId, input);
+  const eligible = bulk.assessments.filter((item) => item.status === "eligible").length;
+
+  if (
+    !bulk.permissions.permissions ||
+    bulk.permissions.permissions.issues !== "write"
+  ) {
+    return {
+      action: input.action,
+      items: bulk.assessments.map((item) => ({
+        ...item,
+        status: "skipped" as const,
+        reason:
+          "The GitHub App needs issues: write before Backtrack can perform this action."
+      })),
+      summary: {
+        eligible: 0,
+        skipped: bulk.assessments.length,
+        rateLimitRemaining: await bulkBudget(organizationId, bulk.context.user.id)
+      }
+    };
+  }
+
+  return {
+    action: input.action,
+    items: bulk.assessments,
+    summary: {
+      eligible,
+      skipped: bulk.assessments.length - eligible,
+      rateLimitRemaining: await bulkBudget(organizationId, bulk.context.user.id)
+    }
+  };
+};
+
+export interface BulkActionResultItem {
+  number: number;
+  status: "queued" | "replayed" | "skipped";
+  actionId: string | null;
+  action: ActionDto | null;
+  reason: string | null;
+}
+
+export interface BulkActionResult {
+  action: BulkActionRequestInput["action"];
+  items: BulkActionResultItem[];
+  summary: { queued: number; replayed: number; skipped: number };
+}
+
+export const createBulkActions = async (
+  request: Request,
+  organizationId: string,
+  repositoryId: string,
+  idempotencyKey: string,
+  rawInput: unknown
+): Promise<BulkActionResult> => {
+  const input = parseInput(
+    bulkActionRequestSchema,
+    rawInput
+  ) as BulkActionRequestInput;
+  const bulk = await assessBulk(request, organizationId, repositoryId, input);
+
+  if (
+    !bulk.permissions.permissions ||
+    bulk.permissions.permissions.issues !== "write"
+  ) {
+    throw new ApiError(
+      409,
+      "GITHUB_PERMISSION_MISSING",
+      "The GitHub App needs issues: write before Backtrack can perform this action."
+    );
+  }
+
+  const eligible = bulk.assessments.filter((item) => item.status === "eligible");
+  const remaining = await bulkBudget(organizationId, bulk.context.user.id);
+
+  if (eligible.length > remaining) {
+    throw new ApiError(
+      429,
+      "RATE_LIMITED",
+      `Only ${remaining} actions remain in this minute. Reduce the selection and try again.`
+    );
+  }
+
+  const results: BulkActionResultItem[] = [];
+
+  for (const assessment of bulk.assessments) {
+    if (assessment.status === "skipped") {
+      results.push({
+        number: assessment.number,
+        status: "skipped",
+        actionId: null,
+        action: null,
+        reason: assessment.reason
+      });
+      continue;
+    }
+
+    const target = bulk.targets.get(assessment.number);
+    if (!target) {
+      results.push({
+        number: assessment.number,
+        status: "skipped",
+        actionId: null,
+        action: null,
+        reason: "Issue not found."
+      });
+      continue;
+    }
+
+    const targetKey = `${idempotencyKey.slice(0, 110)}:${assessment.number}`;
+
+    try {
+      const created = await createAction(
+        request,
+        organizationId,
+        repositoryId,
+        targetKey,
+        {
+          action: input.action,
+          targetType: "issue",
+          number: assessment.number,
+          ...( "login" in input ? { login: input.login } : {}),
+          ...( "label" in input ? { label: input.label } : {}),
+          expectedState: target.state,
+          expectedUpdatedAt: target.updatedAt.toISOString()
+        } as ActionRequestInput
+      );
+
+      results.push({
+        number: assessment.number,
+        status: created.replayed ? "replayed" : "queued",
+        actionId: created.action.id,
+        action: created.action,
+        reason: null
+      });
+    } catch (error) {
+      results.push({
+        number: assessment.number,
+        status: "skipped",
+        actionId: null,
+        action: null,
+        reason:
+          error instanceof ApiError
+            ? error.message
+            : "The action could not be queued."
+      });
+    }
+  }
+
+  return {
+    action: input.action,
+    items: results,
+    summary: {
+      queued: results.filter((item) => item.status === "queued").length,
+      replayed: results.filter((item) => item.status === "replayed").length,
+      skipped: results.filter((item) => item.status === "skipped").length
+    }
+  };
 };
 
 /** Used by the confirmation UI text and tests. */

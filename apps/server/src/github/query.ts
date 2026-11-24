@@ -78,8 +78,13 @@ const paginate = <T>(
 // Issues
 // ---------------------------------------------------------------------------
 
+export const sortSchema = z
+  .enum(["updated_desc", "created_desc", "created_asc"])
+  .default("updated_desc");
+
 export const issueQuerySchema = paginationSchema.extend({
   state: z.enum(["open", "closed", "all"]).default("all"),
+  sort: sortSchema,
   label: z.string().min(1).max(100).optional(),
   author: z.string().min(1).max(100).optional(),
   assignee: z.string().min(1).max(100).optional(),
@@ -141,10 +146,17 @@ export const listIssues = async (
     };
   }
 
+  const orderBy =
+    query.sort === "created_desc"
+      ? { remoteCreatedAt: "desc" as const }
+      : query.sort === "created_asc"
+        ? { remoteCreatedAt: "asc" as const }
+        : { remoteUpdatedAt: "desc" as const };
+
   const [rows, total] = await Promise.all([
     prisma.issue.findMany({
       where,
-      orderBy: { remoteUpdatedAt: "desc" },
+      orderBy,
       skip: query.offset,
       take: query.limit,
       select: {
@@ -183,6 +195,7 @@ export const listIssues = async (
 
 export const pullQuerySchema = paginationSchema.extend({
   state: z.enum(["open", "closed", "merged", "all"]).default("all"),
+  sort: sortSchema,
   author: z.string().min(1).max(100).optional(),
   draft: z.enum(["true", "false"]).optional(),
   base: z.string().min(1).max(200).optional(),
@@ -234,10 +247,17 @@ export const listPullRequests = async (
     where.author = { login: { equals: query.author, mode: "insensitive" } };
   }
 
+  const orderBy =
+    query.sort === "created_desc"
+      ? { remoteCreatedAt: "desc" as const }
+      : query.sort === "created_asc"
+        ? { remoteCreatedAt: "asc" as const }
+        : { remoteUpdatedAt: "desc" as const };
+
   const [rows, total] = await Promise.all([
     prisma.pullRequest.findMany({
       where,
-      orderBy: { remoteUpdatedAt: "desc" },
+      orderBy,
       skip: query.offset,
       take: query.limit,
       select: {

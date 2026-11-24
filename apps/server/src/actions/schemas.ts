@@ -105,3 +105,70 @@ export const repositoryActionParamsSchema = z.object({
 export const actionParamsSchema = repositoryActionParamsSchema.extend({
   actionId: idSchema
 });
+
+export const workspaceActionQuerySchema = z.object({
+  repositoryId: idSchema.optional(),
+  targetNumber: z.coerce.number().int().positive().max(1_000_000_000).optional(),
+  status: z.enum(["pending", "running", "succeeded", "failed"]).optional(),
+  action: z
+    .enum([
+      "issue.close",
+      "issue.reopen",
+      "issue.assign",
+      "issue.unassign",
+      "issue.add_label",
+      "issue.remove_label",
+      "pull.close",
+      "pull.reopen"
+    ])
+    .optional(),
+  targetType: z.enum(["issue", "pull_request"]).optional(),
+  actorUserId: idSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0)
+});
+
+export const workspaceActionParamsSchema = z.object({
+  organizationId: idSchema,
+  actionId: idSchema
+});
+
+const bulkTargetSchema = z.object({
+  number: numberSchema,
+  expectedState: expectedState,
+  expectedUpdatedAt: expectedUpdatedAt
+});
+
+const bulkTargetsSchema = z
+  .array(bulkTargetSchema)
+  .min(1)
+  .max(20)
+  .refine(
+    (targets) => new Set(targets.map((target) => target.number)).size === targets.length,
+    "Duplicate target numbers are not allowed"
+  );
+
+export const bulkActionRequestSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.enum(["issue.close", "issue.reopen"]),
+    targets: bulkTargetsSchema
+  }),
+  z.object({
+    action: z.enum(["issue.assign", "issue.unassign"]),
+    login: z
+      .string()
+      .min(1)
+      .max(39)
+      .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/, "Invalid GitHub login"),
+    targets: bulkTargetsSchema
+  }),
+  z.object({
+    action: z.enum(["issue.add_label", "issue.remove_label"]),
+    label: z.string().min(1).max(100),
+    targets: bulkTargetsSchema
+  })
+]);
+
+export type BulkActionRequestInput = z.infer<typeof bulkActionRequestSchema>;
+
+export const bulkPreviewSchema = bulkActionRequestSchema;

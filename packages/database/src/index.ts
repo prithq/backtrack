@@ -6,6 +6,8 @@ export { Prisma } from "./generated/prisma/client.js";
 export type {
   GitHubAccountType,
   GitHubActionStatus,
+  SavedViewSurface,
+  SavedViewVisibility,
   GitHubActionTargetType,
   GitHubActionType,
   GitHubActor,
