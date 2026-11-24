@@ -21,6 +21,8 @@ import {
   dispatchOutboxEvent,
   releaseClaimedOutboxEvent
 } from "../outbox-dispatch.js";
+import { buildGithubActivityEvent } from "../notifications/github-activity.js";
+import { scheduleGithubActivityNotification } from "../notifications/events.js";
 
 /**
  * Webhook processors.
@@ -91,7 +93,10 @@ export const processWebhookDeliveryJob = async (job: Job): Promise<void> => {
       action: true,
       payload: true,
       status: true,
-      attemptCount: true
+      attemptCount: true,
+      deliveryId: true,
+      githubInstallationId: true,
+      githubRepositoryId: true
     }
   });
 
@@ -125,14 +130,47 @@ export const processWebhookDeliveryJob = async (job: Job): Promise<void> => {
     });
 
     if (outcome.outcome === "processed") {
-      await prisma.webhookDelivery.update({
-        where: { id: delivery.id },
-        data: {
-          status: "PROCESSED",
-          processedAt: new Date(),
-          lastError: null,
-          ignoreReason: null
+      const repository = delivery.githubRepositoryId
+        ? await prisma.repository.findFirst({
+            where: {
+              githubRepositoryId: delivery.githubRepositoryId,
+              ...(delivery.githubInstallationId
+                ? {
+                    installation: {
+                      githubInstallationId: delivery.githubInstallationId
+                    }
+                  }
+                : {})
+            },
+            select: { id: true, organizationId: true }
+          })
+        : null;
+
+      const activity = repository
+        ? buildGithubActivityEvent({
+            eventName: delivery.eventName,
+            action: delivery.action,
+            payload: delivery.payload,
+            deliveryId: delivery.deliveryId,
+            organizationId: repository.organizationId,
+            repositoryId: repository.id
+          })
+        : null;
+
+      await prisma.$transaction(async (tx) => {
+        if (activity) {
+          await scheduleGithubActivityNotification(tx, activity);
         }
+
+        await tx.webhookDelivery.update({
+          where: { id: delivery.id },
+          data: {
+            status: "PROCESSED",
+            processedAt: new Date(),
+            lastError: null,
+            ignoreReason: null
+          }
+        });
       });
 
       return;

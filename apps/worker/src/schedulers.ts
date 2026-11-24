@@ -46,12 +46,21 @@ export const registerSchedulers = async (): Promise<void> => {
     { name: JOB_NAMES.pruneWebhookPayloads, data: {} }
   );
 
+  // 5. Attention transition scan. Runs every six hours; persisted state means
+  //    an unchanged item does not produce another notification.
+  await upsertScheduler(
+    SCHEDULER_IDS.attentionScan,
+    { every: SCHEDULER_INTERVALS.attentionScanMs },
+    { name: JOB_NAMES.scanAttention, data: {} }
+  );
+
   logger.info(
     {
       outboxEveryMs: SCHEDULER_INTERVALS.outboxDispatchMs,
       reconcileEveryHours: env.GITHUB_RECONCILE_INTERVAL_HOURS,
       metricsPattern: SCHEDULER_INTERVALS.metricsDailyPattern,
-      retentionPattern: SCHEDULER_INTERVALS.payloadRetentionPattern
+      retentionPattern: SCHEDULER_INTERVALS.payloadRetentionPattern,
+      attentionScanMs: SCHEDULER_INTERVALS.attentionScanMs
     },
     "Job schedulers registered"
   );
