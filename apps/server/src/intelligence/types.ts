@@ -156,62 +156,23 @@ export interface WorkspaceHealthDto {
   metadata: HealthMetadataDto;
 }
 
-export type AttentionSeverity = "now" | "soon" | "watch";
-export type AttentionKind = "issue" | "pull";
-export type AttentionReasonCode =
-  | "security_label"
-  | "unassigned"
-  | "stale_activity"
-  | "waiting_review"
-  | "stale_draft";
+export type {
+  AttentionSeverity,
+  AttentionKind,
+  AttentionReasonCode,
+  AttentionReasonDto,
+  AttentionRepositoryRefDto,
+  AttentionItemDto,
+  AttentionRuleDto,
+  AttentionSummaryDto
+} from "@backtrack/shared";
 
-export interface AttentionReasonDto {
-  code: AttentionReasonCode;
-  message: string;
-  observedDays: number;
-  thresholdDays: number;
-}
-
-export interface AttentionRepositoryRefDto {
-  id: string;
-  name: string;
-  fullName: string;
-}
-
-export interface AttentionItemDto {
-  id: string;
-  kind: AttentionKind;
-  number: number;
-  title: string;
-  htmlUrl: string;
-  repository: AttentionRepositoryRefDto;
-  ageDays: number;
-  severity: AttentionSeverity;
-  reason: AttentionReasonDto;
-  /** Every rule that matched; the primary reason is the strongest one. */
-  matchedRules: AttentionReasonCode[];
-  assignee: string | null;
-  label: string | null;
-}
-
-export interface AttentionRuleDto {
-  code: AttentionReasonCode;
-  severity: AttentionSeverity;
-  thresholdDays: number;
-  appliesTo: AttentionKind;
-  description: string;
-}
-
-export interface AttentionSummaryDto {
-  total: number;
-  returned: number;
-  now: number;
-  soon: number;
-  watch: number;
-  issues: number;
-  pulls: number;
-  repositories: number;
-}
+import type {
+  AttentionItemDto,
+  AttentionRepositoryRefDto,
+  AttentionRuleDto,
+  AttentionSummaryDto
+} from "@backtrack/shared";
 
 export interface AttentionScanDto {
   repositoriesScanned: number;

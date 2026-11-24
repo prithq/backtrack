@@ -13,7 +13,9 @@ export const QUEUE_NAMES = {
   /** Repository synchronization (initial, incremental, reconciliation). */
   githubSync: "github-sync",
   /** Deterministic maintenance metrics. */
-  repositoryMetrics: "repository-metrics"
+  repositoryMetrics: "repository-metrics",
+  /** Durable notification fan-out and deterministic attention scans. */
+  notifications: "notifications"
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -26,7 +28,9 @@ export const JOB_NAMES = {
   reconcileRepository: "reconcile-repository",
   executeGitHubAction: "execute-github-action",
   calculateRepositoryMetrics: "calculate-repository-metrics",
-  pruneWebhookPayloads: "prune-webhook-payloads"
+  pruneWebhookPayloads: "prune-webhook-payloads",
+  processNotificationEvent: "process-notification-event",
+  scanAttention: "scan-attention"
 } as const;
 
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
@@ -54,7 +58,9 @@ export const JOB_QUEUE: Record<JobName, QueueName> = {
   [JOB_NAMES.reconcileRepository]: QUEUE_NAMES.githubSync,
   [JOB_NAMES.executeGitHubAction]: QUEUE_NAMES.githubSync,
   [JOB_NAMES.calculateRepositoryMetrics]: QUEUE_NAMES.repositoryMetrics,
-  [JOB_NAMES.pruneWebhookPayloads]: QUEUE_NAMES.repositoryMetrics
+  [JOB_NAMES.pruneWebhookPayloads]: QUEUE_NAMES.repositoryMetrics,
+  [JOB_NAMES.processNotificationEvent]: QUEUE_NAMES.notifications,
+  [JOB_NAMES.scanAttention]: QUEUE_NAMES.notifications
 };
 
 /**
@@ -66,7 +72,8 @@ export const SCHEDULER_IDS = {
   outboxDispatch: "outbox-dispatch",
   repositoryReconcile: "repository-reconcile",
   metricsDaily: "metrics-daily",
-  payloadRetention: "payload-retention"
+  payloadRetention: "payload-retention",
+  attentionScan: "attention-scan"
 } as const;
 
 export const SCHEDULER_INTERVALS = {
@@ -75,5 +82,7 @@ export const SCHEDULER_INTERVALS = {
   /** Daily metrics run at 02:15 UTC. */
   metricsDailyPattern: "0 15 2 * * *",
   /** Payload retention sweep at 03:45 UTC. */
-  payloadRetentionPattern: "0 45 3 * * *"
+  payloadRetentionPattern: "0 45 3 * * *",
+  /** Attention transition scan every six hours. State diffs prevent repeat noise. */
+  attentionScanMs: 6 * 60 * 60 * 1_000
 } as const;

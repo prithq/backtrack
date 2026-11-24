@@ -26,21 +26,26 @@ export {
   processWebhookDeliveryPayloadSchema,
   pruneWebhookPayloadsPayloadSchema,
   reconcileRepositoryPayloadSchema,
+  processNotificationEventPayloadSchema,
+  scanAttentionPayloadSchema,
   type CalculateRepositoryMetricsPayload,
   type ExecuteGitHubActionPayload,
   type DispatchOutboxPayload,
   type IncrementalRepositorySyncPayload,
   type InitialRepositorySyncPayload,
   type JobPayloadMap,
+  type ProcessNotificationEventPayload,
   type ProcessWebhookDeliveryPayload,
   type PruneWebhookPayloadsPayload,
-  type ReconcileRepositoryPayload
+  type ReconcileRepositoryPayload,
+  type ScanAttentionPayload
 } from "./payloads.js";
 
 export {
   closeProducers,
   enqueue,
   removeScheduler,
+  upsertAttentionScanScheduler,
   upsertMetricsScheduler,
   upsertOutboxScheduler,
   upsertReconcileScheduler,

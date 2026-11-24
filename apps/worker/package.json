@@ -16,6 +16,7 @@
     "@backtrack/github": "workspace:*",
     "@backtrack/logger": "workspace:*",
     "@backtrack/queue": "workspace:*",
+    "@backtrack/shared": "workspace:*",
     "bullmq": "^6.7.6",
     "ioredis": "^5.11.1",
     "zod": "^4.6.7"

@@ -33,6 +33,8 @@ model User {
   maintenanceActions     MaintenanceAction[]       @relation("ActionActor")
   savedViews             SavedView[]               @relation("SavedViewOwner")
   savedViewDefaults      SavedViewDefault[]
+  notifications          Notification[]            @relation("NotificationRecipient")
+  notificationPreferences NotificationPreference[]
 
   @@unique([email])
   @@map("user")
@@ -99,6 +101,10 @@ model Organization {
   actions     MaintenanceAction[]
   savedViews  SavedView[]
   savedViewDefaults SavedViewDefault[]
+
+  notifications          Notification[]
+  notificationPreferences NotificationPreference[]
+  attentionNotificationStates AttentionNotificationState[]
 
   installations      GitHubInstallation[]
   installationStates GitHubInstallationState[]
@@ -241,6 +247,9 @@ model Repository {
   /// before the run, not after success, so a repository that keeps failing
   /// rotates behind healthy ones instead of occupying the same batch forever.
   reconcileAttemptedAt DateTime?
+  /// Last time the attention-notification scanner examined this repository.
+  /// Updated after a scan so the six-hour sweep rotates fairly across repos.
+  attentionScannedAt DateTime?
 
   issues                    Issue[]
   pullRequests              PullRequest[]
@@ -255,6 +264,8 @@ model Repository {
   metricSnapshots           RepositoryMetricSnapshot[]
   actions                   MaintenanceAction[]
   savedViews                SavedView[]
+  notifications             Notification[]
+  attentionNotificationStates AttentionNotificationState[]
 
   @@unique([organizationId, githubRepositoryId])
   @@unique([id, organizationId])
@@ -262,6 +273,7 @@ model Repository {
   @@index([installationId])
   @@index([availability, syncCheckpointAt])
   @@index([availability, isActive, reconcileAttemptedAt])
+  @@index([availability, isActive, attentionScannedAt])
   @@map("repository")
 }
 
@@ -335,6 +347,23 @@ enum SavedViewSurface {
 enum SavedViewVisibility {
   PERSONAL
   WORKSPACE
+}
+
+enum NotificationCategory {
+  ACTION_COMPLETION
+  GITHUB_ACTIVITY
+  MAINTENANCE_ATTENTION
+}
+
+enum AttentionNotificationSubjectKind {
+  ISSUE
+  PULL_REQUEST
+}
+
+enum AttentionNotificationSeverity {
+  NOW
+  SOON
+  WATCH
 }
 
 enum WebhookDeliveryStatus {
@@ -534,6 +563,8 @@ model Issue {
   labels      IssueLabel[]
   comments    IssueComment[]
   pullRequest PullRequest?
+  notifications Notification[]
+  attentionNotificationStates AttentionNotificationState[]
 
   // A conversation is identified by its repository-scoped number. Issues and
   // pull requests share one number sequence on GitHub, so this is the only key
@@ -935,10 +966,19 @@ model MaintenanceAction {
   /// Set on the reversal action to link it to the action being undone.
   undoOfActionId String?
 
+  /// Bulk execution identity. Every per-target action gets the same batch id,
+  /// plus the number of targets originally requested and skipped. This lets the
+  /// worker produce one accurate batch summary without a second batch table.
+  batchId            String?
+  batchRequestedCount Int?
+  batchSkippedCount   Int?
+
   startedAt   DateTime?
   completedAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  notifications Notification[]
 
   @@unique([organizationId, idempotencyKey])
   @@index([repositoryId, createdAt])
@@ -946,6 +986,7 @@ model MaintenanceAction {
   @@index([status, createdAt])
   @@index([undoOfActionId])
   @@index([actorUserId, createdAt])
+  @@index([batchId])
   @@map("maintenance_action")
 }
 
@@ -996,4 +1037,116 @@ model SavedViewDefault {
   @@unique([organizationId, userId, surface])
   @@index([viewId])
   @@map("saved_view_default")
+}
+
+// ---------------------------------------------------------------------------
+// Part 7C: in-app notifications
+//
+// A notification is always scoped to exactly one workspace and one recipient
+// user. `dedupeKey` is globally unique: at-least-once event processing plus an
+// idempotent insert is what prevents duplicates. Related rows are optional and
+// use SetNull so an unavailable resource can never widen authorization or break
+// the notification list. The API still re-checks workspace membership and the
+// destination page re-checks resource access.
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id              String               @id @default(cuid())
+  organizationId  String
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipientUserId String
+  recipient       User                 @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  category NotificationCategory
+  /// Stable machine-readable event type, e.g. "action.succeeded".
+  type     String
+  title    String
+  body     String
+
+  /// Null means unread. Marking read is idempotent; the first timestamp wins.
+  readAt      DateTime?
+  /// Soft dismissal keeps the dedupe key, so a retried event cannot resurrect a
+  /// notification the user removed.
+  dismissedAt DateTime?
+
+  repositoryId String?
+  repository   Repository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+  /// Local Issue id; a pull request is also an issue.
+  issueId      String?
+  issue        Issue?      @relation(fields: [issueId], references: [id], onDelete: SetNull)
+  actionId     String?
+  action       MaintenanceAction? @relation(fields: [actionId], references: [id], onDelete: SetNull)
+
+  /// Small, non-sensitive display snapshot (counts, target url, batch id).
+  metadata Json?
+
+  dedupeKey String   @unique
+  createdAt DateTime @default(now())
+
+  @@index([recipientUserId, organizationId, createdAt])
+  @@index([recipientUserId, organizationId, readAt])
+  @@index([organizationId, createdAt])
+  @@index([repositoryId])
+  @@index([issueId])
+  @@index([actionId])
+  @@map("notification")
+}
+
+/// Explicit per-workspace preference override. Missing rows fall back to the
+/// documented category defaults, so existing users receive sensible behaviour
+/// without a backfill.
+model NotificationPreference {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category       NotificationCategory
+  enabled        Boolean
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([organizationId, userId, category])
+  @@index([organizationId, category, enabled])
+  @@index([userId])
+  @@map("notification_preference")
+}
+
+/// Persisted attention transition state.
+///
+/// Attention itself is computed on demand from current rows. This table records
+/// only what is needed to distinguish "still the same item" from "a new
+/// high-severity transition", so periodic scans cannot create notification
+/// storms. The unique key is the repository-scoped subject.
+model AttentionNotificationState {
+  id             String                         @id @default(cuid())
+  organizationId String
+  organization   Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId   String
+  repository     Repository                     @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  subjectKind    AttentionNotificationSubjectKind
+  subjectId      String
+  issueId        String?
+  issue          Issue?                         @relation(fields: [issueId], references: [id], onDelete: SetNull)
+
+  severity   AttentionNotificationSeverity
+  reasonCode String
+  number     Int?
+  title      String?
+  htmlUrl    String?
+  active     Boolean                        @default(true)
+  /// Set each time the item becomes high severity; used as the transition key.
+  lastBecameNowAt DateTime?
+  notifiedAt      DateTime?
+  firstDetectedAt DateTime
+  lastDetectedAt  DateTime
+  resolvedAt      DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@unique([repositoryId, subjectKind, subjectId])
+  @@index([organizationId, active])
+  @@index([repositoryId, active])
+  @@index([issueId])
+  @@map("attention_notification_state")
 }
