@@ -610,3 +610,94 @@ export interface ActionList {
   items: ActionRecord[];
   hasMore: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// Saved views, action history, and bulk triage
+// ---------------------------------------------------------------------------
+
+export type SavedViewSurface = "issues" | "pull_requests";
+export type SavedViewVisibility = "personal" | "workspace";
+export type SavedViewSort = "updated_desc" | "created_desc" | "created_asc";
+
+export interface SavedViewFilters {
+  state?: string;
+  search?: string;
+  label?: string;
+  author?: string;
+  assignee?: string;
+  draft?: "true" | "false";
+  base?: string;
+  repositoryIds?: string[];
+  sort?: SavedViewSort;
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  description: string | null;
+  surface: SavedViewSurface;
+  visibility: SavedViewVisibility;
+  repository: { id: string; name: string; fullName: string } | null;
+  filters: SavedViewFilters;
+  owner: { id: string; name: string | null };
+  isDefault: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedViewList {
+  items: SavedView[];
+  defaultViewId: string | null;
+}
+
+export interface WorkspaceActionList {
+  items: ActionRecord[];
+  hasMore: boolean;
+  total: number;
+}
+
+export interface BulkTarget {
+  number: number;
+  expectedState?: "open" | "closed" | "merged";
+  expectedUpdatedAt?: string;
+}
+
+export type BulkActionCode =
+  | "issue.close"
+  | "issue.reopen"
+  | "issue.assign"
+  | "issue.unassign"
+  | "issue.add_label"
+  | "issue.remove_label";
+
+export interface BulkActionRequest {
+  action: BulkActionCode;
+  targets: BulkTarget[];
+  login?: string;
+  label?: string;
+}
+
+export interface BulkPreview {
+  action: BulkActionCode;
+  items: {
+    number: number;
+    status: "eligible" | "skipped";
+    reason: string | null;
+    currentState: "open" | "closed" | "merged" | null;
+  }[];
+  summary: { eligible: number; skipped: number; rateLimitRemaining: number };
+}
+
+export interface BulkResult {
+  action: BulkActionCode;
+  items: {
+    number: number;
+    status: "queued" | "replayed" | "skipped";
+    actionId: string | null;
+    action: ActionRecord | null;
+    reason: string | null;
+  }[];
+  summary: { queued: number; replayed: number; skipped: number };
+}

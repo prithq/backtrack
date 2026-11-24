@@ -11,6 +11,9 @@ import type {
   ActionRecord,
   ActionRequest,
   ActivityItem,
+  BulkActionRequest,
+  BulkPreview,
+  BulkResult,
   ContributorListItem,
   InstallStart,
   Installation,
@@ -20,8 +23,14 @@ import type {
   Page,
   PullRequestListItem,
   Repository,
+  SavedView,
+  SavedViewFilters,
+  SavedViewList,
+  SavedViewSurface,
+  SavedViewVisibility,
   SyncRun,
-  Workspace
+  Workspace,
+  WorkspaceActionList
 } from "./types";
 
 /**
@@ -230,5 +239,120 @@ export const api = {
     apiFetch<ActionRecord>(
       `${repositoryPath(organizationId, repositoryId)}/actions/${encodeURIComponent(actionId)}/undo`,
       { method: "POST", body: {}, headers: { "Idempotency-Key": idempotencyKey } }
+    ),
+
+  previewBulk: (organizationId: string, repositoryId: string, input: BulkActionRequest) =>
+    apiFetch<BulkPreview>(
+      `${repositoryPath(organizationId, repositoryId)}/actions/bulk/preview`,
+      { method: "POST", body: input }
+    ),
+
+  createBulk: (
+    organizationId: string,
+    repositoryId: string,
+    idempotencyKey: string,
+    input: BulkActionRequest
+  ) =>
+    apiFetch<BulkResult>(
+      `${repositoryPath(organizationId, repositoryId)}/actions/bulk`,
+      {
+        method: "POST",
+        body: input,
+        headers: { "Idempotency-Key": idempotencyKey }
+      }
+    ),
+
+  listWorkspaceActions: (
+    organizationId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<WorkspaceActionList>(
+      `${workspacePath(organizationId)}/actions${queryString(query)}`
+    ),
+
+  getWorkspaceAction: (organizationId: string, actionId: string) =>
+    apiFetch<ActionRecord>(
+      `${workspacePath(organizationId)}/actions/${encodeURIComponent(actionId)}`
+    ),
+
+  undoWorkspaceAction: (
+    organizationId: string,
+    actionId: string,
+    idempotencyKey: string
+  ) =>
+    apiFetch<ActionRecord>(
+      `${workspacePath(organizationId)}/actions/${encodeURIComponent(actionId)}/undo`,
+      { method: "POST", body: {}, headers: { "Idempotency-Key": idempotencyKey } }
+    ),
+
+  listSavedViews: (
+    organizationId: string,
+    surface: SavedViewSurface,
+    repositoryId?: string
+  ) =>
+    apiFetch<SavedViewList>(
+      `${workspacePath(organizationId)}/saved-views${queryString({
+        surface,
+        repositoryId
+      })}`
+    ),
+
+  createSavedView: (
+    organizationId: string,
+    input: {
+      name: string;
+      description?: string | null;
+      surface: SavedViewSurface;
+      visibility: SavedViewVisibility;
+      repositoryId?: string | null;
+      filters: SavedViewFilters;
+      makeDefault?: boolean;
+    }
+  ) =>
+    apiFetch<SavedView>(`${workspacePath(organizationId)}/saved-views`, {
+      method: "POST",
+      body: input
+    }),
+
+  updateSavedView: (
+    organizationId: string,
+    viewId: string,
+    input: {
+      name?: string;
+      description?: string | null;
+      surface: SavedViewSurface;
+      visibility?: SavedViewVisibility;
+      repositoryId?: string | null;
+      filters?: SavedViewFilters;
+      makeDefault?: boolean;
+    }
+  ) =>
+    apiFetch<SavedView>(
+      `${workspacePath(organizationId)}/saved-views/${encodeURIComponent(viewId)}`,
+      { method: "PATCH", body: input }
+    ),
+
+  deleteSavedView: (organizationId: string, viewId: string) =>
+    apiFetch<null>(
+      `${workspacePath(organizationId)}/saved-views/${encodeURIComponent(viewId)}`,
+      { method: "DELETE" }
+    ),
+
+  duplicateSavedView: (organizationId: string, viewId: string) =>
+    apiFetch<SavedView>(
+      `${workspacePath(organizationId)}/saved-views/${encodeURIComponent(viewId)}/duplicate`,
+      { method: "POST" }
+    ),
+
+  setDefaultSavedView: (organizationId: string, viewId: string) =>
+    apiFetch<SavedView>(
+      `${workspacePath(organizationId)}/saved-views/${encodeURIComponent(viewId)}/default`,
+      { method: "PUT" }
+    ),
+
+  clearDefaultSavedView: (organizationId: string, viewId: string) =>
+    apiFetch<null>(
+      `${workspacePath(organizationId)}/saved-views/${encodeURIComponent(viewId)}/default`,
+      { method: "DELETE" }
     )
 };

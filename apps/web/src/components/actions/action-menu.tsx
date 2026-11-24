@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -15,7 +14,13 @@ import type {
   ActionTargetType
 } from "@/lib/api/types";
 import { ApiError, api } from "@/lib/api/client";
+import {
+  actionIsTerminal,
+  subscribeActions,
+  trackAction
+} from "@/lib/action-tracker";
 import { formatRelativeTime } from "@/lib/dates";
+import { newIdempotencyKey } from "@/lib/idempotency";
 
 type TargetState = "open" | "closed" | "merged";
 
@@ -84,14 +89,6 @@ const statusTone = {
   failed: "rust"
 } as const;
 
-function shouldPoll(status: ActionRecord["status"]): boolean {
-  return status === "pending" || status === "running";
-}
-
-const newIdempotencyKey = (): string =>
-  globalThis.crypto?.randomUUID?.() ??
-  `action-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-
 export function ActionMenu({
   organizationId,
   repository,
@@ -111,7 +108,6 @@ export function ActionMenu({
   updatedAt: string;
   capabilities: ActionCapabilities;
 }) {
-  const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<ActionCode | null>(null);
   const [login, setLogin] = useState("");
@@ -121,6 +117,12 @@ export function ActionMenu({
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<ActionRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [watcherId, setWatcherId] = useState<string | null>(null);
+  const resultRef = useRef<ActionRecord | null>(null);
+
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
 
   const relevant = capabilities.actions.filter((entry) =>
     (targetType === "issue" ? issueActions : pullActions).includes(entry.action)
@@ -136,7 +138,7 @@ export function ActionMenu({
 
   const close = () => dialogRef.current?.close();
 
-  async function loadHistory() {
+  const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
     try {
       const page = await api.listActions(organizationId, repository.id, {
@@ -149,17 +151,36 @@ export function ActionMenu({
     } finally {
       setHistoryLoading(false);
     }
-  }
+  }, [organizationId, repository.id, number]);
 
-  async function waitForTerminal(actionId: string): Promise<ActionRecord> {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const action = await api.getAction(organizationId, repository.id, actionId);
-      if (!shouldPoll(action.status)) return action;
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-    }
+  useEffect(() => {
+    if (!watcherId) return;
 
-    return api.getAction(organizationId, repository.id, actionId);
-  }
+    return subscribeActions(watcherId, (entries) => {
+      const current = resultRef.current;
+      if (!current) return;
+      const tracked = entries.find((entry) => entry.actionId === current.id);
+      if (!tracked) return;
+
+      setResult((previous) =>
+        previous
+          ? {
+              ...previous,
+              status: tracked.status,
+              error: tracked.error
+                ? { code: "CLIENT_SYNC", message: tracked.error }
+                : previous.error
+            }
+          : previous
+      );
+
+      if (actionIsTerminal(tracked.status)) {
+        void loadHistory();
+      }
+    });
+  }, [watcherId, loadHistory]);
+
+
 
   async function submit() {
     if (!selected) return;
@@ -185,11 +206,8 @@ export function ActionMenu({
         request
       );
       setResult(created);
-      const terminal = await waitForTerminal(created.id);
-      setResult(terminal);
-      if (terminal.status === "succeeded") {
-        router.refresh();
-      }
+      setWatcherId(created.actor.id);
+      trackAction(created.actor.id, organizationId, created);
       await loadHistory();
     } catch (cause) {
       setError(
@@ -215,11 +233,8 @@ export function ActionMenu({
         newIdempotencyKey()
       );
       setResult(created);
-      const terminal = await waitForTerminal(created.id);
-      setResult(terminal);
-      if (terminal.status === "succeeded") {
-        router.refresh();
-      }
+      setWatcherId(created.actor.id);
+      trackAction(created.actor.id, organizationId, created);
       await loadHistory();
     } catch (cause) {
       setError(
