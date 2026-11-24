@@ -156,7 +156,7 @@ Reuses `MaintenanceAction`; no second audit table.
 GET /api/v1/workspaces/:organizationId/actions
     ?repositoryId=&targetNumber=&status=pending|running|succeeded|failed
     &action=issue.close|...&targetType=issue|pull_request
-    &actorUserId=&limit=25&offset=0
+    &actorUserId=&createdFrom=ISO&createdTo=ISO&limit=25&offset=0
 GET /api/v1/workspaces/:organizationId/actions/:actionId
 POST /api/v1/workspaces/:organizationId/actions/:actionId/undo
 ```
@@ -165,8 +165,9 @@ List response includes `items`, `hasMore`, and `total`. One query loads actions
 with repository and actor snapshots; one query resolves reversal links. There is
 no per-row lookup.
 
-The page shows repository, target, action, actor, status, created time, failure
-reason, and undo availability. The detail page shows the full audit record,
+The page shows repository, target, action, actor, status, created/completed time,
+failure reason, and undo availability. Filters cover repository, actor, action,
+status, target type, and a creation-date range. The detail page shows the full audit record,
 result, error, target link, linked reversal, and recent actions for the same
 conversation. Undo is a new audited action via the Part 7A primitives.
 
@@ -185,8 +186,8 @@ Part 7A polled inside the open dialog. Part 7B adds a shared browser watcher:
 - Network failures keep the last known state and show “status unavailable,
   retrying”; they never report a false success.
 - A successful terminal transition triggers one server refresh.
-- The top bar shows an **Actions** indicator with pending count and recent
-  statuses.
+- The top bar shows an **Actions** indicator with pending count, recent statuses,
+  and a link to the affected GitHub resource.
 - The action detail page subscribes to the same watcher instead of creating a
   second polling loop.
 - Local repository state can still lag until the GitHub webhook arrives; the UI
@@ -245,7 +246,8 @@ state.
 Successful operations are not automatically undone when another target fails.
 The worker still executes each action independently and the existing per-action
 rate limiting, stale checks, permission checks, retries, and audit remain in
-force.
+force. After execution, skipped targets can be re-selected for a fresh preview;
+this never bypasses validation and never silently retries permanent failures.
 
 ```json
 {
@@ -329,7 +331,7 @@ pnpm build
 pnpm --filter @backtrack/web test
 pnpm --filter @backtrack/server test:unit
 TEST_DATABASE_URL=... TEST_REDIS_URL=... REQUIRE_INTEGRATION=1 \
-  pnpm --filter @backtrack/server test:integration   # 204 tests
+  pnpm --filter @backtrack/server test:integration   # 206 tests
 node scripts/smoke-routes.mjs
 ```
 
@@ -346,8 +348,9 @@ disposable database first.
    merging; saved views do not bypass that bound.
 3. Default-view redirect applies to workspace issue/PR pages only.
 4. Bulk actions are limited to 20 issues and issue targets; no pull requests.
-5. Bulk execution is partial by design; per-target outcomes are shown, but there
-   is no all-or-nothing mode.
+5. Bulk execution is partial by design; per-target outcomes are shown, and
+   skipped items can be re-previewed, but there is no all-or-nothing mode or
+   automatic transient retry.
 6. Browser completion watcher is per browser profile; another device does not
    see the local activity list until it opens action history.
 7. Action terminal cleanup is two minutes and not user-configurable.
