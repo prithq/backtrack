@@ -1,7 +1,9 @@
 # Part 7A — Write-Safe Triage
 
-**Status:** implemented on a feature branch, pending review. No notifications,
-saved views, AI, or review actions are included.
+**Status:** implemented and merged. No notifications, saved views, AI, or review
+actions are included in Part 7A. Part 7B adds saved views, workspace action
+history, completion tracking, and bulk issue triage on the same action
+foundation; see [`part7b-triage-productivity.md`](./part7b-triage-productivity.md).
 
 ---
 

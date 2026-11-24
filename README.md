@@ -84,6 +84,18 @@ POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions
 GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/capabilities
 GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/:actionId
 POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/:actionId/undo
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/bulk/preview
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/bulk
+
+GET  /api/v1/workspaces/:organizationId/actions
+GET  /api/v1/workspaces/:organizationId/actions/:actionId
+POST /api/v1/workspaces/:organizationId/actions/:actionId/undo
+
+GET  /api/v1/workspaces/:organizationId/saved-views?surface=issues|pull_requests
+POST /api/v1/workspaces/:organizationId/saved-views
+GET|PATCH|DELETE /api/v1/workspaces/:organizationId/saved-views/:viewId
+POST /api/v1/workspaces/:organizationId/saved-views/:viewId/duplicate
+PUT|DELETE /api/v1/workspaces/:organizationId/saved-views/:viewId/default
 ```
 
 See [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md)
@@ -91,7 +103,10 @@ for health/attention contracts, formulas, reconciliation rules, migration risks,
 and verification. See
 [`docs/part7-safe-triage.md`](./docs/part7-safe-triage.md) for supported actions,
 idempotency, confirmation/undo semantics, the `issues: write` requirement, and
-action audit behavior.
+action audit behavior. See
+[`docs/part7b-triage-productivity.md`](./docs/part7b-triage-productivity.md) for
+saved views, workspace action history, the shared completion watcher, bulk
+triage, and their API contracts.
 
 ## Checks
 
@@ -115,6 +130,7 @@ unit tests, integration tests, and a built-route smoke test.
 - [`docs/FRONTEND_IMPLEMENTATION_AUDIT.md`](./docs/FRONTEND_IMPLEMENTATION_AUDIT.md) — frontend audit, implementation status, and known limitations
 - [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md) — health/attention contracts, reconciliation, migration safety, CI
 - [`docs/part7-safe-triage.md`](./docs/part7-safe-triage.md) — action architecture, supported operations, permissions, idempotency, undo, audit
+- [`docs/part7b-triage-productivity.md`](./docs/part7b-triage-productivity.md) — saved views, workspace history, completion watcher, bulk triage
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
@@ -125,6 +141,8 @@ and pull-request close/reopen through a confirmed, idempotent, audited action
 queue. The GitHub App must be granted **Issues: Read and write** for actions;
 without it, all actions are shown as unavailable.
 
-The next phase is saved views, action completion feedback, and notification
-transport. Before deploying, follow the migration procedures in
-`docs/part6-backend-intelligence.md` and `docs/part7-safe-triage.md`.
+Saved, shareable triage views, workspace action history, a refresh-safe action
+watcher, and bulk issue triage are implemented. The next phase is review-action
+and notification contracts, plus bulk retry/export refinements. Before deploying,
+follow the migration procedures in `docs/part6-backend-intelligence.md`,
+`docs/part7-safe-triage.md`, and `docs/part7b-triage-productivity.md`.
