@@ -7,7 +7,11 @@ import { Pagination } from "@/components/data/pagination";
 import { MetaItem, PageHeader } from "@/components/shell/page-header";
 import { Tabs } from "@/components/shell/tabs";
 import { ButtonLink } from "@/components/ui/button";
-import { findRepositoryByName, listIssues } from "@/lib/api/queries";
+import {
+  findRepositoryByName,
+  getActionCapabilities,
+  listIssues
+} from "@/lib/api/queries";
 import { route, repositoryTabs } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 
@@ -47,16 +51,19 @@ export default async function RepositoryIssuesPage({
       : "open";
   const offset = Math.max(0, Number.parseInt(query.offset ?? "0", 10) || 0);
 
-  const page = await listIssues(workspace.id, repository.id, {
-    state,
-    kind: "issues",
-    limit: LIMIT,
-    offset,
-    search: query.search?.trim() || undefined,
-    label: query.label?.trim() || undefined,
-    author: query.author?.trim() || undefined,
-    assignee: query.assignee?.trim() || undefined
-  });
+  const [page, capabilities] = await Promise.all([
+    listIssues(workspace.id, repository.id, {
+      state,
+      kind: "issues",
+      limit: LIMIT,
+      offset,
+      search: query.search?.trim() || undefined,
+      label: query.label?.trim() || undefined,
+      author: query.author?.trim() || undefined,
+      assignee: query.assignee?.trim() || undefined
+    }),
+    getActionCapabilities(workspace.id, repository.id)
+  ]);
 
   const basePath = route.repoIssues(workspace.slug, repository.name);
 
@@ -126,7 +133,19 @@ export default async function RepositoryIssuesPage({
       </div>
 
       <div className="mt-5">
-        <IssueTable items={page.items} workspaceSlug={workspace.slug} />
+        <IssueTable
+          items={page.items}
+          workspaceSlug={workspace.slug}
+          actionContext={{
+            organizationId: workspace.id,
+            repository: {
+              id: repository.id,
+              name: repository.name,
+              fullName: repository.fullName
+            },
+            capabilities
+          }}
+        />
         <Pagination
           basePath={basePath}
           params={{

@@ -1,10 +1,12 @@
 import Link from "next/link";
 
+import { ActionMenu } from "@/components/actions/action-menu";
 import { Icon } from "@/components/icons";
 import { Tag } from "@/components/ui/tag";
 import type { PullRequestListItem, Repository } from "@/lib/api/types";
 import { formatRelativeTime } from "@/lib/dates";
 import { route } from "@/lib/navigation";
+import type { RowActionContext } from "@/components/data/issue-table";
 
 function PullState({ pull }: { pull: PullRequestListItem }) {
   if (pull.draft) return <Tag tone="neutral">Draft</Tag>;
@@ -16,11 +18,13 @@ function PullState({ pull }: { pull: PullRequestListItem }) {
 export function PullTable({
   items,
   workspaceSlug,
-  showRepository = false
+  showRepository = false,
+  actionContext
 }: {
   items: (PullRequestListItem & { repository?: Repository })[];
   workspaceSlug: string;
   showRepository?: boolean;
+  actionContext?: RowActionContext;
 }) {
   if (items.length === 0) {
     return (
@@ -50,6 +54,11 @@ export function PullTable({
               <th scope="col" className="py-2 pr-3 font-medium">Repository</th>
             ) : null}
             <th scope="col" className="py-2 text-right font-medium">Updated</th>
+            {actionContext ? (
+              <th scope="col" className="py-2 pl-3 text-right font-medium">
+                Actions
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -107,6 +116,26 @@ export function PullTable({
                   {formatRelativeTime(pull.remoteUpdatedAt)}
                 </span>
               </td>
+              {actionContext ? (
+                <td className="py-3 pl-3 text-right">
+                  <ActionMenu
+                    organizationId={actionContext.organizationId}
+                    repository={actionContext.repository}
+                    capabilities={actionContext.capabilities}
+                    targetType="pull_request"
+                    number={pull.issue.number}
+                    title={pull.issue.title}
+                    state={
+                      pull.merged
+                        ? "merged"
+                        : pull.state === "OPEN"
+                          ? "open"
+                          : "closed"
+                    }
+                    updatedAt={pull.remoteUpdatedAt}
+                  />
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>

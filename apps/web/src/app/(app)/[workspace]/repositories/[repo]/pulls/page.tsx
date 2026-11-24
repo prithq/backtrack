@@ -7,7 +7,11 @@ import { PullTable } from "@/components/data/pull-table";
 import { MetaItem, PageHeader } from "@/components/shell/page-header";
 import { Tabs } from "@/components/shell/tabs";
 import { ButtonLink } from "@/components/ui/button";
-import { findRepositoryByName, listPulls } from "@/lib/api/queries";
+import {
+  findRepositoryByName,
+  getActionCapabilities,
+  listPulls
+} from "@/lib/api/queries";
 import { route, repositoryTabs } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 
@@ -51,14 +55,17 @@ export default async function RepositoryPullsPage({
     query.draft === "true" || query.draft === "false" ? query.draft : undefined;
   const offset = Math.max(0, Number.parseInt(query.offset ?? "0", 10) || 0);
 
-  const page = await listPulls(workspace.id, repository.id, {
-    state,
-    draft,
-    limit: LIMIT,
-    offset,
-    author: query.author?.trim() || undefined,
-    base: query.base?.trim() || undefined
-  });
+  const [page, capabilities] = await Promise.all([
+    listPulls(workspace.id, repository.id, {
+      state,
+      draft,
+      limit: LIMIT,
+      offset,
+      author: query.author?.trim() || undefined,
+      base: query.base?.trim() || undefined
+    }),
+    getActionCapabilities(workspace.id, repository.id)
+  ]);
 
   const basePath = route.repoPulls(workspace.slug, repository.name);
 
@@ -127,7 +134,19 @@ export default async function RepositoryPullsPage({
       </div>
 
       <div className="mt-5">
-        <PullTable items={page.items} workspaceSlug={workspace.slug} />
+        <PullTable
+          items={page.items}
+          workspaceSlug={workspace.slug}
+          actionContext={{
+            organizationId: workspace.id,
+            repository: {
+              id: repository.id,
+              name: repository.name,
+              fullName: repository.fullName
+            },
+            capabilities
+          }}
+        />
         <Pagination
           basePath={basePath}
           params={{ state, draft, author: query.author, base: query.base }}
