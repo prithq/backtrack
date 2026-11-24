@@ -98,10 +98,10 @@ export function IssueTable({
     setError(null);
   };
 
-  const buildRequest = (): BulkActionRequest | null => {
+  const buildRequest = (numbers: Set<number> = selected): BulkActionRequest | null => {
     if (!actionContext) return null;
     const targets = items
-      .filter((issue) => selected.has(issue.number))
+      .filter((issue) => numbers.has(issue.number))
       .map((issue) => ({
         number: issue.number,
         expectedState: issue.state === "OPEN" ? ("open" as const) : ("closed" as const),
@@ -118,16 +118,18 @@ export function IssueTable({
     };
   };
 
-  async function openPreview() {
+  async function openPreview(numbers: Set<number> = selected) {
     if (!actionContext) return;
-    const request = buildRequest();
+    const request = buildRequest(numbers);
     if (!request) return;
 
     setPending(true);
     setError(null);
     setResult(null);
     setPreview(null);
-    dialogRef.current?.showModal();
+    if (!dialogRef.current?.open) {
+      dialogRef.current?.showModal();
+    }
 
     try {
       setPreview(await api.previewBulk(actionContext.organizationId, actionContext.repository.id, request));
@@ -229,7 +231,7 @@ export function IssueTable({
               (needsLogin(bulkAction) && !login.trim()) ||
               (needsLabel(bulkAction) && !label.trim())
             }
-            onClick={openPreview}
+            onClick={() => openPreview()}
           >
             Review {selectedCount || ""} selected
           </Button>
@@ -397,7 +399,10 @@ export function IssueTable({
               Review bulk action
             </h2>
             <p className="mt-0.5 text-2xs text-ink-muted">
-              {selectedCount} selected · each issue is validated independently
+              {selectedCount} selected · {actionContext?.repository.fullName}
+            </p>
+            <p className="text-2xs text-ink-muted">
+              Each issue is validated independently.
             </p>
           </div>
           <button
@@ -511,7 +516,24 @@ export function IssueTable({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-rule px-5 py-3">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-rule px-5 py-3">
+          {result && result.summary.skipped > 0 ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const numbers = new Set(
+                  result.items
+                    .filter((item) => item.status === "skipped")
+                    .map((item) => item.number)
+                );
+                setSelected(numbers);
+                void openPreview(numbers);
+              }}
+              disabled={pending}
+            >
+              Review skipped again
+            </Button>
+          ) : null}
           <Button variant="secondary" onClick={closeDialog} disabled={pending}>
             {result ? "Done" : "Cancel"}
           </Button>

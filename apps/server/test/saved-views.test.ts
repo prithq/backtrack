@@ -333,6 +333,37 @@ describeIntegration("saved views api", () => {
     assert.equal(crossRepo.status, 400);
   });
 
+  it("keeps a view readable when its repository becomes unavailable", async () => {
+    const created = await request(base(), owner, {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Removed repo view",
+        surface: "issues",
+        visibility: "workspace",
+        repositoryId: otherRepositoryId,
+        filters: { state: "open" }
+      })
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+
+    await modules.prisma.repository.update({
+      where: { id: otherRepositoryId },
+      data: { availability: "REMOVED", isActive: false }
+    });
+
+    const list = await request(`${base()}?surface=issues&repositoryId=${otherRepositoryId}`, owner);
+    assert.equal(list.status, 200);
+    const body = (await list.json()) as {
+      data: { items: { name: string; repository: { id: string } | null }[] };
+    };
+    assert.equal(
+      body.data.items.some(
+        (item) => item.name === "Removed repo view" && item.repository?.id === otherRepositoryId
+      ),
+      true
+    );
+  });
+
   it("deletes owned views and cascades their default selection", async () => {
     const response = await request(`${base()}/${personalViewId}`, owner, {
       method: "DELETE"

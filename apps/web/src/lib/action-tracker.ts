@@ -18,6 +18,7 @@ export interface TrackedAction {
   repositoryId: string;
   label: string;
   number: number;
+  targetUrl: string;
   status: ActionRecord["status"];
   error: string | null;
   createdAt: string;
@@ -183,6 +184,7 @@ export const trackAction = (
       repositoryId: action.repository.id,
       label: action.label,
       number: action.target.number,
+      targetUrl: action.target.htmlUrl,
       status: action.status,
       error: action.error?.message ?? null,
       createdAt: action.createdAt,
