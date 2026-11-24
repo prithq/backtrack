@@ -437,6 +437,24 @@ describeIntegration("write-safe triage api", () => {
     assert.equal(duplicateBody.data.summary.skipped, 3);
   });
 
+  it("reports a bulk request where every target is skipped without claiming success", async () => {
+    const response = await post(
+      `${basePath()}/bulk`,
+      {
+        action: "issue.close",
+        targets: [{ number: 103 }, { number: 104 }, { number: 999 }]
+      },
+      uniqueId("bulk-none")
+    );
+    assert.equal(response.status, 202);
+    const body = (await response.json()) as {
+      data: { summary: { queued: number; replayed: number; skipped: number } };
+    };
+    assert.equal(body.data.summary.queued, 0);
+    assert.equal(body.data.summary.replayed, 0);
+    assert.equal(body.data.summary.skipped, 3);
+  });
+
   it("does not allow undo before the action succeeds", async () => {
     const list = await get(`${basePath()}?number=101`);
     const body = (await list.json()) as { data: { items: { id: string }[] } };
@@ -519,6 +537,28 @@ describeIntegration("write-safe triage api", () => {
     assert.ok(body.data.total >= 1);
     assert.equal(body.data.items.every((item) => item.status === "succeeded"), true);
     assert.equal(body.data.items.every((item) => item.target.number === 101), true);
+
+    const from = new Date(Date.now() - 86_400_000).toISOString();
+    const to = new Date(Date.now() + 86_400_000).toISOString();
+    const filtered = await get(
+      `/api/v1/workspaces/${organizationId}/actions?actorUserId=${session.userId}&targetType=issue&createdFrom=${encodeURIComponent(from)}&createdTo=${encodeURIComponent(to)}`
+    );
+    assert.equal(filtered.status, 200);
+    const filteredBody = (await filtered.json()) as {
+      data: { total: number; items: { targetType: string }[] };
+    };
+    assert.ok(filteredBody.data.total >= 1);
+    assert.equal(
+      filteredBody.data.items.every((item) => item.targetType === "issue"),
+      true
+    );
+
+    const future = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const empty = await get(
+      `/api/v1/workspaces/${organizationId}/actions?createdFrom=${encodeURIComponent(future)}`
+    );
+    const emptyBody = (await empty.json()) as { data: { total: number } };
+    assert.equal(emptyBody.data.total, 0);
 
     const detail = await get(
       `/api/v1/workspaces/${organizationId}/actions/${body.data.items[0]!.id}`
@@ -683,6 +723,17 @@ describeIntegration("write-safe triage api", () => {
     assert.equal(response.status, 409);
     const body = (await response.json()) as { code: string };
     assert.equal(body.code, "GITHUB_PERMISSION_MISSING");
+
+    const bulk = await post(
+      `${basePath()}/bulk`,
+      { action: "issue.close", targets: [{ number: 102 }] },
+      uniqueId("bulk-permission")
+    );
+    assert.equal(bulk.status, 409);
+    assert.equal(
+      ((await bulk.json()) as { code: string }).code,
+      "GITHUB_PERMISSION_MISSING"
+    );
 
     await modules.prisma.gitHubInstallation.update({
       where: { id: installationId },
@@ -895,6 +946,17 @@ describeIntegration("write-safe triage api", () => {
       assert.equal(response.status, 429);
       assert.equal(
         ((await response.json()) as { code: string }).code,
+        "RATE_LIMITED"
+      );
+
+      const bulk = await post(
+        `${basePath()}/bulk`,
+        { action: "issue.close", targets: [{ number: 102 }, { number: 105 }] },
+        uniqueId("bulk-rate")
+      );
+      assert.equal(bulk.status, 429);
+      assert.equal(
+        ((await bulk.json()) as { code: string }).code,
         "RATE_LIMITED"
       );
     } finally {

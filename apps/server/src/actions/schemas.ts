@@ -124,6 +124,8 @@ export const workspaceActionQuerySchema = z.object({
     .optional(),
   targetType: z.enum(["issue", "pull_request"]).optional(),
   actorUserId: idSchema.optional(),
+  createdFrom: z.string().datetime({ offset: true }).optional(),
+  createdTo: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).max(100_000).default(0)
 });

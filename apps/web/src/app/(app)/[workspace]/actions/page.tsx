@@ -7,7 +7,11 @@ import { MetaItem, PageHeader } from "@/components/shell/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Tag } from "@/components/ui/tag";
-import { getWorkspaceActions, listRepositories } from "@/lib/api/queries";
+import {
+  getOrganizationMembers,
+  getWorkspaceActions,
+  listRepositories
+} from "@/lib/api/queries";
 import { formatRelativeTime } from "@/lib/dates";
 import { route } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -17,6 +21,10 @@ type Query = {
   repositoryId?: string;
   status?: string;
   action?: string;
+  actorUserId?: string;
+  targetType?: string;
+  from?: string;
+  to?: string;
   offset?: string;
 };
 
@@ -63,16 +71,31 @@ export default async function ActionHistoryPage({
   const action = actions.some(([value]) => value === query.action)
     ? query.action
     : undefined;
+  const targetType =
+    query.targetType === "issue" || query.targetType === "pull_request"
+      ? query.targetType
+      : undefined;
+  const createdFrom = /^\d{4}-\d{2}-\d{2}$/.test(query.from ?? "")
+    ? `${query.from}T00:00:00.000Z`
+    : undefined;
+  const createdTo = /^\d{4}-\d{2}-\d{2}$/.test(query.to ?? "")
+    ? `${query.to}T23:59:59.999Z`
+    : undefined;
 
-  const [page, repositories] = await Promise.all([
+  const [page, repositories, organization] = await Promise.all([
     getWorkspaceActions(workspace.id, {
       limit: LIMIT,
       offset,
       repositoryId: query.repositoryId,
       status,
-      action
+      action,
+      actorUserId: query.actorUserId,
+      targetType,
+      createdFrom,
+      createdTo
     }),
-    listRepositories(workspace.id)
+    listRepositories(workspace.id),
+    getOrganizationMembers(workspace.id)
   ]);
 
   const basePath = route.actions(workspace.slug);
@@ -86,7 +109,11 @@ export default async function ActionHistoryPage({
         ]}
         title="Action history"
         description="Every triage action requested in this workspace, including actor, target, status, and failure reason. Reversal actions are linked to the action they undo."
-        meta={<MetaItem>{page.total} matching actions</MetaItem>}
+        meta={
+          <MetaItem>
+            {page.total} matching {page.total === 1 ? "action" : "actions"}
+          </MetaItem>
+        }
         actions={
           <ButtonLink href={route.issues(workspace.slug)} variant="secondary">
             Open issues
@@ -125,6 +152,29 @@ export default async function ActionHistoryPage({
               ))}
             </select>
           </FilterField>
+          <FilterField label="Target">
+            <select name="targetType" defaultValue={targetType ?? ""} className="field">
+              <option value="">Any target</option>
+              <option value="issue">Issues</option>
+              <option value="pull_request">Pull requests</option>
+            </select>
+          </FilterField>
+          <FilterField label="Actor">
+            <select name="actorUserId" defaultValue={query.actorUserId ?? ""} className="field">
+              <option value="">Any actor</option>
+              {(organization?.members ?? []).map((member) => (
+                <option key={member.userId} value={member.userId}>
+                  {member.user?.name ?? member.userId}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+          <FilterField label="From">
+            <input type="date" name="from" defaultValue={query.from ?? ""} className="field" />
+          </FilterField>
+          <FilterField label="To">
+            <input type="date" name="to" defaultValue={query.to ?? ""} className="field" />
+          </FilterField>
         </FilterBar>
       </div>
 
@@ -146,6 +196,7 @@ export default async function ActionHistoryPage({
                   <th scope="col" className="py-2 pr-3 font-medium">Action</th>
                   <th scope="col" className="py-2 pr-3 font-medium">Actor</th>
                   <th scope="col" className="py-2 pr-3 font-medium">Status</th>
+                  <th scope="col" className="py-2 pr-3 font-medium">Completed</th>
                   <th scope="col" className="py-2 text-right font-medium">Undo</th>
                 </tr>
               </thead>
@@ -185,6 +236,11 @@ export default async function ActionHistoryPage({
                         <p className="mt-1 max-w-[32ch] text-2xs text-rust">{entry.error.message}</p>
                       ) : null}
                     </td>
+                    <td className="py-3 pr-3 text-2xs text-ink-muted">
+                      {entry.completedAt
+                        ? formatRelativeTime(entry.completedAt)
+                        : "—"}
+                    </td>
                     <td className="py-3 text-right text-2xs">
                       {entry.undoAvailable ? (
                         <span className="text-green">Available</span>
@@ -207,7 +263,11 @@ export default async function ActionHistoryPage({
           params={{
             repositoryId: query.repositoryId,
             status,
-            action
+            action,
+            actorUserId: query.actorUserId,
+            targetType,
+            from: query.from,
+            to: query.to
           }}
           offset={offset}
           limit={LIMIT}

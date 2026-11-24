@@ -712,7 +712,15 @@ export const listWorkspaceActions = async (
             query.targetType === "issue" ? ("ISSUE" as const) : ("PULL_REQUEST" as const)
         }
       : {}),
-    ...(query.actorUserId ? { actorUserId: query.actorUserId } : {})
+    ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+    ...(query.createdFrom || query.createdTo
+      ? {
+          createdAt: {
+            ...(query.createdFrom ? { gte: new Date(query.createdFrom) } : {}),
+            ...(query.createdTo ? { lte: new Date(query.createdTo) } : {})
+          }
+        }
+      : {})
   };
 
   const [rows, total] = await Promise.all([

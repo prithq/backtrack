@@ -92,6 +92,16 @@ export function ActionActivity({ userId }: { userId: string }) {
                   {entry.error ? (
                     <p className="mt-0.5 text-2xs text-rust">{entry.error}</p>
                   ) : null}
+                  {entry.targetUrl ? (
+                    <a
+                      href={entry.targetUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-0.5 inline-flex text-2xs font-medium text-blue hover:underline"
+                    >
+                      Open affected resource
+                    </a>
+                  ) : null}
                 </div>
               </div>
             </li>

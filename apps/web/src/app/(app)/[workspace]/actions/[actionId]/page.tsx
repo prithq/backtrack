@@ -122,6 +122,31 @@ export default async function ActionDetailPage({ params }: { params: Promise<Par
             </p>
           ) : null}
 
+          {action.undoOfActionId ? (
+            <p className="mt-4 text-xs text-ink-soft">
+              Reversal of{" "}
+              <Link
+                href={`${historyPath}/${action.undoOfActionId}`}
+                className="font-medium text-blue hover:underline"
+              >
+                the original action
+              </Link>
+              .
+            </p>
+          ) : null}
+          {action.undoneByActionId ? (
+            <p className="mt-4 text-xs text-ink-soft">
+              Undone by{" "}
+              <Link
+                href={`${historyPath}/${action.undoneByActionId}`}
+                className="font-medium text-blue hover:underline"
+              >
+                a later reversal action
+              </Link>
+              .
+            </p>
+          ) : null}
+
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <a
               href={action.target.htmlUrl}
