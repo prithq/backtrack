@@ -436,6 +436,55 @@ describeIntegration("notifications api and worker", () => {
     assert.equal(afterBody.data.items.some((entry) => entry.id === target.id), false);
   });
 
+  it("persists exhausted notification processing and recovers without duplicate fan-out", async () => {
+    const action = await modules.prisma.maintenanceAction.create({
+      data: {
+        organizationId: workerWorkspaceId,
+        repositoryId,
+        actorUserId: owner.userId,
+        action: "ISSUE_CLOSE",
+        targetType: "ISSUE",
+        targetIssueId: actionIssueId,
+        targetNumber: 101,
+        targetTitle: "Retry notification",
+        targetHtmlUrl: "https://github.com/notify-org/notify-repo/issues/101",
+        targetStateAtRequest: "open",
+        idempotencyKey: uniqueId("idem"),
+        requestPayload: {},
+        status: "SUCCEEDED",
+        completedAt: new Date()
+      }
+    });
+    const event = await modules.prisma.outboxEvent.create({
+      data: {
+        eventType: "notification.emit",
+        dedupeKey: uniqueId("retry-notification"),
+        payload: { kind: "action.completed", actionId: action.id },
+        status: "PUBLISHED",
+        publishedAt: new Date()
+      }
+    });
+    const { processNotificationEventJob } = await import(
+      "../../worker/src/processors/notifications.processor.ts"
+    );
+    const job = { data: { outboxEventId: event.id }, attemptsMade: 5, opts: { attempts: 6 } } as never;
+    await processNotificationEventJob(job, {
+      client: modules.prisma,
+      processEvent: async () => { throw new Error("temporary database outage"); }
+    });
+    const failed = await modules.prisma.outboxEvent.findUniqueOrThrow({ where: { id: event.id } });
+    assert.equal(failed.processingError, "Notification processing exhausted its retry budget");
+    assert.ok(failed.failedAt);
+
+    const recovered = await post(`/api/v1/workspaces/${workerWorkspaceId}/operations/notifications/${event.id}/recover`);
+    assert.equal(recovered.status, 202);
+    await processOutbox(event.id);
+    await processOutbox(event.id);
+    assert.equal(await modules.prisma.notification.count({ where: { actionId: action.id } }), 1);
+    const final = await modules.prisma.outboxEvent.findUniqueOrThrow({ where: { id: event.id } });
+    assert.equal(final.processingError, null);
+  });
+
   it("creates one notification for a successful action and suppresses it when disabled", async () => {
     const action = await modules.prisma.maintenanceAction.create({
       data: {

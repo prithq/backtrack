@@ -518,6 +518,14 @@ model OutboxEvent {
   availableAt DateTime          @default(now())
   publishedAt DateTime?
   lastError   String?
+  /// Terminal notification-processing failures remain attached to the durable
+  /// event, including events whose queue publication originally succeeded.
+  processingError String?
+  failedAt        DateTime?
+  recoveredByUserId String?
+  recoveredAt     DateTime?
+  /// Tenant scope for notification operations; null for non-notification rows.
+  organizationId String?
   /// Optimistic-concurrency guard for the dispatcher claim.
   lockedAt    DateTime?
   lockedBy    String?
@@ -972,6 +980,13 @@ model MaintenanceAction {
   batchId            String?
   batchRequestedCount Int?
   batchSkippedCount   Int?
+
+  /// Fencing token for the current worker attempt. Terminal/retry updates must
+  /// match it so a timed-out worker cannot overwrite a recovered execution.
+  executionToken String?
+  recoveryCount  Int    @default(0)
+  recoveredByUserId String?
+  recoveredAt  DateTime?
 
   startedAt   DateTime?
   completedAt DateTime?

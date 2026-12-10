@@ -195,6 +195,8 @@ export interface ClaimedOutboxEvent {
    * updating a newer claim (ABA).
    */
   lockedAt: Date;
+  /** Recovery generation used to produce a fresh queue job after operator retry. */
+  recoveredAt: Date | null;
 }
 
 export const claimDueOutboxEvents = async (
@@ -241,7 +243,8 @@ export const claimDueOutboxEvents = async (
         payload: true,
         attempts: true,
         lockedBy: true,
-        lockedAt: true
+        lockedAt: true,
+        recoveredAt: true
       }
     });
 

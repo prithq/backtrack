@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { prisma, type Prisma } from "@backtrack/database";
 import { logger } from "@backtrack/logger";
 import {
@@ -85,6 +87,7 @@ const runOnGitHub = async (
 const completeAction = async (
   client: typeof prisma,
   actionId: string,
+  executionToken: string,
   data: Prisma.MaintenanceActionUpdateManyMutationInput
 ): Promise<boolean> => {
   let updated = false;
@@ -92,7 +95,7 @@ const completeAction = async (
   try {
     await client.$transaction(async (tx) => {
       const result = await tx.maintenanceAction.updateMany({
-        where: { id: actionId, status: "RUNNING" },
+        where: { id: actionId, status: "RUNNING", executionToken },
         data
       });
 
@@ -117,7 +120,7 @@ const completeAction = async (
     );
 
     const result = await client.maintenanceAction.updateMany({
-      where: { id: actionId, status: "RUNNING" },
+      where: { id: actionId, status: "RUNNING", executionToken },
       data
     });
 
@@ -143,10 +146,11 @@ const completeAction = async (
 const failAction = async (
   client: typeof prisma,
   actionId: string,
+  executionToken: string,
   code: string,
   message: string
 ): Promise<void> => {
-  await completeAction(client, actionId, {
+  await completeAction(client, actionId, executionToken, {
     status: "FAILED",
     errorCode: code,
     errorMessage: message.slice(0, 1_000),
@@ -157,14 +161,16 @@ const failAction = async (
 const resetForRetry = async (
   client: typeof prisma,
   actionId: string,
+  executionToken: string,
   message: string
 ): Promise<void> => {
   await client.maintenanceAction.updateMany({
-    where: { id: actionId, status: "RUNNING" },
+    where: { id: actionId, status: "RUNNING", executionToken },
     data: {
       status: "PENDING",
       errorCode: "RETRYING",
-      errorMessage: message.slice(0, 1_000)
+      errorMessage: message.slice(0, 1_000),
+      executionToken: null
     }
   });
 };
@@ -227,7 +233,12 @@ export const runActionJob = async (
 
   const initial = await client.maintenanceAction.findUnique({
     where: { id: payload.actionId },
-    select: { status: true, startedAt: true, updatedAt: true }
+    select: {
+      status: true,
+      startedAt: true,
+      updatedAt: true,
+      recoveryCount: true
+    }
   });
 
   if (!initial) {
@@ -247,6 +258,7 @@ export const runActionJob = async (
     return;
   }
 
+  const executionToken = randomUUID();
   const claimed = await client.maintenanceAction.updateMany({
     where: {
       id: payload.actionId,
@@ -261,6 +273,7 @@ export const runActionJob = async (
     data: {
       status: "RUNNING",
       startedAt: initial.startedAt ?? now,
+      executionToken,
       errorCode: null,
       errorMessage: null
     }
@@ -294,7 +307,7 @@ export const runActionJob = async (
     }
   });
 
-  if (!action) return;
+  if (!action || action.executionToken !== executionToken) return;
 
   const finalAttempt =
     job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
@@ -304,12 +317,12 @@ export const runActionJob = async (
     repository.installation.deletedAt ||
     repository.installation.status !== "ACTIVE"
   ) {
-    await failAction(client, action.id, "TARGET_UNAVAILABLE", "The GitHub App installation is not active.");
+    await failAction(client, action.id, executionToken, "TARGET_UNAVAILABLE", "The GitHub App installation is not active.");
     return;
   }
 
   if (repository.availability !== "AVAILABLE" || repository.isArchived) {
-    await failAction(client, action.id, "TARGET_UNAVAILABLE", "The repository is not available for writes.");
+    await failAction(client, action.id, executionToken, "TARGET_UNAVAILABLE", "The repository is not available for writes.");
     return;
   }
 
@@ -319,6 +332,7 @@ export const runActionJob = async (
     await failAction(
       client,
       action.id,
+      executionToken,
       "GITHUB_PERMISSION_MISSING",
       "The GitHub App needs issues: write to perform this action."
     );
@@ -339,14 +353,14 @@ export const runActionJob = async (
   });
 
   if (!target) {
-    await failAction(client, action.id, "GITHUB_NOT_FOUND", "The issue or pull request no longer exists.");
+    await failAction(client, action.id, executionToken, "GITHUB_NOT_FOUND", "The issue or pull request no longer exists.");
     return;
   }
 
   // A reversal may run before the webhook has updated local state; GitHub's
   // current state is authoritative there. Normal actions still reject a local
   // change made after the confirmation view was rendered.
-  if (!action.undoOfActionId) {
+  if (!action.undoOfActionId && initial.recoveryCount === 0) {
     const currentState = target.pullRequest?.merged
       ? "merged"
       : target.state === "CLOSED"
@@ -356,6 +370,7 @@ export const runActionJob = async (
       await failAction(
         client,
         action.id,
+        executionToken,
         "STALE_STATE",
         "The conversation changed after the action was confirmed."
       );
@@ -368,6 +383,7 @@ export const runActionJob = async (
       await failAction(
         client,
         action.id,
+        executionToken,
         "STALE_STATE",
         "The conversation was updated after the action was confirmed."
       );
@@ -378,7 +394,7 @@ export const runActionJob = async (
   const octokit = await getOctokit(Number(repository.installation.githubInstallationId));
 
   if (!octokit) {
-    await failAction(client, action.id, "GITHUB_UNAVAILABLE", "GitHub is not configured or the installation is unreachable.");
+    await failAction(client, action.id, executionToken, "GITHUB_UNAVAILABLE", "GitHub is not configured or the installation is unreachable.");
     return;
   }
 
@@ -399,18 +415,24 @@ export const runActionJob = async (
     const failure = classify(error);
 
     if (failure.retryable && !finalAttempt) {
-      await resetForRetry(client, action.id, failure.message);
+      await resetForRetry(client, action.id, executionToken, failure.message);
       throw error;
     }
 
-    await failAction(client, action.id, failure.code, failure.message);
+    await failAction(
+      client,
+      action.id,
+      executionToken,
+      failure.retryable ? "GITHUB_OUTCOME_UNKNOWN" : failure.code,
+      failure.message
+    );
     return;
   }
 
   // The GitHub write succeeded. Persisting the terminal state is critical, so a
   // database failure rejects the job for retry; it must not be classified as a
   // GitHub failure and must not mark the action failed.
-  await completeAction(client, action.id, {
+  await completeAction(client, action.id, executionToken, {
     status: "SUCCEEDED",
     resultPayload: result as unknown as Prisma.InputJsonValue,
     errorCode: null,
