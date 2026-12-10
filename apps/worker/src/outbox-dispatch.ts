@@ -53,6 +53,7 @@ export interface EnqueueWebhookInput {
   lockedBy: string;
   /** Exact claim timestamp, a generation guard against ABA claims. */
   lockedAt: Date;
+  recoveredAt?: Date | null;
 }
 
 /**
@@ -224,6 +225,7 @@ export const enqueueActionRequest = async (input: {
   payload: unknown;
   lockedBy: string;
   lockedAt: Date;
+  recoveredAt?: Date | null;
 }): Promise<void> => {
   const parsed = actionRequestOutboxPayloadSchema.safeParse(input.payload);
 
@@ -234,7 +236,7 @@ export const enqueueActionRequest = async (input: {
   await enqueue(
     JOB_NAMES.executeGitHubAction,
     { actionId: parsed.data.actionId },
-    { jobId: buildJobId("action", parsed.data.actionId) }
+    { jobId: buildJobId("action", parsed.data.actionId, input.recoveredAt?.getTime() ?? 0) }
   );
 
   await publishClaim(input.outboxEventId, input.lockedBy, input.lockedAt);
@@ -250,6 +252,7 @@ export const enqueueNotificationEvent = async (input: {
   payload: unknown;
   lockedBy: string;
   lockedAt: Date;
+  recoveredAt?: Date | null;
 }): Promise<void> => {
   const parsed = notificationEventSchema.safeParse(input.payload);
 
@@ -260,7 +263,7 @@ export const enqueueNotificationEvent = async (input: {
   await enqueue(
     JOB_NAMES.processNotificationEvent,
     { outboxEventId: input.outboxEventId },
-    { jobId: buildJobId("notification", input.outboxEventId) }
+    { jobId: buildJobId("notification", input.outboxEventId, input.recoveredAt?.getTime() ?? 0) }
   );
 
   await publishClaim(input.outboxEventId, input.lockedBy, input.lockedAt);
@@ -314,7 +317,8 @@ export const dispatchOutboxEvent = async (
       outboxEventId: event.id,
       payload: event.payload,
       lockedBy: event.lockedBy,
-      lockedAt: event.lockedAt
+      lockedAt: event.lockedAt,
+      recoveredAt: event.recoveredAt
     });
 
     return;
@@ -325,7 +329,8 @@ export const dispatchOutboxEvent = async (
       outboxEventId: event.id,
       payload: event.payload,
       lockedBy: event.lockedBy,
-      lockedAt: event.lockedAt
+      lockedAt: event.lockedAt,
+      recoveredAt: event.recoveredAt
     });
 
     return;

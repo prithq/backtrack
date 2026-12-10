@@ -105,6 +105,10 @@ PATCH /api/v1/workspaces/:organizationId/notifications/preferences
 POST  /api/v1/workspaces/:organizationId/notifications/read-all
 PATCH /api/v1/workspaces/:organizationId/notifications/:notificationId/read
 DELETE /api/v1/workspaces/:organizationId/notifications/:notificationId
+
+GET  /api/v1/workspaces/:organizationId/operations/status
+POST /api/v1/workspaces/:organizationId/operations/actions/:actionId/recover
+POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recover
 ```
 
 See [`docs/part6-backend-intelligence.md`](./docs/part6-backend-intelligence.md)
@@ -118,7 +122,10 @@ saved views, workspace action history, the shared completion watcher, bulk
 triage, and their API contracts. See
 [`docs/part7c-notifications.md`](./docs/part7c-notifications.md) for the
 notification model, durable event lifecycle, recipient selection, preference
-semantics, polling behavior, and security rules.
+semantics, polling behavior, and security rules. See
+[`docs/part8-production-reliability.md`](./docs/part8-production-reliability.md)
+for ambiguous-write reconciliation, stale-worker fencing, protected recovery,
+operational status, and deployment procedures.
 
 ## Checks
 
@@ -145,6 +152,7 @@ built-route smoke test.
 - [`docs/part7-safe-triage.md`](./docs/part7-safe-triage.md) — action architecture, supported operations, permissions, idempotency, undo, audit
 - [`docs/part7b-triage-productivity.md`](./docs/part7b-triage-productivity.md) — saved views, workspace history, completion watcher, bulk triage
 - [`docs/part7c-notifications.md`](./docs/part7c-notifications.md) — notification model, event delivery, preferences, polling, security
+- [`docs/part8-production-reliability.md`](./docs/part8-production-reliability.md) — GitHub reconciliation, recovery API, observability, migration and rollback
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
@@ -161,4 +169,5 @@ action completions, opt-in GitHub activity, and high-severity attention
 transitions. The next phase is review-action and merge ownership, plus bulk
 retry/export refinements. Before deploying, follow the migration procedures in
 `docs/part6-backend-intelligence.md`, `docs/part7-safe-triage.md`,
-`docs/part7b-triage-productivity.md`, and `docs/part7c-notifications.md`.
+`docs/part7b-triage-productivity.md`, `docs/part7c-notifications.md`, and
+`docs/part8-production-reliability.md`.

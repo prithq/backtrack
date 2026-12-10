@@ -20,10 +20,11 @@ import {
  * display snapshot. No GitHub payloads or secrets are stored.
  */
 
-type OutboxWriter = Pick<PrismaClient, "outboxEvent">;
+type OutboxWriter = Pick<PrismaClient, "outboxEvent" | "maintenanceAction">;
 
 const upsertNotificationEvent = async (
   client: OutboxWriter,
+  organizationId: string,
   dedupeKey: string,
   payload: unknown
 ): Promise<void> => {
@@ -31,6 +32,7 @@ const upsertNotificationEvent = async (
     where: { dedupeKey },
     create: {
       eventType: NOTIFICATION_OUTBOX_EVENT_TYPE,
+      organizationId,
       dedupeKey,
       payload: payload as never,
       status: "PENDING",
@@ -47,7 +49,12 @@ export const scheduleActionNotification = async (
   client: OutboxWriter,
   actionId: string
 ): Promise<void> => {
-  await upsertNotificationEvent(client, actionOutboxDedupeKey(actionId), {
+  const action = await client.maintenanceAction.findUnique({
+    where: { id: actionId },
+    select: { organizationId: true }
+  });
+  if (!action) return;
+  await upsertNotificationEvent(client, action.organizationId, actionOutboxDedupeKey(actionId), {
     kind: "action.completed",
     actionId
   });
@@ -59,6 +66,7 @@ export const scheduleGithubActivityNotification = async (
 ): Promise<void> => {
   await upsertNotificationEvent(
     client,
+    event.organizationId,
     githubOutboxDedupeKey(event.deliveryId, event.activity),
     event
   );
@@ -70,6 +78,7 @@ export const scheduleAttentionTransitionNotification = async (
 ): Promise<void> => {
   await upsertNotificationEvent(
     client,
+    event.organizationId,
     attentionOutboxDedupeKey(event.stateId, event.transition, event.transitionKey),
     event
   );

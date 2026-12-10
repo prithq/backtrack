@@ -97,24 +97,37 @@ export const actionsForPermissions = (
   }));
 };
 
-const isNotFound = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "status" in error &&
-  (error as { status?: unknown }).status === 404;
-
 const record = (value: unknown): Record<string, unknown> | null =>
   typeof value === "object" && value !== null
     ? (value as Record<string, unknown>)
     : null;
 
+const hasLogin = (value: unknown, login: string): boolean => {
+  const entries = Array.isArray(value) ? value : [];
+  return entries.some((entry) => {
+    const item = record(entry);
+    return typeof item?.login === "string" &&
+      item.login.toLowerCase() === login.toLowerCase();
+  });
+};
+
+const hasLabel = (value: unknown, label: string): boolean => {
+  const entries = Array.isArray(value) ? value : [];
+  return entries.some((entry) => {
+    const name = typeof entry === "string" ? entry : record(entry)?.name;
+    return typeof name === "string" && name.toLowerCase() === label.toLowerCase();
+  });
+};
+
 /**
  * Executes one action through an installation-scoped Octokit client.
  *
- * The function is idempotent for state changes: closing an already-closed
- * conversation is a successful no-op, as is assigning someone who is already
- * assigned or adding an existing label. Removing a label that is not attached
- * is also a no-op. Callers still record the attempt in the audit ledger.
+ * Every attempt reads the remote conversation before deciding whether a write
+ * is necessary. This is deliberately repeated by the retry wrapper: if GitHub
+ * applied a write but its response was lost, the next attempt observes the
+ * requested state and returns a reconciled no-op instead of issuing a blind
+ * duplicate write. The preflight read also validates issue/pull-request type
+ * for every action, including assignment and labels.
  */
 export const executeGitHubAction = async (
   octokit: InstallationOctokit,
@@ -122,12 +135,35 @@ export const executeGitHubAction = async (
 ): Promise<ActionExecutionResult> => {
   const { owner, repo, issueNumber, action } = input;
 
+  const current = await octokit.rest.issues.get({
+    owner,
+    repo,
+    issue_number: issueNumber
+  });
+
+  const currentState = current.data.state === "closed" ? "closed" : "open";
+  const isPull = Boolean(record(current.data)?.pull_request);
+
+  if (action.startsWith("pull.") && !isPull) {
+    throw new Error("The target is not a pull request");
+  }
+
+  if (action.startsWith("issue.") && isPull) {
+    throw new Error("The target is a pull request, not an issue");
+  }
+
   if (action === "issue.assign" || action === "issue.unassign") {
     if (!input.login) {
       throw new Error("assign/unassign requires a login");
     }
 
-    if (action === "issue.assign") {
+    const assigned = hasLogin(record(current.data)?.assignees, input.login);
+    const shouldAssign = action === "issue.assign";
+    if (assigned === shouldAssign) {
+      return { action, noop: true, login: input.login };
+    }
+
+    if (shouldAssign) {
       await octokit.rest.issues.addAssignees({
         owner,
         repo,
@@ -151,7 +187,13 @@ export const executeGitHubAction = async (
       throw new Error("label actions require a label name");
     }
 
-    if (action === "issue.add_label") {
+    const attached = hasLabel(record(current.data)?.labels, input.label);
+    const shouldAdd = action === "issue.add_label";
+    if (attached === shouldAdd) {
+      return { action, noop: true, label: input.label };
+    }
+
+    if (shouldAdd) {
       await octokit.rest.issues.addLabels({
         owner,
         repo,
@@ -161,49 +203,18 @@ export const executeGitHubAction = async (
       return { action, noop: false, label: input.label };
     }
 
-    // Confirm the conversation exists before treating a missing label as a
-    // harmless no-op. Otherwise a deleted issue would look like success.
-    await octokit.rest.issues.get({ owner, repo, issue_number: issueNumber });
-
-    try {
-      await octokit.rest.issues.removeLabel({
-        owner,
-        repo,
-        issue_number: issueNumber,
-        name: input.label
-      });
-      return { action, noop: false, label: input.label };
-    } catch (error) {
-      // GitHub returns 404 when the label is not attached. Treating that as a
-      // successful no-op keeps retries safe; the issue itself was already
-      // resolved and verified by the caller.
-      if (isNotFound(error)) {
-        return { action, noop: true, label: input.label };
-      }
-      throw error;
-    }
+    await octokit.rest.issues.removeLabel({
+      owner,
+      repo,
+      issue_number: issueNumber,
+      name: input.label
+    });
+    return { action, noop: false, label: input.label };
   }
 
   const desiredState: "open" | "closed" = action.endsWith(".close")
     ? "closed"
     : "open";
-
-  const current = await octokit.rest.issues.get({
-    owner,
-    repo,
-    issue_number: issueNumber
-  });
-
-  const currentState = current.data.state === "closed" ? "closed" : "open";
-  const isPull = Boolean(record(current.data)?.pull_request);
-
-  if (action.startsWith("pull.") && !isPull) {
-    throw new Error("The target is not a pull request");
-  }
-
-  if (action.startsWith("issue.") && isPull) {
-    throw new Error("The target is a pull request, not an issue");
-  }
 
   if (currentState === desiredState) {
     return { action, noop: true, state: desiredState };

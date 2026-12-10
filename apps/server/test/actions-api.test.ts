@@ -862,7 +862,7 @@ describeIntegration("write-safe triage api", () => {
       where: { id: createBody.data.id }
     });
     assert.equal(failed.status, "FAILED");
-    assert.equal(failed.errorCode, "GITHUB_TRANSIENT");
+    assert.equal(failed.errorCode, "GITHUB_OUTCOME_UNKNOWN");
   });
 
   it("detects a target changed after confirmation", async () => {
@@ -964,6 +964,51 @@ describeIntegration("write-safe triage api", () => {
         where: { idempotencyKey: { in: keys } }
       });
     }
+  });
+
+  it("does not let a stale worker overwrite a recovered action", async () => {
+    await modules.prisma.issue.update({
+      where: { id: issueId },
+      data: { state: "OPEN", remoteUpdatedAt: new Date() }
+    });
+    const action = await modules.prisma.maintenanceAction.create({
+      data: {
+        organizationId,
+        repositoryId,
+        actorUserId: session.userId,
+        action: "ISSUE_CLOSE",
+        targetType: "ISSUE",
+        targetIssueId: issueId,
+        targetNumber: 101,
+        targetTitle: "Fenced action",
+        targetHtmlUrl: "https://github.com/actions-org/actions-repo/issues/101",
+        targetStateAtRequest: "open",
+        idempotencyKey: uniqueId("fence"),
+        requestPayload: {},
+        status: "RUNNING",
+        startedAt: new Date(Date.now() - 300_000),
+        updatedAt: new Date(Date.now() - 300_000),
+        executionToken: "old-worker"
+      }
+    });
+    await modules.prisma.maintenanceAction.update({
+      where: { id: action.id },
+      data: { status: "RUNNING", executionToken: "new-worker" }
+    });
+
+    const { runActionJob } = await import("../../worker/src/processors/actions.processor.ts");
+    await runActionJob(
+      { data: { actionId: action.id }, attemptsMade: 0, opts: { attempts: 6 } } as never,
+      {
+        client: modules.prisma,
+        getInstallationOctokit: async () => ({}) as never,
+        runAction: async () => ({ action: "issue.close", noop: false, state: "closed" })
+      }
+    );
+    const row = await modules.prisma.maintenanceAction.findUniqueOrThrow({ where: { id: action.id } });
+    assert.equal(row.status, "RUNNING");
+    assert.equal(row.executionToken, "new-worker");
+    assert.equal(row.resultPayload, null);
   });
 
   it("enforces authentication and workspace membership", async () => {
