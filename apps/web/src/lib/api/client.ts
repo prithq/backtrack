@@ -16,6 +16,9 @@ import type {
   BulkResult,
   ContributorListItem,
   InstallStart,
+  InboxDeferInput,
+  InboxPage,
+  InboxSession,
   Installation,
   IssueListItem,
   MetricHistory,
@@ -114,6 +117,45 @@ export const api = {
 
   getWorkspace: (organizationId: string) =>
     apiFetch<Workspace>(workspacePath(organizationId)),
+
+  listInbox: (
+    organizationId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<InboxPage>(
+      `${workspacePath(organizationId)}/inbox${queryString(query)}`
+    ),
+
+  getInboxSession: (organizationId: string, since: string) =>
+    apiFetch<InboxSession>(
+      `${workspacePath(organizationId)}/inbox/session${queryString({ since })}`
+    ),
+
+  deferInboxItem: (
+    organizationId: string,
+    issueId: string,
+    input: InboxDeferInput
+  ) =>
+    apiFetch<{ id: string; state: "deferred"; deferUntil: string }>(
+      `${workspacePath(organizationId)}/inbox/items/${encodeURIComponent(issueId)}/defer`,
+      { method: "POST", body: input }
+    ),
+
+  dismissInboxItem: (
+    organizationId: string,
+    issueId: string,
+    input: { reason?: string } = {}
+  ) =>
+    apiFetch<{ id: string; state: "dismissed" }>(
+      `${workspacePath(organizationId)}/inbox/items/${encodeURIComponent(issueId)}/dismiss`,
+      { method: "POST", body: input }
+    ),
+
+  restoreInboxItem: (organizationId: string, issueId: string) =>
+    apiFetch<{ id: string; state: "active" }>(
+      `${workspacePath(organizationId)}/inbox/items/${encodeURIComponent(issueId)}`,
+      { method: "DELETE" }
+    ),
 
   listRepositories: (organizationId: string) =>
     apiFetch<Repository[]>(`${workspacePath(organizationId)}/repositories`),

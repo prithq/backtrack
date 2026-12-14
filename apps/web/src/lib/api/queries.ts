@@ -14,6 +14,7 @@ import type {
   ActionRecord,
   ActivityItem,
   ContributorListItem,
+  InboxPage,
   Installation,
   InstallationReconciliation,
   IntelligenceMetadata,
@@ -59,6 +60,16 @@ export const findWorkspaceBySlug = cache(async (slug: string): Promise<Workspace
 
 export const listRepositories = cache(async (organizationId: string): Promise<Repository[]> =>
   serverApiFetch<Repository[]>(`${workspacePath(organizationId)}/repositories`)
+);
+
+export const getInbox = cache(
+  async (
+    organizationId: string,
+    query: Record<string, QueryValue> = {}
+  ): Promise<InboxPage> =>
+    serverApiFetch<InboxPage>(
+      `${workspacePath(organizationId)}/inbox${queryString(query)}`
+    )
 );
 
 export const findRepositoryByName = cache(
