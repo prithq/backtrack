@@ -804,3 +804,108 @@ export interface NotificationDismissResult {
   dismissedAt: string;
   unreadCount: number;
 }
+
+// ---------------------------------------------------------------------------
+// Maintenance inbox
+//
+// The inbox is a server-owned reading. The client never computes priority or
+// authorization; it only renders the items, filter state, and personal workflow.
+// ---------------------------------------------------------------------------
+
+export type InboxSection = "needs_attention" | "up_next" | "watch";
+export type InboxWorkflowState = "active" | "deferred" | "dismissed";
+export type InboxItemKind = "issue" | "pull";
+
+export interface InboxItemReason extends AttentionReason {
+  severity: AttentionSeverity;
+}
+
+export interface InboxItem {
+  id: string;
+  kind: InboxItemKind;
+  number: number;
+  title: string;
+  htmlUrl: string;
+  repository: {
+    id: string;
+    name: string;
+    fullName: string;
+    availability: RepositoryAvailability;
+    isActive: boolean;
+    isArchived: boolean;
+    installationStatus: string;
+  };
+  section: InboxSection;
+  severity: AttentionSeverity;
+  reason: AttentionReason;
+  reasons: InboxItemReason[];
+  ageDays: number;
+  assignee: string | null;
+  assignees: string[];
+  labels: string[];
+  state: "open" | "closed" | "merged";
+  remoteUpdatedAt: string;
+  suggestedAction: {
+    code: string;
+    label: string;
+    href: string | null;
+  };
+  workflow: {
+    state: InboxWorkflowState;
+    deferUntil: string | null;
+    dismissedReason: string | null;
+    updatedAt: string | null;
+  };
+}
+
+export interface InboxSummary {
+  totalActive: number;
+  needsAttention: number;
+  upNext: number;
+  watch: number;
+  deferred: number;
+  dismissed: number;
+}
+
+export interface InboxPage {
+  organizationId: string;
+  generatedAt: string;
+  items: InboxItem[];
+  nextCursor: string | null;
+  summary: InboxSummary;
+  summaryComplete: boolean;
+  capabilities: Record<string, ActionCapabilities>;
+  repositories: {
+    id: string;
+    name: string;
+    fullName: string;
+    isActive: boolean;
+    availability: RepositoryAvailability;
+  }[];
+  scan: {
+    repositoriesScanned: number;
+    issuesScanned: number;
+    pullsScanned: number;
+    truncated: boolean;
+  };
+  metadata: {
+    version: string;
+    ordering: string[];
+    limitations: string[];
+  };
+}
+
+export interface InboxSession {
+  since: string;
+  itemsReviewed: number;
+  actionsCompleted: number;
+  actionsPending: number;
+  actionsFailed: number;
+  itemsDeferred: number;
+  itemsDismissed: number;
+}
+
+export interface InboxDeferInput {
+  until: "later_today" | "tomorrow" | "next_week" | "custom";
+  date?: string;
+}

@@ -23,6 +23,17 @@ export function Topbar({
   const pathname = usePathname();
   const current = activeWorkspace(pathname, workspaces);
   const slug = current?.slug ?? null;
+  const section = pathname.includes("/inbox")
+    ? "Inbox"
+    : pathname.includes("/overview")
+      ? "Overview"
+      : pathname.includes("/repositories")
+        ? "Repositories"
+        : pathname.includes("/actions")
+          ? "Activity"
+          : pathname.includes("/settings")
+            ? "Settings"
+            : "Maintenance intelligence";
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-rule bg-paper">
@@ -40,7 +51,7 @@ export function Topbar({
           <span className="text-rule-strong" aria-hidden="true">
             /
           </span>
-          <span className="text-ink-muted">Maintenance intelligence</span>
+          <span className="text-ink-muted">{section}</span>
         </div>
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">

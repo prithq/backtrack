@@ -106,6 +106,12 @@ POST  /api/v1/workspaces/:organizationId/notifications/read-all
 PATCH /api/v1/workspaces/:organizationId/notifications/:notificationId/read
 DELETE /api/v1/workspaces/:organizationId/notifications/:notificationId
 
+GET    /api/v1/workspaces/:organizationId/inbox
+GET    /api/v1/workspaces/:organizationId/inbox/session?since=ISO
+POST   /api/v1/workspaces/:organizationId/inbox/items/:issueId/defer
+POST   /api/v1/workspaces/:organizationId/inbox/items/:issueId/dismiss
+DELETE /api/v1/workspaces/:organizationId/inbox/items/:issueId
+
 GET  /api/v1/workspaces/:organizationId/operations/status
 POST /api/v1/workspaces/:organizationId/operations/actions/:actionId/recover
 POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recover
@@ -125,7 +131,10 @@ notification model, durable event lifecycle, recipient selection, preference
 semantics, polling behavior, and security rules. See
 [`docs/part8-production-reliability.md`](./docs/part8-production-reliability.md)
 for ambiguous-write reconciliation, stale-worker fencing, protected recovery,
-operational status, and deployment procedures.
+operational status, and deployment procedures. See
+[`docs/part9-maintenance-inbox.md`](./docs/part9-maintenance-inbox.md) for the
+maintenance inbox reading, personal defer/dismiss state, session accounting,
+authorization, bounded scan, and migration.
 
 ## Checks
 
@@ -153,6 +162,7 @@ built-route smoke test.
 - [`docs/part7b-triage-productivity.md`](./docs/part7b-triage-productivity.md) — saved views, workspace history, completion watcher, bulk triage
 - [`docs/part7c-notifications.md`](./docs/part7c-notifications.md) — notification model, event delivery, preferences, polling, security
 - [`docs/part8-production-reliability.md`](./docs/part8-production-reliability.md) — GitHub reconciliation, recovery API, observability, migration and rollback
+- [`docs/part9-maintenance-inbox.md`](./docs/part9-maintenance-inbox.md) — inbox API, deterministic ordering, personal workflow, session accounting, and design tokens
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
@@ -163,11 +173,18 @@ and pull-request close/reopen through a confirmed, idempotent, audited action
 queue. The GitHub App must be granted **Issues: Read and write** for actions;
 without it, all actions are shown as unavailable.
 
+The maintenance inbox is now the landing experience in each workspace. It
+unifies the deterministic attention reading into one prioritized list, with a
+progressive detail drawer, personal defer/dismiss state, and a refresh-safe
+maintenance session. Deferring or dismissing never changes GitHub. The inbox
+does not add AI ranking or new signals.
+
 Saved, shareable triage views, workspace action history, a refresh-safe action
 watcher, and bulk issue triage are implemented. In-app notifications cover
 action completions, opt-in GitHub activity, and high-severity attention
 transitions. The next phase is review-action and merge ownership, plus bulk
 retry/export refinements. Before deploying, follow the migration procedures in
 `docs/part6-backend-intelligence.md`, `docs/part7-safe-triage.md`,
-`docs/part7b-triage-productivity.md`, `docs/part7c-notifications.md`, and
-`docs/part8-production-reliability.md`.
+`docs/part7b-triage-productivity.md`, `docs/part7c-notifications.md`,
+`docs/part8-production-reliability.md`, and
+`docs/part9-maintenance-inbox.md`.

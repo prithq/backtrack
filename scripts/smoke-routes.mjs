@@ -51,6 +51,12 @@ const main = async () => {
     `/harbor-labs expected 307, got ${workspace.status}`
   );
 
+  const inbox = await fetch(`${base}/harbor-labs/inbox`, { redirect: "manual" });
+  assert(
+    inbox.status === 307,
+    `/harbor-labs/inbox should require a session (got ${inbox.status})`
+  );
+
   const missing = await fetch(`${base}/does-not-exist`, { redirect: "manual" });
   assert(
     missing.status === 307,

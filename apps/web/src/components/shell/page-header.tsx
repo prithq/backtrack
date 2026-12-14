@@ -26,7 +26,7 @@ export function PageHeader({
   children
 }: PageHeaderProps) {
   return (
-    <header className="enter pt-6 sm:pt-8">
+    <header className="enter relative z-20 pt-6 sm:pt-8">
       <nav aria-label="Breadcrumb">
         <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-2xs text-ink-muted">
           {breadcrumbs.map((crumb, index) => {
@@ -61,7 +61,7 @@ export function PageHeader({
 
       <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink sm:text-[28px] sm:leading-8">
+          <h1 className="font-display text-[30px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[34px]">
             {title}
           </h1>
           {description ? (

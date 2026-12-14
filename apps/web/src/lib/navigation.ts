@@ -11,6 +11,8 @@ export interface NavItem {
 
 export const route = {
   workspace: (slug: string) => `/${slug}`,
+  inbox: (slug: string) => `/${slug}/inbox`,
+  overview: (slug: string) => `/${slug}/overview`,
   repositories: (slug: string) => `/${slug}/repositories`,
   repository: (slug: string, repo: string) => `/${slug}/repositories/${repo}`,
   health: (slug: string, repo: string) => `/${slug}/repositories/${repo}/health`,
@@ -32,27 +34,20 @@ export const route = {
   onboarding: () => "/onboarding"
 } as const;
 
+/**
+ * Four destinations, one reading priority. Issues, pull requests, saved views,
+ * contributors, and insights remain available from the overview and repository
+ * pages; they are evidence, not primary navigation.
+ */
 export const workspaceNav = (slug: string): { label: string; items: NavItem[] }[] => [
   {
     label: "Workspace",
     items: [
-      { label: "Overview", href: route.workspace(slug), icon: "overview", exact: true },
-      { label: "Repositories", href: route.repositories(slug), icon: "repositories" }
+      { label: "Inbox", href: route.inbox(slug), icon: "inbox" },
+      { label: "Overview", href: route.overview(slug), icon: "overview" },
+      { label: "Repositories", href: route.repositories(slug), icon: "repositories" },
+      { label: "Activity", href: route.actions(slug), icon: "activity" }
     ]
-  },
-  {
-    label: "Triage",
-    items: [
-      { label: "Issues", href: route.issues(slug), icon: "issues" },
-      { label: "Pull requests", href: route.pulls(slug), icon: "pulls" },
-      { label: "Saved views", href: route.savedViews(slug), icon: "filter" },
-      { label: "Action history", href: route.actions(slug), icon: "activity" },
-      { label: "Contributors", href: route.contributors(slug), icon: "contributors" }
-    ]
-  },
-  {
-    label: "Intelligence",
-    items: [{ label: "Maintenance insights", href: route.insights(slug), icon: "insights" }]
   }
 ];
 

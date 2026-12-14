@@ -74,9 +74,10 @@ Avoid in the primary interface: pipeline, outbox, reconciliation, worker, job, p
 
 ## Surfaces and modes
 
-- **Operate** is the dominant mode: overview, repositories, health, issues, pull requests, contributors, settings. Precision, scanability, and predictable navigation outrank expression.
-- **Read** applies to the health report and insight summaries: structure for comprehension, with a typographic reading experience worth staying in.
+- **Operate** is the dominant mode: the maintenance inbox, workspace overview, repositories, activity, and settings. Precision, scanability, and predictable navigation outrank expression.
+- **Read** applies to the inbox detail drawer and the health report: structure for comprehension, with a typographic reading experience worth staying in.
 - **Persuade** is not part of this phase. No marketing site, pricing page, or sign-up flow is designed yet.
+- Backtrack is not a GitHub client. Repository issues, pull requests, reviews, contributors, and labels are evidence for the inbox, not screens to reproduce in full.
 
 ## Constraints
 
@@ -87,11 +88,20 @@ Avoid in the primary interface: pipeline, outbox, reconciliation, worker, job, p
 
 ## Current phase
 
-The frontend is wired to the authenticated API, and the backend now owns the
+The maintenance inbox is the primary product experience. It presents a bounded,
+deterministically ordered reading of open conversations, one factual reason per
+item, and one next step. A maintainer can inspect evidence progressively, act
+through the existing confirmed/audited GitHub action flow, or defer and dismiss
+the item personally without changing GitHub. A refresh-safe maintenance session
+reports reviewed work, successful actions, deferrals, dismissals, and remaining
+items; queued or failed writes are never counted as completed.
+
+The frontend is wired to the authenticated API, and the backend owns the
 deterministic maintenance index and attention ledger. Health responses include
 formula metadata, components, evidence, history, confidence, and explicit
 warnings for missing, stale, paused, and empty states. Attention responses
 include structured reasons, severity, matched rules, and deterministic ordering.
+The inbox reuses this reading rather than building a second intelligence engine.
 
 Installation reconciliation has a read-only report and a safe apply route.
 Repository metadata is never deleted; repositories that disappear from GitHub
