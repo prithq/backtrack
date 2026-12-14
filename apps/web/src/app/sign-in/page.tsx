@@ -19,7 +19,7 @@ export default async function SignInPage() {
         <Wordmark />
         <div className="mt-auto max-w-[46ch] pb-8">
           <p className="font-mono text-2xs text-ink-muted">Maintenance intelligence</p>
-          <h2 className="mt-4 text-4xl font-semibold tracking-[-0.035em] text-ink">
+          <h2 className="mt-4 font-display text-4xl font-medium tracking-[-0.02em] text-ink">
             What needs you next?
           </h2>
           <p className="mt-4 text-sm leading-6 text-ink-soft">

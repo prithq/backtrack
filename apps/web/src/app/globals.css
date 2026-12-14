@@ -1,63 +1,62 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------------------
-   Backtrack design tokens — Part 5 direction
-   Light-first, neutral surfaces, functional colour. Mirrored in /DESIGN.md.
-   Old token names are retained so existing components migrate without a
-   parallel visual language; their values are the new system.
+   Backtrack design tokens — Stage 9 direction
+   A warm neutral canvas, graphite text, and one restrained pine accent. Colour
+   is reserved for meaning: urgency, failure, success, and focus. Old token
+   names are retained so existing components inherit the new system without a
+   parallel visual language.
    ------------------------------------------------------------------------- */
 
 @theme {
   /* Surfaces */
   --color-paper: #ffffff;
   --color-paper-raised: #ffffff;
-  --color-paper-sunk: #f6f8fa;
-  --color-paper-inset: #eaeef2;
-  --color-rule: #d1d9e0;
-  --color-rule-soft: #e6eaef;
-  --color-rule-strong: #afb8c1;
+  --color-paper-sunk: #f6f3ed;
+  --color-paper-inset: #ece7dd;
+  --color-rule: #e3ddd1;
+  --color-rule-soft: #efeae1;
+  --color-rule-strong: #c7c0b2;
 
   /* Text */
-  --color-ink: #1f2328;
-  --color-ink-soft: #424a53;
-  --color-ink-muted: #656d76;
-  --color-ink-faint: #8c959f;
+  --color-ink: #191b1d;
+  --color-ink-soft: #3f4448;
+  --color-ink-muted: #686e72;
+  --color-ink-faint: #8f9598;
   --color-ink-invert: #ffffff;
 
-  /* Legacy aliases used by the shell. The rail is now a light neutral. */
-  --color-spine: #f6f8fa;
+  /* Legacy aliases used by the shell. The rail is the warm sunken surface. */
+  --color-spine: #f6f3ed;
   --color-spine-raised: #ffffff;
-  --color-spine-rule: #d1d9e0;
+  --color-spine-rule: #e3ddd1;
 
-  /* Functional colour */
-  --color-blue: #0969da;
-  --color-blue-deep: #0757ba;
-  --color-blue-soft: #ddf4ff;
-  --color-blue-muted: #54aeff;
+  /* Functional colour. `blue` is the historical token for the single accent. */
+  --color-blue: #1f5a4e;
+  --color-blue-deep: #16453b;
+  --color-blue-soft: #e7f0ec;
+  --color-blue-muted: #7eab9e;
 
-  --color-green: #1f883d;
-  --color-green-deep: #1a7f37;
-  --color-green-soft: #dafbe1;
-  --color-green-bright: #2da44e;
+  --color-green: #237a4b;
+  --color-green-deep: #1c6840;
+  --color-green-soft: #e7f4ec;
+  --color-green-bright: #2d9861;
 
-  --color-amber: #9a6700;
-  --color-amber-soft: #fff8c5;
-  --color-amber-strong: #bf8700;
+  --color-amber: #8a5a00;
+  --color-amber-soft: #fbf3dc;
+  --color-amber-strong: #a86e00;
 
-  --color-rust: #cf222e;
-  --color-rust-soft: #ffebe9;
+  --color-rust: #b3261e;
+  --color-rust-soft: #fbeceb;
 
-  --color-purple: #8250df;
-  --color-purple-soft: #fbefff;
-  --color-purple-strong: #a475f9;
+  --color-purple: #6a4f8a;
+  --color-purple-soft: #f3eefa;
+  --color-purple-strong: #8a6cae;
 
-  /* Type: system sans for the interface, system mono for identifiers. */
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji",
-    "Segoe UI Emoji";
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
-  --font-display: var(--font-sans);
+  /* Type: Instrument Sans for the interface, Newsreader for page titles,
+     IBM Plex Mono for identifiers. */
+  --font-sans: var(--font-instrument), "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-plex-mono), SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: var(--font-newsreader), "Iowan Old Style", Georgia, serif;
 
   --text-2xs: 0.75rem;
   --text-xs: 0.8125rem;
@@ -225,6 +224,36 @@
     border-color: var(--color-blue);
     outline: 2px solid var(--color-blue-soft);
     outline-offset: 0;
+  }
+
+  .menu-panel {
+    position: absolute;
+    z-index: 50;
+    margin-top: 0.375rem;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-md);
+    background-color: var(--color-paper);
+    padding: 0.25rem;
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .menu-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-xs);
+    padding: 0.45rem 0.6rem;
+    text-align: left;
+    font-size: var(--text-xs);
+    color: var(--color-ink-soft);
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .menu-item:hover,
+  .menu-item:focus-visible {
+    background-color: var(--color-paper-sunk);
+    color: var(--color-ink);
   }
 }
 
