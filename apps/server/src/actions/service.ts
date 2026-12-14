@@ -280,17 +280,21 @@ const repositoryUnavailableReason = (repository: {
   return null;
 };
 
-export const getActionCapabilities = async (
-  request: Request,
-  organizationId: string,
-  repositoryId: string
-): Promise<ActionCapabilitiesDto> => {
-  const { repository } = await loadRepositoryForActions(
-    request,
-    organizationId,
-    repositoryId
-  );
-  const permissions = await ensurePermissions(repository);
+export const buildActionCapabilities = (
+  repository: {
+    id: string;
+    name: string;
+    fullName: string;
+    availability: string;
+    isArchived: boolean;
+    installation: {
+      status: string;
+      deletedAt: Date | null;
+      permissionsUpdatedAt: Date | null;
+    };
+  },
+  permissions: { permissions: InstallationPermissions | null; updatedAt: Date | null; stale: boolean }
+): ActionCapabilitiesDto => {
   const blocked = repositoryUnavailableReason(repository);
   const caps = actionsForPermissions(permissions.permissions);
 
@@ -319,6 +323,20 @@ export const getActionCapabilities = async (
       };
     })
   };
+};
+
+export const getActionCapabilities = async (
+  request: Request,
+  organizationId: string,
+  repositoryId: string
+): Promise<ActionCapabilitiesDto> => {
+  const { repository } = await loadRepositoryForActions(
+    request,
+    organizationId,
+    repositoryId
+  );
+  const permissions = await ensurePermissions(repository);
+  return buildActionCapabilities(repository, permissions);
 };
 
 const actionTarget = async (

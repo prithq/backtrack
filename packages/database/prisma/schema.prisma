@@ -35,6 +35,7 @@ model User {
   savedViewDefaults      SavedViewDefault[]
   notifications          Notification[]            @relation("NotificationRecipient")
   notificationPreferences NotificationPreference[]
+  inboxItemStates       InboxItemState[]
 
   @@unique([email])
   @@map("user")
@@ -105,6 +106,7 @@ model Organization {
   notifications          Notification[]
   notificationPreferences NotificationPreference[]
   attentionNotificationStates AttentionNotificationState[]
+  inboxItemStates       InboxItemState[]
 
   installations      GitHubInstallation[]
   installationStates GitHubInstallationState[]
@@ -266,6 +268,7 @@ model Repository {
   savedViews                SavedView[]
   notifications             Notification[]
   attentionNotificationStates AttentionNotificationState[]
+  inboxItemStates           InboxItemState[]
 
   @@unique([organizationId, githubRepositoryId])
   @@unique([id, organizationId])
@@ -573,11 +576,13 @@ model Issue {
   pullRequest PullRequest?
   notifications Notification[]
   attentionNotificationStates AttentionNotificationState[]
+  inboxItemStates InboxItemState[]
 
   // A conversation is identified by its repository-scoped number. Issues and
   // pull requests share one number sequence on GitHub, so this is the only key
   // that can never split a PR from its issue-backed row.
   @@unique([repositoryId, number])
+  @@unique([id, organizationId])
   @@index([organizationId, repositoryId, state])
   @@index([repositoryId, remoteUpdatedAt])
   @@index([authorId])
@@ -1164,4 +1169,44 @@ model AttentionNotificationState {
   @@index([repositoryId, active])
   @@index([issueId])
   @@map("attention_notification_state")
+}
+
+// ---------------------------------------------------------------------------
+// Stage 9: personal maintenance-inbox workflow
+//
+// Only a member's personal defer/dismiss decision is stored. GitHub content,
+// attention reasons, session progress and action state remain derived from
+// their authoritative rows. Composite foreign keys preserve tenant isolation,
+// and the unique key keeps one decision per member and conversation.
+// ---------------------------------------------------------------------------
+
+enum InboxItemWorkflowState {
+  DEFERRED
+  DISMISSED
+}
+
+model InboxItemState {
+  id             String                  @id @default(cuid())
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repositoryId   String
+  repository     Repository              @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  issueId        String
+  issue          Issue                   @relation(fields: [issueId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  state          InboxItemWorkflowState
+  deferUntil     DateTime?
+  dismissedReason String?
+  /// Severity and matched primary reason when the decision was recorded.
+  dismissedSeverity String?
+  dismissedReasonCode String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@unique([organizationId, userId, issueId])
+  @@index([organizationId, userId, state, deferUntil])
+  @@index([repositoryId])
+  @@index([issueId])
+  @@map("inbox_item_state")
 }
