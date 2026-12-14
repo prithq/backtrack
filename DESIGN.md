@@ -1,11 +1,27 @@
 # Backtrack — Design System
 
-**Status:** Part 5 visual direction. This document supersedes the warm-paper / editorial direction recorded in the earlier Part 4 prototype. The application architecture, routes, API seams, and component boundaries from Part 4 are retained; the visual layer and shell are new.
+**Status:** Stage 9 direction. This document supersedes the Part 5 palette,
+typography, and primary-navigation structure. The application architecture,
+routes, API seams, and component boundaries are retained; the maintenance inbox
+is now the landing experience.
 
-The implementation pass of 23 Nov 2026 keeps this visual system and wires it to
-the authenticated API. Sign-in, workspace onboarding, real repository data,
-issues, pull requests, contributors, insights, and settings now exist. The
-"implemented today / planned" notes below describe the Part 5 baseline; see
+The implementation keeps the authenticated shell and existing evidence pages,
+but changes the product centre of gravity:
+
+- **Complexity behind the scenes, clarity on the screen.**
+- The inbox is the primary surface. It shows only actionable work, one factual
+  reason per item, and one next step.
+- The palette is a warm neutral canvas with graphite text and one restrained
+  pine accent. It is no longer GitHub-familiar blue/grey.
+- Instrument Sans carries the interface, Newsreader carries page titles, and
+  IBM Plex Mono carries identifiers. All are self-hosted.
+- Primary navigation is four destinations: Inbox, Overview, Repositories,
+  Activity. Settings lives in the shell footer. Issues, pull requests, saved
+  views, contributors, and insights remain reachable as evidence.
+
+See [`docs/part9-maintenance-inbox.md`](./docs/part9-maintenance-inbox.md) for
+the inbox architecture, API, workflow state, session accounting, and tests. The
+"implemented today / planned" notes below describe the retained baseline; see
 [`docs/FRONTEND_IMPLEMENTATION_AUDIT.md`](./docs/FRONTEND_IMPLEMENTATION_AUDIT.md)
 for the current status and remaining limitations.
 
@@ -113,52 +129,52 @@ What changed?      sync state and annotations
 | Token | Value | Role |
 | --- | --- | --- |
 | `paper` | `#FFFFFF` | Default application surface. |
-| `paper-sunk` | `#F6F8FA` | Sidebar, table hover, quiet fills. |
-| `paper-inset` | `#EAEEF2` | Active navigation, tracks, skeletons. |
-| `rule` | `#D1D9E0` | Default 1px hairline. |
-| `rule-soft` | `#E6EAEF` | Secondary row rules. |
-| `rule-strong` | `#AFB8C1` | Control boundaries and hover borders. |
-| `ink` | `#1F2328` | Primary text. |
-| `ink-soft` | `#424A53` | Body and secondary text. |
-| `ink-muted` | `#656D76` | Metadata, labels, captions. |
-| `ink-faint` | `#8C959F` | Dots and non-text marks only. |
+| `paper-sunk` | `#F6F3ED` | Sidebar, table hover, warm canvas. |
+| `paper-inset` | `#ECE7DD` | Active navigation, tracks, skeletons. |
+| `rule` | `#E3DDD1` | Default 1px hairline. |
+| `rule-soft` | `#EFEAE1` | Secondary row rules. |
+| `rule-strong` | `#C7C0B2` | Control boundaries and hover borders. |
+| `ink` | `#191B1D` | Primary text. |
+| `ink-soft` | `#3F4448` | Body and secondary text. |
+| `ink-muted` | `#686E72` | Metadata, labels, captions. |
+| `ink-faint` | `#8F9598` | Dots and non-text marks only. |
 | `ink-invert` | `#FFFFFF` | Text on ink/blue fills. |
 
 ### Functional colour
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `blue` | `#0969DA` | Primary action, links, focus, active tab. |
-| `blue-deep` | `#0757BA` | Primary hover/pressed. |
-| `blue-soft` | `#DDF4FF` | Informational tint. |
-| `green` | `#1F883D` | Healthy state, success, resolved work. |
-| `green-deep` | `#1A7F37` | Green text on soft green. |
-| `green-soft` | `#DAFBE1` | Success tint. |
-| `amber` | `#9A6700` | Work that needs a maintainer decision. |
-| `amber-soft` | `#FFF8C5` | Attention tint. |
-| `rust` | `#CF222E` | Failure and destructive action only. |
-| `rust-soft` | `#FFEBE9` | Failure tint. |
-| `purple` | `#8250DF` | Review load and planned intelligence surfaces. |
-| `purple-soft` | `#FBEFFF` | Purple tint. |
+| `blue` | `#1F5A4E` | The single pine accent: action, links, focus, active tab. |
+| `blue-deep` | `#16453B` | Accent hover/pressed. |
+| `blue-soft` | `#E7F0EC` | Informational tint. |
+| `green` | `#237A4B` | Healthy state, success, resolved work. |
+| `green-deep` | `#1C6840` | Green text on soft green. |
+| `green-soft` | `#E7F4EC` | Success tint. |
+| `amber` | `#8A5A00` | Work that needs a maintainer decision. |
+| `amber-soft` | `#FBF3DC` | Attention tint. |
+| `rust` | `#B3261E` | Failure and destructive action only. |
+| `rust-soft` | `#FBECEB` | Failure tint. |
+| `purple` | `#6A4F8A` | Review load and planned intelligence surfaces. |
+| `purple-soft` | `#F3EEFA` | Purple tint. |
 
 ### Contrast (computed)
 
 | Pair | Ratio | Result |
 | --- | --- | --- |
-| ink on white | 15.80:1 | AAA |
-| ink-soft on white | 8.99:1 | AAA |
-| ink-muted on white | 5.25:1 | AA |
-| blue on white | 5.19:1 | AA |
-| green on white | 4.52:1 | AA |
-| amber on white | 4.87:1 | AA |
-| rust on white | 5.36:1 | AA |
-| purple on white | 5.05:1 | AA |
-| white on blue | 5.19:1 | AA |
-| white on rust | 5.36:1 | AA |
-| green-deep on green-soft | 4.56:1 | AA |
-| amber on amber-soft | 4.52:1 | AA |
-| blue-deep on blue-soft | 5.99:1 | AA |
-| purple on purple-soft | 4.54:1 | AA |
+| ink on white | 17.27:1 | AAA |
+| ink-soft on white | 9.85:1 | AAA |
+| ink-muted on white | 5.17:1 | AA |
+| blue on white | 7.98:1 | AAA |
+| green on white | 5.31:1 | AA |
+| amber on white | 5.93:1 | AA |
+| rust on white | 6.54:1 | AA |
+| purple on white | 6.78:1 | AA |
+| white on blue | 7.98:1 | AAA |
+| white on rust | 6.54:1 | AA |
+| green-deep on green-soft | 5.98:1 | AA |
+| amber on amber-soft | 5.35:1 | AA |
+| blue-deep on blue-soft | 9.28:1 | AAA |
+| purple on purple-soft | 5.95:1 | AA |
 
 `ink-faint` is never used for normal text. Status is always text plus a dot or badge; colour is never the only carrier.
 
@@ -178,10 +194,13 @@ What changed?      sync state and annotations
 
 | Role | Family | Notes |
 | --- | --- | --- |
-| Interface and headings | System sans: `ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif` | Familiar, fast, no network request, consistent with developer tools. |
-| Identifiers | System mono: `ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace` | Repository handles, issue numbers, branches, SHAs. Not decorative. |
+| Interface and body | Instrument Sans (self-hosted variable) | Authored, neutral, and quieter than a system stack at the same size. |
+| Page titles | Newsreader (self-hosted variable) | Used once per page at 30–34px. It gives the inbox and workspaces a distinct reading voice without oversized display type. |
+| Identifiers | IBM Plex Mono (self-hosted) | Repository handles, issue numbers, branches, SHAs. Not decorative. |
 
-No serif display face is used. The previous Newsreader/Instrument Sans direction is retired for this phase.
+The earlier system-sans-only rule is superseded. Body copy remains 14px minimum;
+metadata remains 12px minimum. Newsreader is never used for body copy, controls,
+or dense evidence tables.
 
 ### Scale
 
@@ -233,20 +252,19 @@ Spacing is the primary separator. Borders are secondary. A new card is added onl
 
 ```
 ┌──────────────────────┬──────────────────────────────────────────────┐
-│  Backtrack           │  top bar · 56px · context / sample / account │
+│  Backtrack           │  top bar · 56px · context / notifications / account │
 │  workspace switcher  ├──────────────────────────────────────────────┤
 │                      │                                              │
 │  Workspace           │  content · max 1280px · 16/24/32px gutters   │
-│  Overview            │                                              │
-│  Repositories        │  page header + tabs                          │
-│  Issues              │  vitals + health summary                     │
-│  Pull requests       │  attention ledger + evidence                 │
-│  Contributors        │                                              │
+│  Inbox               │                                              │
+│  Overview            │  inbox header + views + compact filter       │
+│  Repositories        │  prioritized list                             │
+│  Activity            │  detail drawer / evidence / actions           │
 │                      │                                              │
 │  Current repository  │                                              │
 │                      │                                              │
 │  Settings            │                                              │
-│  sample data status  │                                              │
+│  Interface states    │                                              │
 └──────────────────────┴──────────────────────────────────────────────┘
 ```
 
@@ -458,9 +476,12 @@ Rules:
 | Charts | `apps/web/src/components/charts/` |
 | Health summary / ruler | `apps/web/src/components/health/` |
 | Repository components | `apps/web/src/components/repository/` |
+| Inbox components | `apps/web/src/components/inbox/` |
+| Inbox helpers | `apps/web/src/lib/inbox.ts` |
 | Sample data (isolated) | `apps/web/src/lib/sample-data.ts` |
 | Route model | `apps/web/src/lib/navigation.ts` |
 | API client | `apps/web/src/lib/api/` |
+| Inbox architecture | `docs/part9-maintenance-inbox.md` |
 | Design proposal / audit | `docs/part5-design-direction.md` |
 
 ---
