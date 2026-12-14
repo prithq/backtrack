@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test --test-concurrency=1 test/*.test.ts",
     "test:integration": "REQUIRE_INTEGRATION=1 tsx --test --test-concurrency=1 test/*.test.ts",
-    "test:unit": "tsx --test --test-concurrency=1 test/webhook-signature.test.ts test/queue.test.ts test/intelligence-health.test.ts test/intelligence-attention.test.ts test/actions-policy.test.ts test/notifications-unit.test.ts",
+    "test:unit": "tsx --test --test-concurrency=1 test/webhook-signature.test.ts test/queue.test.ts test/intelligence-health.test.ts test/intelligence-attention.test.ts test/actions-policy.test.ts test/notifications-unit.test.ts test/inbox-ranking.test.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {
