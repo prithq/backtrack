@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Icon } from "@/components/icons";
+import { MaintenanceSignals } from "@/components/inbox/maintenance-signals";
 import { AttentionList } from "@/components/repository/attention-list";
 import { PortfolioList } from "@/components/repository/portfolio-list";
 import { MetaItem, PageHeader } from "@/components/shell/page-header";
@@ -10,7 +11,7 @@ import { Notice } from "@/components/ui/notice";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Status } from "@/components/ui/tag";
-import { findWorkspaceBySlug } from "@/lib/api/queries";
+import { findWorkspaceBySlug, getWorkspaceInsights } from "@/lib/api/queries";
 import { getWorkspaceDashboard } from "@/lib/dashboard";
 import { formatRelativeTime } from "@/lib/dates";
 import { route } from "@/lib/navigation";
@@ -27,7 +28,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 export default async function WorkspaceOverviewPage({ params }: { params: Promise<Params> }) {
   const { workspace: slug } = await params;
   const workspace = await resolveWorkspace(slug);
-  const dashboard = await getWorkspaceDashboard(workspace);
+  const [dashboard, insights] = await Promise.all([
+    getWorkspaceDashboard(workspace),
+    getWorkspaceInsights(workspace.id).catch(() => null)
+  ]);
   const counts = dashboard.attentionSummary;
   const activeInstallations = dashboard.installations.filter(
     (installation) => installation.status === "ACTIVE"
@@ -149,6 +153,8 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
               <PortfolioList repositories={dashboard.views} workspaceSlug={workspace.slug} />
             </div>
           </section>
+
+          <MaintenanceSignals insights={insights} workspaceSlug={workspace.slug} />
 
           <div className="mt-14 grid gap-12 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] xl:gap-16">
             <section aria-labelledby="attention-heading" className="min-w-0">

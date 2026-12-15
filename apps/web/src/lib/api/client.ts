@@ -20,6 +20,9 @@ import type {
   InboxPage,
   InboxSession,
   Installation,
+  IntelligenceDecision,
+  IntelligenceDecisionInput,
+  ItemIntelligence,
   IssueListItem,
   MetricHistory,
   MetricSnapshot,
@@ -41,7 +44,8 @@ import type {
   SavedViewVisibility,
   SyncRun,
   Workspace,
-  WorkspaceActionList
+  WorkspaceActionList,
+  WorkspaceInsights
 } from "./types";
 
 /**
@@ -129,6 +133,33 @@ export const api = {
   getInboxSession: (organizationId: string, since: string) =>
     apiFetch<InboxSession>(
       `${workspacePath(organizationId)}/inbox/session${queryString({ since })}`
+    ),
+
+  getItemIntelligence: (organizationId: string, issueId: string) =>
+    apiFetch<ItemIntelligence>(
+      `${workspacePath(organizationId)}/intelligence/items/${encodeURIComponent(issueId)}`
+    ),
+
+  createIntelligenceDecision: (
+    organizationId: string,
+    issueId: string,
+    idempotencyKey: string,
+    input: IntelligenceDecisionInput
+  ) =>
+    apiFetch<IntelligenceDecision>(
+      `${workspacePath(organizationId)}/intelligence/items/${encodeURIComponent(issueId)}/decisions`,
+      {
+        method: "POST",
+        body: input,
+        headers: { "Idempotency-Key": idempotencyKey }
+      }
+    ),
+
+  getWorkspaceInsights: (organizationId: string, repositoryId?: string) =>
+    apiFetch<WorkspaceInsights>(
+      `${workspacePath(organizationId)}/intelligence/insights${queryString({
+        repositoryId
+      })}`
     ),
 
   deferInboxItem: (

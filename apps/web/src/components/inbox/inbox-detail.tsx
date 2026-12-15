@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActionMenu } from "@/components/actions/action-menu";
 import { Icon } from "@/components/icons";
 import { Tag } from "@/components/ui/tag";
+import { InboxIntelligence } from "./inbox-intelligence";
 import type { ActionCapabilities, InboxItem } from "@/lib/api/types";
 import { formatDateTime, formatShortDate, formatRelativeTime } from "@/lib/dates";
 import { severityLabel } from "@/lib/inbox";
@@ -197,6 +198,12 @@ export function InboxDetail({
               ) : null}
             </div>
           </section>
+
+          <InboxIntelligence
+            organizationId={organizationId}
+            issueId={item.id}
+            onDefer={() => onDefer("next_week")}
+          />
 
           <section aria-labelledby="inbox-context" className="mt-6">
             <h3 id="inbox-context" className="text-2xs font-semibold text-ink-muted">

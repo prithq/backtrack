@@ -14,6 +14,7 @@ import {
 import { actionsRouter } from "./routes/actions.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { inboxRouter } from "./routes/inbox.routes.js";
+import { evidenceRouter } from "./routes/intelligence-evidence.routes.js";
 import { intelligenceRouter } from "./routes/intelligence.routes.js";
 import { notificationsRouter } from "./routes/notifications.routes.js";
 import { operationsRouter } from "./routes/operations.routes.js";
@@ -49,6 +50,7 @@ app.use(express.json({ limit: "1mb" }));
 app.use("/api/v1/health", healthRouter);
 app.use("/api/v1/workspaces", workspaceRouter);
 app.use("/api/v1/workspaces", intelligenceRouter);
+app.use("/api/v1/workspaces", evidenceRouter);
 app.use("/api/v1/workspaces", inboxRouter);
 app.use("/api/v1/workspaces", actionsRouter);
 app.use("/api/v1/workspaces", savedViewsRouter);

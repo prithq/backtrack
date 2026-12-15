@@ -42,7 +42,8 @@ Primary context: a maintainer on a laptop, between other work, with a specific r
 
 - Not a code review tool. It surfaces review load; it does not replace review.
 - Not a project-management suite. No sprints, boards, or roadmaps.
-- Not an AI summariser today. Metrics and attention items are deterministic and derived from persisted GitHub data. AI-assisted triage, summaries, and insights are **planned**, but no AI endpoint exists in the backend and no generated commentary is presented as live.
+- Not an AI summariser today. Metrics, attention items, and Stage 10 evidence findings are deterministic and derived from persisted GitHub data. AI-assisted triage, summaries, and insights remain **planned**, but no AI endpoint exists in the backend and no generated commentary is presented as live.
+- Not a contributor scoring or reputation system. Stage 10 findings describe context, relationships, and waiting states, not the quality or worth of a person.
 - Not a code-quality or security scanner. The health index explicitly does not measure those.
 - Not a social network for maintainers.
 - Not a general-purpose GitHub client. Read and triage first; write actions must be explicit and confirmed.
@@ -102,6 +103,14 @@ formula metadata, components, evidence, history, confidence, and explicit
 warnings for missing, stale, paused, and empty states. Attention responses
 include structured reasons, severity, matched rules, and deterministic ordering.
 The inbox reuses this reading rather than building a second intelligence engine.
+
+Stage 10 adds an evidence layer for contribution context, bounded relationship
+suggestions, context-aware waiting states, and operational contributor/review
+insights. Every finding shows its evidence and distinguishes observed facts,
+deterministic rule results, and inferences. Maintainers can dismiss, confirm, or
+correct a finding; decisions are append-only, tenant-scoped, and never mutate
+GitHub. The system does not use AI, contributor scores, account age, popularity,
+or automatic contribution actions.
 
 Installation reconciliation has a read-only report and a safe apply route.
 Repository metadata is never deleted; repositories that disappear from GitHub

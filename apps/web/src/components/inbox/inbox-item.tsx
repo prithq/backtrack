@@ -30,14 +30,34 @@ export function InboxItemRow({
     event.currentTarget.closest("details")?.removeAttribute("open");
   };
 
+  // When the context-aware reading knows who is waiting, let that lead the row.
+  // The original attention reason remains in the detail drawer.
+  const waitingSignal =
+    item.workflow.state === "active"
+      ? item.signals.find((signal) =>
+          [
+            "waiting_for_maintainer",
+            "waiting_for_contributor",
+            "waiting_for_review",
+            "awaiting_information",
+            "blocked"
+          ].includes(signal.kind)
+        )
+      : undefined;
+
   const meta =
     item.workflow.state === "deferred" && item.workflow.deferUntil
       ? `Deferred until ${formatShortDate(item.workflow.deferUntil)}`
       : item.workflow.state === "dismissed"
         ? `Dismissed${item.workflow.dismissedReason ? ` · ${item.workflow.dismissedReason}` : ""}`
-        : item.reason.message;
+        : waitingSignal?.label ?? item.reason.message;
 
-  const showAge = item.workflow.state === "active" && !/\d/.test(item.reason.message);
+  const showAge =
+    item.workflow.state === "active" &&
+    (Boolean(waitingSignal) || !/\d/.test(item.reason.message));
+  const otherSignals = item.signals.filter(
+    (signal) => signal.kind !== waitingSignal?.kind
+  );
 
   return (
     <li className="group relative border-b border-rule last:border-b-0">
@@ -84,6 +104,21 @@ export function InboxItemRow({
               </>
             ) : null}
           </p>
+
+          {otherSignals.length > 0 ? (
+            <p className="mt-0.5 text-2xs leading-5 text-ink-muted">
+              {otherSignals.map((signal, index) => (
+                <span key={signal.kind}>
+                  {index > 0 ? (
+                    <span className="text-ink-faint" aria-hidden="true">
+                      {" · "}
+                    </span>
+                  ) : null}
+                  {signal.label}
+                </span>
+              ))}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 pt-0.5">

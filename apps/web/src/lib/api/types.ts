@@ -850,12 +850,275 @@ export interface InboxItem {
     label: string;
     href: string | null;
   };
+  signals: InboxSignal[];
   workflow: {
     state: InboxWorkflowState;
     deferUntil: string | null;
     dismissedReason: string | null;
     updatedAt: string | null;
   };
+}
+
+export type IntelligenceConfidence = "high" | "moderate" | "low";
+export type IntelligenceCertainty = "observed" | "deterministic" | "inference";
+
+export type InboxSignalKind =
+  | "needs_context"
+  | "first_contribution"
+  | "waiting_for_maintainer"
+  | "waiting_for_contributor"
+  | "waiting_for_review"
+  | "awaiting_information"
+  | "blocked"
+  | "exempt";
+
+export interface InboxSignal {
+  kind: InboxSignalKind;
+  label: string;
+  confidence: IntelligenceConfidence;
+}
+
+export interface IntelligenceEvidence {
+  label: string;
+  detail: string;
+  source:
+    | "issue"
+    | "pull_request"
+    | "comment"
+    | "review"
+    | "repository"
+    | "derived"
+    | "decision";
+}
+
+export interface QualityFinding {
+  code: string;
+  title: string;
+  summary: string;
+  whyItMatters: string;
+  suggestedAction: string;
+  evidence: IntelligenceEvidence[];
+  confidence: IntelligenceConfidence;
+  certainty: IntelligenceCertainty;
+  status: "open" | "dismissed" | "not_applicable";
+  reconsidered: boolean;
+  evidenceSignature: string;
+  canFeedback: boolean;
+}
+
+export interface QualityAssessment {
+  status:
+    | "ready_for_review"
+    | "missing_context"
+    | "needs_clarification"
+    | "insufficient_information"
+    | "unknown";
+  summary: string;
+  issueType:
+    | "bug"
+    | "enhancement"
+    | "documentation"
+    | "question"
+    | "security"
+    | "unknown";
+  isDraft: boolean;
+  typeEvidence: IntelligenceEvidence[];
+  findings: QualityFinding[];
+  dismissedCount: number;
+  limitations: string[];
+}
+
+export type RelationshipType =
+  | "potential_duplicate"
+  | "same_underlying_bug"
+  | "related"
+  | "possible_resolution"
+  | "follow_up";
+
+export interface RelationshipCandidate {
+  key: string;
+  type: RelationshipType;
+  candidate: {
+    id: string;
+    kind: "issue" | "pull";
+    number: number;
+    title: string;
+    state: string;
+    htmlUrl: string;
+    repository: { id: string; name: string; fullName: string };
+  };
+  summary: string;
+  evidence: IntelligenceEvidence[];
+  confidence: IntelligenceConfidence;
+  certainty: IntelligenceCertainty;
+  status: "suggested" | "confirmed_duplicate" | "related" | "dismissed";
+  reconsidered: boolean;
+  evidenceSignature: string;
+  canFeedback: boolean;
+}
+
+export type StalenessState =
+  | "waiting_for_maintainer"
+  | "waiting_for_contributor"
+  | "waiting_for_review"
+  | "blocked"
+  | "awaiting_information"
+  | "potentially_abandoned"
+  | "recently_active"
+  | "exempt"
+  | "resolved"
+  | "unknown";
+
+export interface StalenessAssessment {
+  state: StalenessState;
+  label: string;
+  summary: string;
+  confidence: IntelligenceConfidence;
+  certainty: IntelligenceCertainty;
+  waitingSinceDays: number | null;
+  lastEvent: {
+    at: string;
+    actorLogin: string | null;
+    kind: "created" | "comment" | "review" | "review_comment";
+    summary: string;
+  } | null;
+  lastResponse: {
+    at: string;
+    actorLogin: string | null;
+    kind: "created" | "comment" | "review" | "review_comment";
+    summary: string;
+  } | null;
+  exemption: { code: string; label: string; reason: string } | null;
+  evidence: IntelligenceEvidence[];
+  override: {
+    value: StalenessState | "auto";
+    note: string | null;
+    actor: { id: string; name: string | null } | null;
+    updatedAt: string;
+  } | null;
+  canOverride: boolean;
+}
+
+export interface ContributorContext {
+  author: { login: string; accountType: string } | null;
+  isFirstTimeContributor: boolean | null;
+  priorContributions: number | null;
+  firstResponseDays: number | null;
+  awaitingFirstResponse: boolean | null;
+  evidence: IntelligenceEvidence[];
+  limitations: string[];
+}
+
+export interface ReviewContext {
+  requestedReviewers: string[];
+  reviewState:
+    | "none"
+    | "pending"
+    | "approved"
+    | "changes_requested"
+    | "commented"
+    | "mixed";
+  reviewsCount: number;
+  firstReviewDays: number | null;
+  evidence: IntelligenceEvidence[];
+}
+
+export interface ItemIntelligence {
+  version: string;
+  generatedAt: string;
+  organizationId: string;
+  item: {
+    id: string;
+    kind: "issue" | "pull";
+    number: number;
+    title: string;
+    htmlUrl: string;
+    state: string;
+    repository: { id: string; name: string; fullName: string };
+  };
+  quality: QualityAssessment;
+  relationships: RelationshipCandidate[];
+  staleness: StalenessAssessment;
+  contributor: ContributorContext;
+  review: ReviewContext;
+  limitations: string[];
+}
+
+export type IntelligenceDecisionKind = "FINDING" | "RELATIONSHIP" | "STALENESS";
+
+export type IntelligenceDecisionValue =
+  | "DISMISSED"
+  | "NOT_APPLICABLE"
+  | "CONFIRMED_DUPLICATE"
+  | "RELATED"
+  | "EXEMPT"
+  | "BLOCKED"
+  | "WAITING_FOR_MAINTAINER"
+  | "WAITING_FOR_CONTRIBUTOR"
+  | "WAITING_FOR_REVIEW"
+  | "AWAITING_INFORMATION"
+  | "UNKNOWN"
+  | "AUTO";
+
+export interface IntelligenceDecisionInput {
+  kind: IntelligenceDecisionKind;
+  key: string;
+  relatedIssueId?: string;
+  value: IntelligenceDecisionValue;
+  note?: string;
+  evidenceSignature?: string;
+}
+
+export interface IntelligenceDecision {
+  id: string;
+  issueId: string;
+  relatedIssueId: string | null;
+  kind: IntelligenceDecisionKind;
+  key: string;
+  value: IntelligenceDecisionValue;
+  note: string | null;
+  evidenceSignature: string;
+  actorUserId: string;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export interface WorkspaceInsight {
+  type:
+    | "first_response"
+    | "review_bottleneck"
+    | "waiting_review"
+    | "missing_context"
+    | "unanswered_feedback";
+  title: string;
+  summary: string;
+  recommendation: string;
+  evidence: IntelligenceEvidence[];
+  confidence: IntelligenceConfidence;
+  certainty: IntelligenceCertainty;
+  count: number;
+  examples: {
+    id: string;
+    kind: "issue" | "pull";
+    number: number;
+    title: string;
+    repository: string;
+    htmlUrl: string;
+  }[];
+}
+
+export interface WorkspaceInsights {
+  version: string;
+  generatedAt: string;
+  organizationId: string;
+  repositoryId: string | null;
+  insights: WorkspaceInsight[];
+  scanned: {
+    openIssues: number;
+    openPullRequests: number;
+    truncated: boolean;
+  };
+  limitations: string[];
 }
 
 export interface InboxSummary {

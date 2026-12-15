@@ -44,6 +44,7 @@ const item = (overrides: Partial<InboxItem> = {}): InboxItem => ({
     label: "Review security issue",
     href: "https://github.com/peerflow/core/issues/118"
   },
+  signals: [],
   workflow: {
     state: "active",
     deferUntil: null,
@@ -78,6 +79,46 @@ describe("inbox view states", () => {
     assert.match(html, /Review security issue on GitHub/);
     assert.match(html, /More actions for issue 118/);
     assert.match(html, /Defer until tomorrow/);
+  });
+
+  it("renders quiet contextual signals without turning them into badges", () => {
+    const html = row(
+      item({
+        signals: [
+          { kind: "needs_context", label: "Needs context", confidence: "moderate" },
+          { kind: "first_contribution", label: "First contribution", confidence: "high" }
+        ]
+      })
+    );
+
+    assert.match(html, /Needs context/);
+    assert.match(html, /First contribution/);
+    assert.ok(!/rounded-full[^>]*>\s*Needs context/.test(html));
+  });
+
+  it("lets a context-aware waiting signal lead instead of a contradictory attention reason", () => {
+    const html = row(
+      item({
+        reason: {
+          code: "waiting_review",
+          message: "Waiting 12 days for review",
+          observedDays: 12,
+          thresholdDays: 7
+        },
+        signals: [
+          {
+            kind: "waiting_for_contributor",
+            label: "Waiting for contributor",
+            confidence: "high"
+          },
+          { kind: "needs_context", label: "Needs context", confidence: "moderate" }
+        ]
+      })
+    );
+
+    assert.match(html, /Waiting for contributor/);
+    assert.match(html, /Needs context/);
+    assert.ok(!/Waiting 12 days for review/.test(html));
   });
 
   it("renders deferred and dismissed rows with restore instead of a next step", () => {

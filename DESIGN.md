@@ -25,6 +25,35 @@ the inbox architecture, API, workflow state, session accounting, and tests. The
 [`docs/FRONTEND_IMPLEMENTATION_AUDIT.md`](./docs/FRONTEND_IMPLEMENTATION_AUDIT.md)
 for the current status and remaining limitations.
 
+### Stage 10 evidence reading
+
+Stage 10 does not add navigation, dashboards, scores, or colour. It extends the
+existing inbox detail drawer and adds one quiet **Maintenance signals** list to
+the overview:
+
+- Inbox rows may show at most two plain-text contextual signals, such as
+  “Needs context”, “First contribution”, or “Waiting for contributor”.
+- The detail drawer gains an **Evidence reading** section with assessment
+  status, findings, relationships, waiting context, contributor/review context,
+  and maintainer controls.
+- Every finding shows the evidence, a high/moderate/low confidence category, and
+  an observed/deterministic/inference certainty class. There is no numeric
+  probability of duplication.
+- Relationship suggestions show the actual shared signal (exact title, shared
+  error, explicit reference, overlapping terms) and require maintainer
+  confirmation.
+- Waiting states are event-based, not inactivity-only. Exemptions, a seven-day
+  grace period, and maintainer corrections are visible.
+- The overview insight list uses hairlines and short observations, not metric
+  cards. It never ranks or scores contributors.
+- No new accent colour, badge system, emoji, AI surface, or navigation item is
+  introduced.
+
+See
+[`docs/part10-evidence-intelligence.md`](./docs/part10-evidence-intelligence.md)
+for the methodology, evidence sources, API, decision log, bounds, and
+limitations.
+
 ---
 
 ## 0. What Backtrack is
@@ -478,6 +507,9 @@ Rules:
 | Repository components | `apps/web/src/components/repository/` |
 | Inbox components | `apps/web/src/components/inbox/` |
 | Inbox helpers | `apps/web/src/lib/inbox.ts` |
+| Evidence intelligence | `apps/server/src/intelligence/evidence/` |
+| Evidence drawer / signals | `apps/web/src/components/inbox/inbox-intelligence.tsx`, `maintenance-signals.tsx` |
+| Evidence architecture | `docs/part10-evidence-intelligence.md` |
 | Sample data (isolated) | `apps/web/src/lib/sample-data.ts` |
 | Route model | `apps/web/src/lib/navigation.ts` |
 | API client | `apps/web/src/lib/api/` |

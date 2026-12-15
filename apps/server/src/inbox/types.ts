@@ -1,6 +1,9 @@
 import type { AttentionReasonDto, AttentionSeverity } from "@backtrack/shared";
 
 import type { ActionCapabilitiesDto, LocalTargetState } from "../actions/policy.js";
+import type { InboxSignalDto } from "../intelligence/evidence/types.js";
+
+export type { InboxSignalDto } from "../intelligence/evidence/types.js";
 
 export type InboxSection = "needs_attention" | "up_next" | "watch";
 export type InboxWorkflowState = "active" | "deferred" | "dismissed";
@@ -44,6 +47,8 @@ export interface InboxItemDto {
     label: string;
     href: string | null;
   };
+  /** At most two quiet evidence-backed contextual signals. */
+  signals: InboxSignalDto[];
   workflow: {
     state: InboxWorkflowState;
     deferUntil: string | null;
