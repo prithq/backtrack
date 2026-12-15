@@ -42,6 +42,7 @@ const item = (overrides: Partial<InboxItem> = {}): InboxItem => ({
   state: "open",
   remoteUpdatedAt: "2026-11-14T12:00:00.000Z",
   suggestedAction: { code: "find_owner", label: "Find an owner", href: null },
+  signals: [],
   workflow: {
     state: "active",
     deferUntil: null,
