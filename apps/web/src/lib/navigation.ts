@@ -20,6 +20,8 @@ export const route = {
   repoPulls: (slug: string, repo: string) => `/${slug}/repositories/${repo}/pulls`,
   repoContributors: (slug: string, repo: string) =>
     `/${slug}/repositories/${repo}/contributors`,
+  repoPolicy: (slug: string, repo: string) =>
+    `/${slug}/repositories/${repo}/policy`,
   issues: (slug: string) => `/${slug}/issues`,
   pulls: (slug: string) => `/${slug}/pull-requests`,
   contributors: (slug: string) => `/${slug}/contributors`,
@@ -56,7 +58,8 @@ export const repositoryTabs = (slug: string, repo: string): NavItem[] => [
   { label: "Health", href: route.health(slug, repo), icon: "health" },
   { label: "Issues", href: route.repoIssues(slug, repo), icon: "issues" },
   { label: "Pull requests", href: route.repoPulls(slug, repo), icon: "pulls" },
-  { label: "Contributors", href: route.repoContributors(slug, repo), icon: "contributors" }
+  { label: "Contributors", href: route.repoContributors(slug, repo), icon: "contributors" },
+  { label: "Policy", href: route.repoPolicy(slug, repo), icon: "settings" }
 ];
 
 /** The first path segment is the workspace slug by construction. */

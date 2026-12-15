@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 interface Tab {
   label: string;
@@ -11,6 +12,14 @@ interface Tab {
 
 export function Tabs({ items, label }: { items: Tab[]; label: string }) {
   const pathname = usePathname();
+  const activeRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({
+      block: "nearest",
+      inline: "center"
+    });
+  }, [pathname]);
 
   return (
     <nav
@@ -26,6 +35,7 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
           return (
             <li key={item.href}>
               <Link
+                ref={active ? activeRef : undefined}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={`relative inline-flex h-10 items-center gap-1.5 text-xs transition-colors ${

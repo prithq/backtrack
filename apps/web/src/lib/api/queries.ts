@@ -23,8 +23,10 @@ import type {
   MetricSnapshot,
   OrganizationDetail,
   Page,
+  PolicyEvaluationPage,
   PullRequestListItem,
   Repository,
+  RepositoryPolicy,
   RepositoryAttention,
   RepositoryHealth,
   SavedViewList,
@@ -235,6 +237,26 @@ export const getWorkspaceInsights = cache(
       `${workspacePath(organizationId)}/intelligence/insights${queryString({
         repositoryId
       })}`
+    )
+);
+
+export const getRepositoryPolicy = cache(
+  async (organizationId: string, repositoryId: string): Promise<RepositoryPolicy> =>
+    serverApiFetch<RepositoryPolicy>(
+      `${repositoryPath(organizationId, repositoryId)}/policy`
+    )
+);
+
+export const getPolicyEvaluations = cache(
+  async (
+    organizationId: string,
+    repositoryId: string,
+    query: Record<string, QueryValue> = {}
+  ): Promise<PolicyEvaluationPage> =>
+    serverApiFetch<PolicyEvaluationPage>(
+      `${repositoryPath(organizationId, repositoryId)}/policy/evaluations${queryString(
+        query
+      )}`
     )
 );
 

@@ -23,17 +23,19 @@ export function Topbar({
   const pathname = usePathname();
   const current = activeWorkspace(pathname, workspaces);
   const slug = current?.slug ?? null;
-  const section = pathname.includes("/inbox")
-    ? "Inbox"
-    : pathname.includes("/overview")
-      ? "Overview"
-      : pathname.includes("/repositories")
-        ? "Repositories"
-        : pathname.includes("/actions")
-          ? "Activity"
-          : pathname.includes("/settings")
-            ? "Settings"
-            : "Maintenance intelligence";
+  const section = pathname.endsWith("/policy")
+    ? "Policy"
+    : pathname.includes("/inbox")
+      ? "Inbox"
+      : pathname.includes("/overview")
+        ? "Overview"
+        : pathname.includes("/repositories")
+          ? "Repositories"
+          : pathname.includes("/actions")
+            ? "Activity"
+            : pathname.includes("/settings")
+              ? "Settings"
+              : "Maintenance intelligence";
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-rule bg-paper">

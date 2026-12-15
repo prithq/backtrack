@@ -35,8 +35,11 @@ import type {
   NotificationReadResult,
   NotificationReadState,
   Page,
+  PolicyEvaluationPage,
+  PolicyValidationResponse,
   PullRequestListItem,
   Repository,
+  RepositoryPolicy,
   SavedView,
   SavedViewFilters,
   SavedViewList,
@@ -160,6 +163,55 @@ export const api = {
       `${workspacePath(organizationId)}/intelligence/insights${queryString({
         repositoryId
       })}`
+    ),
+
+  getRepositoryPolicy: (organizationId: string, repositoryId: string) =>
+    apiFetch<RepositoryPolicy>(
+      `${repositoryPath(organizationId, repositoryId)}/policy`
+    ),
+
+  syncRepositoryPolicy: (organizationId: string, repositoryId: string) =>
+    apiFetch<RepositoryPolicy>(
+      `${repositoryPath(organizationId, repositoryId)}/policy/sync`,
+      { method: "POST", body: {} }
+    ),
+
+  validateRepositoryPolicy: (
+    organizationId: string,
+    repositoryId: string,
+    source: string
+  ) =>
+    apiFetch<PolicyValidationResponse>(
+      `${repositoryPath(organizationId, repositoryId)}/policy/validate`,
+      { method: "POST", body: { source } }
+    ),
+
+  getPolicyEvaluations: (
+    organizationId: string,
+    repositoryId: string,
+    query: Record<string, QueryValue> = {}
+  ) =>
+    apiFetch<PolicyEvaluationPage>(
+      `${repositoryPath(organizationId, repositoryId)}/policy/evaluations${queryString(
+        query
+      )}`
+    ),
+
+  evaluateRepositoryPolicy: (
+    organizationId: string,
+    repositoryId: string,
+    idempotencyKey: string,
+    limit = 25
+  ) =>
+    apiFetch<PolicyEvaluationPage>(
+      `${repositoryPath(organizationId, repositoryId)}/policy/evaluate${queryString({
+        limit
+      })}`,
+      {
+        method: "POST",
+        body: {},
+        headers: { "Idempotency-Key": idempotencyKey }
+      }
     ),
 
   deferInboxItem: (
