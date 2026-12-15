@@ -1172,3 +1172,212 @@ export interface InboxDeferInput {
   until: "later_today" | "tomorrow" | "next_week" | "custom";
   date?: string;
 }
+
+// ---------------------------------------------------------------------------
+// Stage 11: repository policy and shadow-mode evaluation
+// ---------------------------------------------------------------------------
+
+export type PolicyStatus =
+  | "not_synced"
+  | "valid"
+  | "invalid"
+  | "missing"
+  | "permission_required"
+  | "unavailable";
+
+export type PolicyMode = "shadow" | "disabled";
+export type PolicyTrustLevel = "observe" | "suggest" | "act_with_undo" | "act";
+export type PolicyRuleStatus =
+  | "matched"
+  | "not_matched"
+  | "insufficient_evidence"
+  | "blocked"
+  | "disabled";
+export type PolicyExecutionEligibility =
+  | "none"
+  | "maintainer_approval"
+  | "blocked";
+
+export interface PolicyRevisionSummary {
+  id: string;
+  status: "valid" | "invalid";
+  contentSha: string;
+  commitSha: string | null;
+  schemaVersion: number | null;
+  mode: PolicyMode | null;
+  sourceBytes: number;
+  validationVersion: string;
+  errors: { path: string; message: string; code: string }[];
+  createdAt: string;
+}
+
+export interface PolicyRuleSummary {
+  id: string;
+  description: string;
+  enabled: boolean;
+  trust: PolicyTrustLevel;
+  condition: string;
+  action: { type: string; label: string; login: string | null } | null;
+}
+
+export interface RepositoryPolicy {
+  repository: { id: string; name: string; fullName: string; defaultBranch: string };
+  status: PolicyStatus;
+  sourcePath: string;
+  sourceBranch: string;
+  mode: PolicyMode | null;
+  defaults: { trust: PolicyTrustLevel } | null;
+  rules: PolicyRuleSummary[];
+  revision: PolicyRevisionSummary | null;
+  lastValidRevision: PolicyRevisionSummary | null;
+  revisions: PolicyRevisionSummary[];
+  active: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  stale: boolean;
+  source: string | null;
+  lastValidSource: string | null;
+  validationErrors: { path: string; message: string; code: string }[];
+  permissions: {
+    known: boolean;
+    contentsRead: boolean;
+    issuesWrite: boolean;
+    permissionsUpdatedAt: string | null;
+  };
+  safety: {
+    version: string;
+    shadowOnly: true;
+    autonomousExecutionEnabled: false;
+    maximumEffectivePermission: "suggest";
+    limitations: string[];
+  };
+}
+
+export interface PolicyValidationResponse {
+  valid: boolean;
+  errors: { path: string; message: string; code: string }[];
+  summary: {
+    mode: PolicyMode;
+    defaults: { trust: PolicyTrustLevel };
+    ruleCount: number;
+    rules: PolicyRuleSummary[];
+  } | null;
+}
+
+export interface PolicyConditionResult {
+  condition: string;
+  matched: boolean | null;
+  detail: string;
+}
+
+export interface PolicyEvidenceRef {
+  source: "resource" | "quality" | "staleness" | "relationship";
+  ref: string;
+  detail: string;
+}
+
+export interface PolicyActionSafety {
+  registered: boolean;
+  permissionGranted: boolean;
+  targetSupported: boolean;
+  reversible: boolean;
+  automaticExecutionSupported: false;
+  humanApprovalRequired: true;
+  effectivePermission: "observe" | "suggest";
+  executionEligibility: PolicyExecutionEligibility;
+  blockedReasons: string[];
+  simulationOnly: boolean;
+}
+
+export interface PolicyRuleResult {
+  ruleId: string;
+  description: string;
+  enabled: boolean;
+  index: number;
+  status: PolicyRuleStatus;
+  matched: boolean;
+  conditions: PolicyConditionResult[];
+  evidenceRefs: PolicyEvidenceRef[];
+  configuredTrust: PolicyTrustLevel;
+  effectivePermission: "observe" | "suggest";
+  executionEligibility: PolicyExecutionEligibility;
+  proposedAction: {
+    type: string;
+    label: string;
+    login: string | null;
+    target: string | null;
+  } | null;
+  actionSafety: PolicyActionSafety | null;
+  simulated: boolean;
+  executed: false;
+  blockedReasons: string[];
+  reason: string;
+  policyRevisionId: string;
+  policySchemaVersion: number;
+}
+
+export interface PolicyEvaluation {
+  id: string;
+  runId: string;
+  evaluatedAt: string;
+  resource: {
+    id: string;
+    kind: "issue" | "pull";
+    number: number;
+    title: string;
+    htmlUrl: string;
+  };
+  policyRevision: {
+    id: string;
+    contentSha: string;
+    commitSha: string | null;
+    schemaVersion: number;
+  };
+  status: "evaluated" | "partial" | "failed";
+  matched: boolean;
+  simulated: boolean;
+  executed: false;
+  rulesEvaluated: number;
+  matchedCount: number;
+  insufficientCount: number;
+  rules: PolicyRuleResult[];
+}
+
+export interface PolicyEvaluationRun {
+  id: string;
+  repositoryId: string;
+  policyRevision: {
+    id: string;
+    contentSha: string;
+    commitSha: string | null;
+    schemaVersion: number;
+  };
+  trigger: "manual" | "sync" | "schedule";
+  status: "completed" | "partial" | "failed";
+  evaluatedCount: number;
+  matchedCount: number;
+  simulatedCount: number;
+  blockedCount: number;
+  error: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface PolicyEvaluationPage {
+  items: PolicyEvaluation[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+  run: PolicyEvaluationRun | null;
+  summary: {
+    scope: "latest_run" | "returned_page";
+    runId: string | null;
+    evaluated: number;
+    matched: number;
+    insufficient: number;
+    blocked: number;
+    simulated: number;
+    executed: 0;
+  };
+}
