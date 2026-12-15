@@ -201,7 +201,7 @@ const loadRepositoryForActions = async (
  * minutes. If GitHub is unavailable, the stored value is retained; the caller
  * then decides whether it is safe to enable writes.
  */
-const ensurePermissions = async (repository: {
+export const ensurePermissions = async (repository: {
   installation: {
     githubInstallationId: bigint;
     permissions: unknown;

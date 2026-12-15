@@ -37,6 +37,7 @@ model User {
   notificationPreferences NotificationPreference[]
   inboxItemStates       InboxItemState[]
   intelligenceDecisions IntelligenceDecision[]   @relation("IntelligenceDecisionActor")
+  policyEvaluationRuns PolicyEvaluationRun[]      @relation("PolicyEvaluationTriggeredBy")
 
   @@unique([email])
   @@map("user")
@@ -109,6 +110,10 @@ model Organization {
   attentionNotificationStates AttentionNotificationState[]
   inboxItemStates       InboxItemState[]
   intelligenceDecisions IntelligenceDecision[]
+  repositoryPolicies    RepositoryPolicy[]
+  policyRevisions       PolicyRevision[]
+  policyEvaluationRuns  PolicyEvaluationRun[]
+  policyEvaluations     PolicyEvaluation[]
 
   installations      GitHubInstallation[]
   installationStates GitHubInstallationState[]
@@ -272,6 +277,10 @@ model Repository {
   attentionNotificationStates AttentionNotificationState[]
   inboxItemStates           InboxItemState[]
   intelligenceDecisions     IntelligenceDecision[]
+  policy                    RepositoryPolicy?
+  policyRevisions           PolicyRevision[]
+  policyEvaluationRuns      PolicyEvaluationRun[]
+  policyEvaluations         PolicyEvaluation[]
 
   @@unique([organizationId, githubRepositoryId])
   @@unique([id, organizationId])
@@ -581,6 +590,7 @@ model Issue {
   attentionNotificationStates AttentionNotificationState[]
   inboxItemStates InboxItemState[]
   intelligenceDecisions IntelligenceDecision[] @relation("IntelligenceDecisionSubject")
+  policyEvaluations     PolicyEvaluation[]
 
   // A conversation is identified by its repository-scoped number. Issues and
   // pull requests share one number sequence on GitHub, so this is the only key
@@ -1277,4 +1287,173 @@ model IntelligenceDecision {
   @@index([relatedIssueId])
   @@index([organizationId, kind, createdAt])
   @@map("intelligence_decision")
+}
+
+// ---------------------------------------------------------------------------
+// Stage 11: repository policy-as-code and shadow-mode evaluation
+//
+// Policy revisions are immutable snapshots of a validated or invalid
+// `.backtrack.yml` file. Evaluations reference the exact revision that produced
+// them. Simulated results are explicitly separated from executed actions:
+// Stage 11 never writes to GitHub and the database enforces executed = false.
+// ---------------------------------------------------------------------------
+
+enum RepositoryPolicyStatus {
+  NOT_SYNCED
+  VALID
+  INVALID
+  MISSING
+  PERMISSION_REQUIRED
+  UNAVAILABLE
+}
+
+enum PolicyRevisionStatus {
+  VALID
+  INVALID
+}
+
+enum PolicyMode {
+  SHADOW
+  DISABLED
+}
+
+enum PolicyResourceKind {
+  ISSUE
+  PULL_REQUEST
+}
+
+enum PolicyEvaluationTrigger {
+  MANUAL
+  SYNC
+  SCHEDULE
+}
+
+enum PolicyEvaluationRunStatus {
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum PolicyEvaluationStatus {
+  EVALUATED
+  PARTIAL
+  FAILED
+}
+
+model RepositoryPolicy {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId   String                 @unique
+  repository     Repository             @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  status         RepositoryPolicyStatus @default(NOT_SYNCED)
+  sourcePath     String                 @default(".backtrack.yml")
+  sourceBranch   String
+  currentRevisionId   String?
+  lastValidRevisionId String?
+  lastSyncedAt   DateTime?
+  lastError      String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@unique([repositoryId, organizationId])
+  @@index([organizationId, status])
+  @@index([repositoryId])
+  @@map("repository_policy")
+}
+
+model PolicyRevision {
+  id                String              @id @default(cuid())
+  organizationId    String
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId      String
+  repository        Repository          @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  contentSha        String
+  commitSha         String?
+  schemaVersion     Int?
+  mode              PolicyMode?
+  status            PolicyRevisionStatus
+  source            String
+  sourceBytes       Int
+  config            Json?
+  errors            Json?
+  validationVersion String
+  createdAt         DateTime            @default(now())
+
+  runs        PolicyEvaluationRun[]
+  evaluations PolicyEvaluation[]
+
+  @@unique([repositoryId, contentSha, validationVersion])
+  @@unique([id, organizationId])
+  @@index([repositoryId, createdAt])
+  @@index([organizationId, status])
+  @@map("policy_revision")
+}
+
+model PolicyEvaluationRun {
+  id                 String                    @id @default(cuid())
+  organizationId     String
+  organization       Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId       String
+  repository         Repository                @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  policyRevisionId   String
+  policyRevision     PolicyRevision            @relation(fields: [policyRevisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  trigger            PolicyEvaluationTrigger   @default(MANUAL)
+  status             PolicyEvaluationRunStatus @default(COMPLETED)
+  triggeredByUserId  String?
+  triggeredBy        User?                     @relation("PolicyEvaluationTriggeredBy", fields: [triggeredByUserId], references: [id], onDelete: SetNull)
+  idempotencyKey     String?
+  resourceLimit      Int
+  evaluatedCount     Int                       @default(0)
+  matchedCount       Int                       @default(0)
+  simulatedCount     Int                       @default(0)
+  blockedCount       Int                       @default(0)
+  insufficientCount  Int                       @default(0)
+  error              String?
+  startedAt          DateTime                  @default(now())
+  completedAt        DateTime?
+  createdAt          DateTime                  @default(now())
+
+  evaluations PolicyEvaluation[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@unique([id, organizationId])
+  @@index([repositoryId, createdAt])
+  @@index([policyRevisionId])
+  @@map("policy_evaluation_run")
+}
+
+model PolicyEvaluation {
+  id                 String                 @id @default(cuid())
+  organizationId     String
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId       String
+  repository         Repository             @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  runId              String
+  run                PolicyEvaluationRun    @relation(fields: [runId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  policyRevisionId   String
+  policyRevision     PolicyRevision         @relation(fields: [policyRevisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  issueId            String
+  issue              Issue                  @relation(fields: [issueId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  resourceKind       PolicyResourceKind
+  resourceNumber     Int
+  resourceTitle      String
+  resourceHtmlUrl    String
+  status             PolicyEvaluationStatus
+  matched            Boolean                @default(false)
+  rulesEvaluated     Int
+  matchedCount       Int
+  insufficientCount  Int
+  simulatedAction    Boolean                @default(false)
+  /// Stage 11 invariant: this is always false. Enforced by a check constraint.
+  executed           Boolean                @default(false)
+  results            Json
+  evaluatedAt        DateTime
+  createdAt          DateTime               @default(now())
+
+  @@index([repositoryId, evaluatedAt])
+  @@index([runId])
+  @@index([issueId])
+  @@index([organizationId, status])
+  @@map("policy_evaluation")
 }
