@@ -36,6 +36,7 @@ model User {
   notifications          Notification[]            @relation("NotificationRecipient")
   notificationPreferences NotificationPreference[]
   inboxItemStates       InboxItemState[]
+  intelligenceDecisions IntelligenceDecision[]   @relation("IntelligenceDecisionActor")
 
   @@unique([email])
   @@map("user")
@@ -107,6 +108,7 @@ model Organization {
   notificationPreferences NotificationPreference[]
   attentionNotificationStates AttentionNotificationState[]
   inboxItemStates       InboxItemState[]
+  intelligenceDecisions IntelligenceDecision[]
 
   installations      GitHubInstallation[]
   installationStates GitHubInstallationState[]
@@ -269,6 +271,7 @@ model Repository {
   notifications             Notification[]
   attentionNotificationStates AttentionNotificationState[]
   inboxItemStates           InboxItemState[]
+  intelligenceDecisions     IntelligenceDecision[]
 
   @@unique([organizationId, githubRepositoryId])
   @@unique([id, organizationId])
@@ -577,6 +580,7 @@ model Issue {
   notifications Notification[]
   attentionNotificationStates AttentionNotificationState[]
   inboxItemStates InboxItemState[]
+  intelligenceDecisions IntelligenceDecision[] @relation("IntelligenceDecisionSubject")
 
   // A conversation is identified by its repository-scoped number. Issues and
   // pull requests share one number sequence on GitHub, so this is the only key
@@ -1209,4 +1213,68 @@ model InboxItemState {
   @@index([repositoryId])
   @@index([issueId])
   @@map("inbox_item_state")
+}
+
+// ---------------------------------------------------------------------------
+// Stage 10: evidence-based maintenance intelligence
+//
+// Decisions are append-only. The finding content itself is never copied here:
+// it is re-derived from the authoritative issue, comment, review and repository
+// rows. A row records only what a maintainer decided, the evidence signature
+// they saw, and who decided it. This keeps history auditable without creating a
+// second content store.
+// ---------------------------------------------------------------------------
+
+enum IntelligenceDecisionKind {
+  FINDING
+  RELATIONSHIP
+  STALENESS
+}
+
+enum IntelligenceDecisionValue {
+  DISMISSED
+  NOT_APPLICABLE
+  CONFIRMED_DUPLICATE
+  RELATED
+  EXEMPT
+  BLOCKED
+  WAITING_FOR_MAINTAINER
+  WAITING_FOR_CONTRIBUTOR
+  WAITING_FOR_REVIEW
+  AWAITING_INFORMATION
+  UNKNOWN
+  AUTO
+}
+
+model IntelligenceDecision {
+  id             String                    @id @default(cuid())
+  organizationId String
+  organization   Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId   String
+  repository     Repository                @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  issueId        String
+  issue          Issue                     @relation("IntelligenceDecisionSubject", fields: [issueId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// Candidate resource for a relationship decision. Validated in the service;
+  /// no content is copied and no GitHub mutation is implied.
+  relatedIssueId String?
+  kind           IntelligenceDecisionKind
+  /// Finding code, relationship key, or `staleness`. Scoped to the subject issue.
+  key            String
+  value          IntelligenceDecisionValue
+  note           String?
+  /// Evidence fingerprint at the moment of the decision. A changed fingerprint
+  /// allows a dismissed finding or relationship to be reconsidered.
+  evidenceSignature String               @default("")
+  actorUserId    String
+  actor          User                      @relation("IntelligenceDecisionActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  /// Client-supplied idempotency key; unique per workspace.
+  idempotencyKey String
+  createdAt      DateTime                  @default(now())
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, issueId, kind, key, createdAt])
+  @@index([repositoryId])
+  @@index([relatedIssueId])
+  @@index([organizationId, kind, createdAt])
+  @@map("intelligence_decision")
 }
