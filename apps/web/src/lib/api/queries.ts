@@ -33,7 +33,8 @@ import type {
   Workspace,
   WorkspaceActionList,
   WorkspaceAttention,
-  WorkspaceHealth
+  WorkspaceHealth,
+  WorkspaceInsights
 } from "./types";
 
 /**
@@ -225,6 +226,15 @@ export const getIntelligenceMetadata = cache(
   async (organizationId: string): Promise<IntelligenceMetadata> =>
     serverApiFetch<IntelligenceMetadata>(
       `${workspacePath(organizationId)}/intelligence/metadata`
+    )
+);
+
+export const getWorkspaceInsights = cache(
+  async (organizationId: string, repositoryId?: string): Promise<WorkspaceInsights> =>
+    serverApiFetch<WorkspaceInsights>(
+      `${workspacePath(organizationId)}/intelligence/insights${queryString({
+        repositoryId
+      })}`
     )
 );
 

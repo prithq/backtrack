@@ -315,6 +315,7 @@ export const buildInboxItems = (
       state: localState(issue?.state ?? pull!.state),
       remoteUpdatedAt: remoteUpdatedAt.toISOString(),
       suggestedAction: suggestedAction(attentionItem),
+      signals: [],
       workflow: {
         state: "active",
         deferUntil: null,

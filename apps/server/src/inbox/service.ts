@@ -30,6 +30,7 @@ import {
   repositoryOptions,
   repositorySelect
 } from "./source.js";
+import { enrichInboxSignals } from "../intelligence/evidence/signals.js";
 import type { InboxPageDto } from "./types.js";
 
 export interface ResolvedInboxQuery extends InboxListQuery {
@@ -256,10 +257,19 @@ export const listInbox = async (
   const page = ordered.slice(0, query.limit + 1);
   const returned = page.slice(0, query.limit);
 
+  // Contextual signals are bounded to the returned page. A failure must never
+  // make the inbox unavailable; the items remain readable without signals.
+  let items = returned;
+  try {
+    items = await enrichInboxSignals(organizationId, returned, now);
+  } catch {
+    items = returned;
+  }
+
   return {
     organizationId,
     generatedAt: now.toISOString(),
-    items: returned,
+    items,
     nextCursor:
       page.length > query.limit && returned.length > 0
         ? encodeInboxCursor(returned.at(-1)!)
@@ -287,7 +297,8 @@ export const listInbox = async (
       limitations: [
         "Priority comes only from the existing attention rules. No check state, blocking relationship, contributor reputation, effort estimate, or AI ranking is inferred.",
         "Candidate reads are capped at 1000 open issues and 1000 open pull requests. When the cap is reached the response says so instead of claiming a complete count.",
-        "A personal deferral is a reminder to this member. It never closes, labels, or otherwise changes the GitHub resource."
+        "A personal deferral is a reminder to this member. It never closes, labels, or otherwise changes the GitHub resource.",
+        "Contextual row signals are bounded to the returned page and are omitted if the analysis cannot complete. The inbox remains usable without them."
       ]
     }
   };
