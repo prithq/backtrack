@@ -112,6 +112,10 @@ POST   /api/v1/workspaces/:organizationId/inbox/items/:issueId/defer
 POST   /api/v1/workspaces/:organizationId/inbox/items/:issueId/dismiss
 DELETE /api/v1/workspaces/:organizationId/inbox/items/:issueId
 
+GET  /api/v1/workspaces/:organizationId/intelligence/items/:issueId
+POST /api/v1/workspaces/:organizationId/intelligence/items/:issueId/decisions
+GET  /api/v1/workspaces/:organizationId/intelligence/insights?repositoryId=
+
 GET  /api/v1/workspaces/:organizationId/operations/status
 POST /api/v1/workspaces/:organizationId/operations/actions/:actionId/recover
 POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recover
@@ -134,7 +138,11 @@ for ambiguous-write reconciliation, stale-worker fencing, protected recovery,
 operational status, and deployment procedures. See
 [`docs/part9-maintenance-inbox.md`](./docs/part9-maintenance-inbox.md) for the
 maintenance inbox reading, personal defer/dismiss state, session accounting,
-authorization, bounded scan, and migration.
+authorization, bounded scan, and migration. See
+[`docs/part10-evidence-intelligence.md`](./docs/part10-evidence-intelligence.md)
+for contribution quality assessment, relationship evidence, waiting-state
+classification, operational insights, confidence semantics, decision
+persistence, and the Stage 10 migration.
 
 ## Checks
 
@@ -163,6 +171,7 @@ built-route smoke test.
 - [`docs/part7c-notifications.md`](./docs/part7c-notifications.md) — notification model, event delivery, preferences, polling, security
 - [`docs/part8-production-reliability.md`](./docs/part8-production-reliability.md) — GitHub reconciliation, recovery API, observability, migration and rollback
 - [`docs/part9-maintenance-inbox.md`](./docs/part9-maintenance-inbox.md) — inbox API, deterministic ordering, personal workflow, session accounting, and design tokens
+- [`docs/part10-evidence-intelligence.md`](./docs/part10-evidence-intelligence.md) — quality assessment, relationships, waiting states, insights, evidence and confidence semantics
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
@@ -173,11 +182,18 @@ and pull-request close/reopen through a confirmed, idempotent, audited action
 queue. The GitHub App must be granted **Issues: Read and write** for actions;
 without it, all actions are shown as unavailable.
 
-The maintenance inbox is now the landing experience in each workspace. It
-unifies the deterministic attention reading into one prioritized list, with a
+The maintenance inbox is the landing experience in each workspace. It unifies
+the deterministic attention reading into one prioritized list, with a
 progressive detail drawer, personal defer/dismiss state, and a refresh-safe
-maintenance session. Deferring or dismissing never changes GitHub. The inbox
-does not add AI ranking or new signals.
+maintenance session. Deferring or dismissing never changes GitHub.
+
+Stage 10 adds evidence-based reading inside that drawer and the overview:
+contribution context findings, bounded same-repository relationship suggestions,
+event-based waiting-state classification, and operational contributor/review
+observations. Every finding carries inspectable evidence, a confidence category,
+and a certainty class. Maintainer decisions are append-only and idempotent; they
+never mutate GitHub. There is no AI endpoint, embedding store, contributor
+score, or automatic contribution action.
 
 Saved, shareable triage views, workspace action history, a refresh-safe action
 watcher, and bulk issue triage are implemented. In-app notifications cover
@@ -186,5 +202,5 @@ transitions. The next phase is review-action and merge ownership, plus bulk
 retry/export refinements. Before deploying, follow the migration procedures in
 `docs/part6-backend-intelligence.md`, `docs/part7-safe-triage.md`,
 `docs/part7b-triage-productivity.md`, `docs/part7c-notifications.md`,
-`docs/part8-production-reliability.md`, and
-`docs/part9-maintenance-inbox.md`.
+`docs/part8-production-reliability.md`, `docs/part9-maintenance-inbox.md`, and
+`docs/part10-evidence-intelligence.md`.
