@@ -57,6 +57,14 @@ const main = async () => {
     `/harbor-labs/inbox should require a session (got ${inbox.status})`
   );
 
+  const policy = await fetch(`${base}/harbor-labs/repositories/core/policy`, {
+    redirect: "manual"
+  });
+  assert(
+    policy.status === 307,
+    `/harbor-labs/repositories/core/policy should require a session (got ${policy.status})`
+  );
+
   const missing = await fetch(`${base}/does-not-exist`, { redirect: "manual" });
   assert(
     missing.status === 307,

@@ -54,6 +54,28 @@ See
 for the methodology, evidence sources, API, decision log, bounds, and
 limitations.
 
+### Stage 11 policy and shadow mode
+
+Stage 11 adds one repository tab and no primary navigation item:
+
+- **Policy** is a repository tab, alongside Overview, Health, Issues, Pull
+  requests, and Contributors.
+- The page uses the existing page header, tabs, hairline tables, and restrained
+  notice components. No dashboard cards or workflow builder were added.
+- Status, trust, provenance, and safety are written as text. Trust caps and
+  blocked reasons use the existing amber attention colour.
+- Rules are shown as compact definitions: condition, proposed action, trust, and
+  the Stage 11 cap. Shadow evaluations use a simple list with progressive
+  disclosure for rule results and evidence references.
+- Invalid policies show validation errors in place and disable evaluation.
+  “Simulated” and “executed” are explicit text, never badges pretending to be a
+  completed action.
+
+See
+[`docs/part11-policy-shadow-mode.md`](./docs/part11-policy-shadow-mode.md) for the
+policy schema, trust semantics, safety invariants, revision lifecycle, API, and
+shadow-mode guarantees.
+
 ---
 
 ## 0. What Backtrack is
@@ -510,6 +532,9 @@ Rules:
 | Evidence intelligence | `apps/server/src/intelligence/evidence/` |
 | Evidence drawer / signals | `apps/web/src/components/inbox/inbox-intelligence.tsx`, `maintenance-signals.tsx` |
 | Evidence architecture | `docs/part10-evidence-intelligence.md` |
+| Policy schema/evaluator/safety | `apps/server/src/policy/` |
+| Policy page | `apps/web/src/app/(app)/[workspace]/repositories/[repo]/policy/`, `apps/web/src/components/policy/` |
+| Policy architecture | `docs/part11-policy-shadow-mode.md` |
 | Sample data (isolated) | `apps/web/src/lib/sample-data.ts` |
 | Route model | `apps/web/src/lib/navigation.ts` |
 | API client | `apps/web/src/lib/api/` |

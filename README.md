@@ -116,6 +116,12 @@ GET  /api/v1/workspaces/:organizationId/intelligence/items/:issueId
 POST /api/v1/workspaces/:organizationId/intelligence/items/:issueId/decisions
 GET  /api/v1/workspaces/:organizationId/intelligence/insights?repositoryId=
 
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/sync
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/validate
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/evaluations
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/evaluate
+
 GET  /api/v1/workspaces/:organizationId/operations/status
 POST /api/v1/workspaces/:organizationId/operations/actions/:actionId/recover
 POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recover
@@ -142,7 +148,10 @@ authorization, bounded scan, and migration. See
 [`docs/part10-evidence-intelligence.md`](./docs/part10-evidence-intelligence.md)
 for contribution quality assessment, relationship evidence, waiting-state
 classification, operational insights, confidence semantics, decision
-persistence, and the Stage 10 migration.
+persistence, and the Stage 10 migration. See
+[`docs/part11-policy-shadow-mode.md`](./docs/part11-policy-shadow-mode.md) for
+policy-as-code, trust semantics, hard safety invariants, immutable revisions,
+shadow-mode evaluation, and the Stage 11 migration.
 
 ## Checks
 
@@ -172,6 +181,7 @@ built-route smoke test.
 - [`docs/part8-production-reliability.md`](./docs/part8-production-reliability.md) — GitHub reconciliation, recovery API, observability, migration and rollback
 - [`docs/part9-maintenance-inbox.md`](./docs/part9-maintenance-inbox.md) — inbox API, deterministic ordering, personal workflow, session accounting, and design tokens
 - [`docs/part10-evidence-intelligence.md`](./docs/part10-evidence-intelligence.md) — quality assessment, relationships, waiting states, insights, evidence and confidence semantics
+- [`docs/part11-policy-shadow-mode.md`](./docs/part11-policy-shadow-mode.md) — policy-as-code, trust levels, hard safety invariants, revisions, and shadow evaluations
 - [`docs/part3-github-pipeline.md`](./docs/part3-github-pipeline.md) — ingestion and synchronization pipeline
 
 ## Status
@@ -195,6 +205,14 @@ and a certainty class. Maintainer decisions are append-only and idempotent; they
 never mutate GitHub. There is no AI endpoint, embedding store, contributor
 score, or automatic contribution action.
 
+Stage 11 adds a repository policy layer between intelligence and execution.
+`.backtrack.yml` is validated as untrusted YAML, stored as immutable revisions,
+and evaluated deterministically in shadow mode. Trust levels are modeled, but
+`act`/`act_with_undo` are capped at `suggest`; hard safety checks cannot be
+overridden by configuration. Every evaluation records `executed = false` and
+creates no action or outbox event. The App needs Contents: Read to refresh the
+policy file.
+
 Saved, shareable triage views, workspace action history, a refresh-safe action
 watcher, and bulk issue triage are implemented. In-app notifications cover
 action completions, opt-in GitHub activity, and high-severity attention
@@ -202,5 +220,6 @@ transitions. The next phase is review-action and merge ownership, plus bulk
 retry/export refinements. Before deploying, follow the migration procedures in
 `docs/part6-backend-intelligence.md`, `docs/part7-safe-triage.md`,
 `docs/part7b-triage-productivity.md`, `docs/part7c-notifications.md`,
-`docs/part8-production-reliability.md`, `docs/part9-maintenance-inbox.md`, and
-`docs/part10-evidence-intelligence.md`.
+`docs/part8-production-reliability.md`, `docs/part9-maintenance-inbox.md`,
+`docs/part10-evidence-intelligence.md`, and
+`docs/part11-policy-shadow-mode.md`.

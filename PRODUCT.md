@@ -44,6 +44,7 @@ Primary context: a maintainer on a laptop, between other work, with a specific r
 - Not a project-management suite. No sprints, boards, or roadmaps.
 - Not an AI summariser today. Metrics, attention items, and Stage 10 evidence findings are deterministic and derived from persisted GitHub data. AI-assisted triage, summaries, and insights remain **planned**, but no AI endpoint exists in the backend and no generated commentary is presented as live.
 - Not a contributor scoring or reputation system. Stage 10 findings describe context, relationships, and waiting states, not the quality or worth of a person.
+- Not an automation platform. Stage 11 policy rules are declarative, bounded, and shadow-only. Backtrack does not auto-close issues, auto-merge pull requests, auto-comment, or auto-assign reviewers.
 - Not a code-quality or security scanner. The health index explicitly does not measure those.
 - Not a social network for maintainers.
 - Not a general-purpose GitHub client. Read and triage first; write actions must be explicit and confirmed.
@@ -111,6 +112,15 @@ deterministic rule results, and inferences. Maintainers can dismiss, confirm, or
 correct a finding; decisions are append-only, tenant-scoped, and never mutate
 GitHub. The system does not use AI, contributor scores, account age, popularity,
 or automatic contribution actions.
+
+Stage 11 adds repository policy-as-code and a safety layer. `.backtrack.yml`
+declares shadow-mode rules over the existing intelligence findings. Four trust
+levels are modeled, but Stage 11 caps every action at `suggest` and never writes
+to GitHub. Policy revisions are immutable; evaluations record the exact revision,
+evidence references, simulated recommendation, blocked safety reasons, and
+`executed = false`. Hard safety invariants cannot be overridden by YAML. Policy
+sync requires the GitHub App to have Contents: Read; without it the last policy
+is inspectable but not refreshable and evaluation fails closed.
 
 Installation reconciliation has a read-only report and a safe apply route.
 Repository metadata is never deleted; repositories that disappear from GitHub
