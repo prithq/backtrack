@@ -7,6 +7,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -157,7 +158,7 @@ describeIntegration("notifications api and worker", () => {
         organizationId: workerWorkspaceId,
         accountLogin: "notify-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: owner.userId,
+        ...verifiedInstallation(owner.userId),
         permissions: { issues: "write", metadata: "read" },
         permissionsUpdatedAt: new Date()
       }

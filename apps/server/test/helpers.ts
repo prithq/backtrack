@@ -201,6 +201,15 @@ export interface Fixture {
   githubRepositoryId: bigint;
 }
 
+/** Synthetic proof for domain fixtures that predate installation authorization. */
+export const verifiedInstallation = (userId: string) => ({
+  connectedByUserId: userId,
+  verifiedAt: new Date(0),
+  verifiedAccountId: 1n,
+  verifiedGithubUserId: 2n,
+  verifiedByUserId: userId
+});
+
 export const createFixture = async (
   prisma: TestModules["prisma"],
   options: { githubIdOffset?: number; active?: boolean } = {}
@@ -242,7 +251,7 @@ export const createFixture = async (
       organizationId,
       accountLogin: "fixture-org",
       accountType: "ORGANIZATION",
-      connectedByUserId: userId
+      ...verifiedInstallation(userId)
     }
   });
 

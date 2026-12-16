@@ -8,6 +8,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -104,7 +105,7 @@ describeIntegration("maintenance intelligence api", () => {
         organizationId,
         accountLogin: "intel-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: session.userId
+        ...verifiedInstallation(session.userId)
       }
     });
 

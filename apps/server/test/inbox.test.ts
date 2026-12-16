@@ -8,6 +8,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -285,7 +286,7 @@ describeIntegration("maintenance inbox api", () => {
         organizationId,
         accountLogin: "inbox-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: owner.userId,
+        ...verifiedInstallation(owner.userId),
         permissions: { issues: "write", metadata: "read" },
         permissionsUpdatedAt: new Date()
       }
@@ -297,7 +298,7 @@ describeIntegration("maintenance inbox api", () => {
         organizationId: outsiderOrganizationId,
         accountLogin: "outside-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: outsider.userId
+        ...verifiedInstallation(outsider.userId)
       }
     });
 

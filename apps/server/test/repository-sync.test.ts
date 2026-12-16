@@ -7,6 +7,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   type TestModules
@@ -92,7 +93,7 @@ describeIntegration("repository synchronization", () => {
           organizationId,
           accountLogin: "acme",
           accountType: "ORGANIZATION",
-          connectedByUserId: userId
+          ...verifiedInstallation(userId)
         },
         {
           id: otherInstallationId,
@@ -100,7 +101,7 @@ describeIntegration("repository synchronization", () => {
           organizationId: otherOrganizationId,
           accountLogin: "other",
           accountType: "ORGANIZATION",
-          connectedByUserId: otherUserId
+          ...verifiedInstallation(otherUserId)
         }
       ]
     });
@@ -204,7 +205,7 @@ describeIntegration("repository synchronization", () => {
         organizationId,
         accountLogin: "acme",
         accountType: "ORGANIZATION",
-        connectedByUserId: userId
+        ...verifiedInstallation(userId)
       }
     });
 
