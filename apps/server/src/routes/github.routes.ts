@@ -1,4 +1,6 @@
-import { Router } from "express";
+import { env } from "@backtrack/config";
+import { ApiError } from "../errors.js";
+import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 
 import { idSchema } from "@backtrack/shared";
@@ -6,6 +8,7 @@ import { idSchema } from "@backtrack/shared";
 import { parseInput } from "../http/validate.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 import {
+  beginInstallationAuthorization,
   completeInstallationCallback,
   createInstallationStart,
   disconnectInstallation,
@@ -33,7 +36,7 @@ const workspaceGithubRouter = Router();
 
 /**
  * POST /api/v1/workspaces/:organizationId/github/installations/start
- * Returns the GitHub App install URL with a signed, single-use state token.
+ * Returns the GitHub App install URL with a opaque, single-use state token.
  * Owners and admins only.
  */
 workspaceGithubRouter.post(
@@ -42,7 +45,9 @@ workspaceGithubRouter.post(
   async (request, response, next) => {
     try {
       const { organizationId } = parseInput(organizationIdSchema, request.params);
-      const result = await createInstallationStart(request, organizationId);
+      const { installationId } = parseInput(z.strictObject({ installationId: idSchema.optional() }), request.body ?? {});
+      const result = await createInstallationStart(request, organizationId, installationId);
+      response.set("Cache-Control", "no-store");
 
       response.status(201).json({ success: true, data: result });
     } catch (error) {
@@ -147,33 +152,54 @@ workspaceGithubRouter.post(
   }
 );
 
-/**
- * GitHub redirects here after a setup. Mounted at /api/v1 (not workspace
- * scoped) because the callback URL is registered on GitHub itself.
- *
- * Public by design: the redirect is a top-level navigation that may not carry
- * our session cookie. Authorization comes from the signed state token, which is
- * bound to the initiating user + organization and consumed exactly once.
- */
 const githubCallbackRouter = Router();
+const callbackSession: RequestHandler = (request, response, next) => {
+  response.set("Cache-Control", "no-store");
+  return requireAuth(request, response, (error) => {
+    if (!error) return next();
+    if (request.accepts(["json", "html"]) === "html") return response.redirect(303, resultUrl("identity"));
+    return next(error);
+  });
+};
+const resultUrl = (status: string) => new URL("/installation-result/" + status, env.FRONTEND_URL).href;
 
-githubCallbackRouter.get(
-  "/github/installations/callback",
-  async (request, response, next) => {
-    try {
-      const query = parseInput(callbackSchema, request.query);
-
-      const installation = await completeInstallationCallback({
-        state: query.state,
-        installationId: query.installation_id ?? null,
-        setupAction: query.setup_action ?? null
-      });
-
-      response.json({ success: true, data: installation });
-    } catch (error) {
-      next(error);
-    }
+githubCallbackRouter.get("/github/installations/callback", (request, response, next) => {
+  response.set("Cache-Control", "no-store");
+  const query = callbackSchema.safeParse(request.query);
+  if (!query.success || !query.data.installation_id || query.data.setup_action === "request") {
+    if (request.accepts(["json", "html"]) === "html") return response.redirect(303, resultUrl("expired"));
+    return next(new ApiError(400, "VALIDATION_ERROR", "Invalid or incomplete GitHub setup. Start again from settings."));
   }
-);
+  next();
+}, callbackSession, async (request, response) => {
+  const query = parseInput(callbackSchema, request.query);
+  try {
+    const result = await beginInstallationAuthorization(request, query.state, query.installation_id!);
+    response.redirect(303, result.installUrl);
+  } catch (error) {
+    response.redirect(303, resultUrl(failureStatus(error)));
+  }
+});
+
+function failureStatus(error: unknown) {
+  if (!(error instanceof ApiError)) return "unavailable";
+  if (error.status === 400) return "expired";
+  if (error.status === 403 || error.status === 409) return "denied";
+  return "unavailable";
+}
+
+githubCallbackRouter.get("/github/installations/authorize", callbackSession, async (request, response) => {
+  response.set("Cache-Control", "no-store");
+  const query = z.strictObject({
+    state: z.string().min(1).max(512), code: z.string().min(1).max(512)
+  }).safeParse(request.query);
+  if (!query.success) return response.redirect(303, resultUrl("expired"));
+  try {
+    await completeInstallationCallback(request, query.data.state, query.data.code);
+    response.redirect(303, resultUrl("connected"));
+  } catch (error) {
+    response.redirect(303, resultUrl(failureStatus(error)));
+  }
+});
 
 export { workspaceGithubRouter, githubCallbackRouter };

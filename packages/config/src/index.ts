@@ -85,6 +85,8 @@ const envSchema = z.object({
   GITHUB_CLIENT_SECRET: optionalSecret,
 
   // GitHub App (repository access). Optional: features return 503 when absent.
+  GITHUB_APP_CLIENT_ID: optionalSecret,
+  GITHUB_APP_CLIENT_SECRET: optionalSecret,
   GITHUB_APP_ID: optionalSecret,
   GITHUB_APP_SLUG: optionalSecret,
   GITHUB_PRIVATE_KEY: optionalSecret,
