@@ -6,7 +6,7 @@ import { Icon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api/client";
 
-export function ConnectInstallationButton({ organizationId }: { organizationId: string }) {
+export function ConnectInstallationButton({ organizationId, installationId }: { organizationId: string; installationId?: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,7 +18,7 @@ export function ConnectInstallationButton({ organizationId }: { organizationId: 
           setPending(true);
           setError(null);
           try {
-            const result = await api.startInstallation(organizationId);
+            const result = await api.startInstallation(organizationId, installationId);
             window.location.assign(result.installUrl);
           } catch (cause) {
             setError(
@@ -32,7 +32,7 @@ export function ConnectInstallationButton({ organizationId }: { organizationId: 
         disabled={pending}
       >
         <Icon name="repositories" size={15} />
-        {pending ? "Opening GitHub…" : "Install GitHub App"}
+        {pending ? "Opening GitHub…" : installationId ? "Verify with GitHub" : "Install GitHub App"}
       </Button>
       {error ? (
         <p role="alert" className="mt-2 text-2xs text-rust">
