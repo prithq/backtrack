@@ -1,7 +1,12 @@
-import { Prisma, prisma } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
+import type { AccessTransaction } from "../repository-access.js";
 import { OUTBOX_EVENT_TYPES } from "@backtrack/github";
 
 const eventsForOrganization = async (organizationId: string) => {
+  // Legacy notification snapshots can span repositories without a typed FK.
+  if (await prisma.organization.findFirst({
+    where: { id: organizationId, installations: { some: { verifiedAt: null } } }, select: { id: true }
+  })) return [];
   const [direct, completion] = await Promise.all([
     prisma.outboxEvent.findMany({
       where: {
@@ -57,10 +62,13 @@ const eventsForOrganization = async (organizationId: string) => {
 export const notificationEventsForOrganization = eventsForOrganization;
 
 export const notificationEventBelongsToOrganization = async (
-  client: Prisma.TransactionClient,
+  client: AccessTransaction,
   organizationId: string,
   event: { payload: unknown; organizationId?: string | null }
 ): Promise<boolean> => {
+  if (await client.organization.findFirst({
+    where: { id: organizationId, installations: { some: { verifiedAt: null } } }, select: { id: true }
+  })) return false;
   if (event.organizationId !== undefined && event.organizationId !== null) {
     return event.organizationId === organizationId;
   }

@@ -53,7 +53,7 @@ export const runMetricsJob = async (job: Job): Promise<void> => {
   const snapshotDate = toSnapshotDate(payload.snapshotDate);
 
   const repository = await prisma.repository.findUnique({
-    where: { id: payload.repositoryId },
+    where: { installation: { verifiedAt: { not: null } }, id: payload.repositoryId },
     select: { id: true, organizationId: true, availability: true }
   });
 
@@ -94,7 +94,7 @@ const fanOutDailyMetrics = async (): Promise<void> => {
   const snapshotDate = now.toISOString().slice(0, 10);
 
   const repositories = await prisma.repository.findMany({
-    where: { availability: "AVAILABLE" },
+    where: { installation: { verifiedAt: { not: null } }, availability: "AVAILABLE" },
     select: { id: true },
     take: 500
   });

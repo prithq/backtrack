@@ -1,3 +1,5 @@
+import { getInstallationOctokitForApp as getInstallationOctokit } from "@backtrack/github";
+import { prisma } from "@backtrack/database";
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
 
@@ -29,7 +31,6 @@ const readCredentials = (): GitHubAppCredentials | null => {
   const appId = Number(rawAppId);
   if (!Number.isSafeInteger(appId) || appId <= 0) {
     logger.error(
-      { configuredAppId: rawAppId },
       "GITHUB_APP_ID is not a positive integer; GitHub App features are disabled"
     );
     return null;
@@ -60,7 +61,7 @@ export const isGitHubAppSlugConfigured = (): boolean =>
   Boolean(env.GITHUB_APP_SLUG?.trim());
 
 /**
- * Builds the GitHub App installation URL, encoding our signed state token.
+ * Builds the GitHub App installation URL, encoding our opaque state token.
  * GitHub appends `installation_id` and `setup_action` to this URL on redirect.
  */
 export const buildInstallationUrl = (state: string): string | null => {
@@ -84,27 +85,7 @@ const isNotFoundError = (error: unknown): boolean => {
   return (error as { status?: unknown }).status === 404;
 };
 
-/**
- * Creates an installation-scoped client. Installation access tokens are minted
- * by Octokit from the App JWT and never leave the server.
- */
-export const getInstallationOctokit = async (
-  installationId: number
-): Promise<InstallationOctokit | null> => {
-  if (!githubApp) {
-    return null;
-  }
-
-  try {
-    return await githubApp.getInstallationOctokit(installationId);
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return null;
-    }
-
-    throw error;
-  }
-};
+export { getInstallationOctokit };
 
 export interface GitHubInstallationDetails {
   installationId: bigint;
@@ -126,13 +107,22 @@ export const fetchInstallationDetails = async (
   }
 
   try {
+    const linked = await prisma.gitHubInstallation.findUnique({
+      where: { githubInstallationId: BigInt(installationId), verifiedAt: { not: null } },
+      select: { id: true, verifiedAccountId: true, verifiedAt: true }
+    });
+    if (!linked) return null;
     const { data } = await githubApp.octokit.rest.apps.getInstallation({
       installation_id: installationId
     });
 
     const account = data.account;
 
-    if (!account || !("login" in account)) {
+    if (!account || !("login" in account) || data.id !== installationId ||
+        data.app_id !== Number(env.GITHUB_APP_ID) || BigInt(account.id) !== linked.verifiedAccountId) {
+      await prisma.gitHubInstallation.updateMany({
+        where: { id: linked.id, verifiedAt: linked.verifiedAt }, data: { verifiedAt: null }
+      });
       return null;
     }
 
@@ -182,7 +172,7 @@ export const listInstallationRepositories = async (
   const octokit = await getInstallationOctokit(installationId);
 
   if (!octokit) {
-    return [];
+    throw new Error("GitHub installation unavailable");
   }
 
   const repositories: NormalizedRepository[] = [];

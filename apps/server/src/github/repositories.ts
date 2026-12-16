@@ -1,6 +1,7 @@
 import type { Request } from "express";
 
-import { prisma, type Prisma, type PrismaClient } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
+import { prisma as database, type PrismaClient } from "@backtrack/database";
 import { logger } from "@backtrack/logger";
 
 import { ApiError } from "../errors.js";
@@ -106,12 +107,16 @@ export interface ReconcileInput {
  * never run half of it: the caller only invokes this after a successful fetch.
  */
 export const reconcileRepositories = async (
-  client: PrismaClient | Prisma.TransactionClient,
+  client: PrismaClient,
   input: ReconcileInput
 ): Promise<SyncResult> => {
   const { organizationId, installationId, repositories, syncedAt } = input;
 
   return client.$transaction(async (tx) => {
+    const installation = await tx.gitHubInstallation.findFirst({
+      where: { id: installationId, organizationId, verifiedAt: { not: null }, status: "ACTIVE", deletedAt: null }
+    });
+    if (!installation) throw new ApiError(403, "FORBIDDEN", "Installation verification required.");
     let added = 0;
     let updated = 0;
 
@@ -123,10 +128,14 @@ export const reconcileRepositories = async (
             githubRepositoryId: repository.githubRepositoryId
           }
         },
-        select: { id: true }
+        select: { id: true, installationId: true }
       });
 
+      if (existing && existing.installationId !== installationId) {
+        throw new ApiError(409, "CONFLICT", "Repository association requires review.");
+      }
       await tx.repository.upsert({
+        // Never move history to a different installation on a numeric ID match.
         where: {
           organizationId_githubRepositoryId: {
             organizationId,
@@ -147,7 +156,6 @@ export const reconcileRepositories = async (
           lastSyncedAt: syncedAt
         },
         update: {
-          installationId,
           name: repository.name,
           fullName: repository.fullName,
           ownerLogin: repository.ownerLogin,
@@ -224,7 +232,7 @@ export const syncInstallationRepositories = async (
   await requireGitHubManagement(context.user.id, organizationId);
 
   const installation = await prisma.gitHubInstallation.findFirst({
-    where: { id: installationId, organizationId }
+    where: { id: installationId, organizationId, status: "ACTIVE", deletedAt: null }
   });
 
   if (!installation) {
@@ -237,9 +245,9 @@ export const syncInstallationRepositories = async (
   );
 
   if (!details) {
-    await prisma.gitHubInstallation.update({
-      where: { id: installation.id },
-      data: { status: "DELETED" }
+    await prisma.gitHubInstallation.updateMany({
+      where: { id: installation.id, verifiedAt: installation.verifiedAt },
+      data: { status: "DELETED", verifiedAt: null }
     });
 
     throw new ApiError(
@@ -254,9 +262,9 @@ export const syncInstallationRepositories = async (
     remoteRepositories = await listInstallationRepositories(
       Number(installation.githubInstallationId)
     );
-  } catch (error) {
+  } catch {
     logger.error(
-      { err: error, installationId: installation.id },
+      { installationId: installation.id },
       "GitHub repository listing failed"
     );
     throw new ApiError(
@@ -266,7 +274,7 @@ export const syncInstallationRepositories = async (
     );
   }
 
-  return reconcileRepositories(prisma, {
+  return reconcileRepositories(database, {
     organizationId,
     installationId: installation.id,
     repositories: remoteRepositories,

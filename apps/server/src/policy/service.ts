@@ -1,4 +1,5 @@
-import { prisma, Prisma } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
+import { Prisma } from "@backtrack/database";
 import type { Request } from "express";
 
 import { ApiError } from "../errors.js";

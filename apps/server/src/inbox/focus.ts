@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { prisma, type Prisma } from "@backtrack/database";
+import type { Prisma } from "@backtrack/database";
+import { prisma, type AccessTransaction } from "../repository-access.js";
 import { idSchema, type FocusView, type FocusSessionView, type Disposition } from "@backtrack/shared";
 import { ApiError } from "../errors.js";
 import { requireMembership } from "../auth/workspace.js";
@@ -27,7 +28,7 @@ const itemsSchema = z
   .min(1)
   .max(5);
 type RecordRow = Prisma.FocusSessionGetPayload<object>;
-type Tx = Prisma.TransactionClient;
+type Tx = AccessTransaction;
 type Reading = Awaited<ReturnType<typeof readCare>>;
 
 async function describe(tx: Tx, row: RecordRow, reading: Reading, now: Date): Promise<FocusSessionView> {

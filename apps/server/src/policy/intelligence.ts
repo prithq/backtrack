@@ -1,4 +1,4 @@
-import { prisma } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
 
 import { findingDecisions, relationshipDecisions, stalenessDecisions, type DecisionRow } from "../intelligence/evidence/decisions.js";
 import { assessQuality } from "../intelligence/evidence/quality.js";

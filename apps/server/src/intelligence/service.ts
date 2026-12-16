@@ -1,5 +1,5 @@
 import { env } from "@backtrack/config";
-import { prisma, type PrismaClient } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
 import type { Request } from "express";
 import { z } from "zod";
 
@@ -235,7 +235,7 @@ const loadWorkspaceRepositories = async (
 };
 
 const loadLatestSnapshots = async (
-  client: PrismaClient,
+  client: typeof prisma,
   organizationId: string,
   repositoryIds: string[]
 ): Promise<Map<string, SnapshotRow>> => {

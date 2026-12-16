@@ -234,6 +234,9 @@ export const runActionJob = async (
   const initial = await client.maintenanceAction.findUnique({
     where: { id: payload.actionId },
     select: {
+      createdAt: true,
+      recoveredAt: true,
+      repository: { select: { installation: { select: { verifiedAt: true } } } },
       status: true,
       startedAt: true,
       updatedAt: true,
@@ -245,6 +248,11 @@ export const runActionJob = async (
     logger.warn({ actionId: payload.actionId }, "Action skipped: row no longer exists");
     return;
   }
+
+  // A new proof never automatically replays an older authorization generation.
+  // Leave the original status and any ambiguous remote outcome intact.
+  const proof = initial.repository.installation.verifiedAt;
+  if (!proof || (initial.recoveredAt ?? initial.createdAt) < proof) return;
 
   if (initial.status === "SUCCEEDED" || initial.status === "FAILED") {
     return;
@@ -262,6 +270,7 @@ export const runActionJob = async (
   const claimed = await client.maintenanceAction.updateMany({
     where: {
       id: payload.actionId,
+      repository: { installation: { verifiedAt: proof } },
       OR: [
         { status: "PENDING" },
         {
@@ -296,6 +305,7 @@ export const runActionJob = async (
           isArchived: true,
           installation: {
             select: {
+              verifiedAt: true,
               githubInstallationId: true,
               status: true,
               deletedAt: true,
@@ -307,7 +317,8 @@ export const runActionJob = async (
     }
   });
 
-  if (!action || action.executionToken !== executionToken) return;
+  if (!action || action.executionToken !== executionToken ||
+      action.repository.installation.verifiedAt?.getTime() !== proof.getTime()) return;
 
   const finalAttempt =
     job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
@@ -391,6 +402,12 @@ export const runActionJob = async (
     }
   }
 
+  const stillAuthorized = async () => Boolean(await client.maintenanceAction.findFirst({
+    where: { id: action.id, executionToken, status: "RUNNING",
+      repository: { installation: { verifiedAt: proof, status: "ACTIVE", deletedAt: null } } },
+    select: { id: true }
+  }));
+  if (!await stillAuthorized()) return;
   const octokit = await getOctokit(Number(repository.installation.githubInstallationId));
 
   if (!octokit) {
@@ -398,6 +415,11 @@ export const runActionJob = async (
     return;
   }
 
+  if (!await stillAuthorized()) return;
+  // The production client is per job. Recheck on remote preflight, writes and retries.
+  if (!deps.getInstallationOctokit) octokit.hook.before("request", async () => {
+    if (!await stillAuthorized()) throw new Error("Installation authorization changed");
+  });
   const actionCode = DB_TO_ACTION[action.action];
   const request = payloadRecord(action.requestPayload);
 
@@ -412,6 +434,7 @@ export const runActionJob = async (
       ...request
     });
   } catch (error) {
+    if (!await stillAuthorized()) return;
     const failure = classify(error);
 
     if (failure.retryable && !finalAttempt) {

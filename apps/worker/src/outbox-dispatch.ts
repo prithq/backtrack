@@ -426,7 +426,7 @@ const failActionRequest = async (
   if (!parsed.success) return;
 
   await prisma.maintenanceAction.updateMany({
-    where: { id: parsed.data.actionId, status: "PENDING" },
+    where: { id: parsed.data.actionId, status: "PENDING", repository: { installation: { verifiedAt: { not: null } } } },
     data: {
       status: "FAILED",
       errorCode: "OUTBOX_FAILED",

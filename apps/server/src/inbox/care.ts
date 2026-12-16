@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Prisma } from "@backtrack/database";
+import type { AccessTransaction } from "../repository-access.js";
 import type { CareFinding, FocusView } from "@backtrack/shared";
 import { buildInboxItems, repositorySelect, issueSelect, pullSelect } from "./source.js";
 import { applyWorkflow, compareInboxItems } from "./ranking.js";
@@ -41,7 +41,7 @@ export function planCare(findings: CareFinding[]) {
 }
 
 export async function readCare(
-  tx: Prisma.TransactionClient,
+  tx: AccessTransaction,
   organizationId: string,
   userId: string,
   repositoryId: string | null,

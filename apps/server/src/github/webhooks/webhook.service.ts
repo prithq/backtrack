@@ -130,6 +130,12 @@ export const ingestWebhook = async (
     ? BigInt(envelope.data.repository.id)
     : null;
 
+  if (supported && (!githubInstallationId || !await prisma.gitHubInstallation.findFirst({
+    where: { githubInstallationId, verifiedAt: { not: null } }, select: { id: true }
+  }))) {
+    return { status: "ignored", deliveryId, reason: "installation is not verified" };
+  }
+
   // 3. Durable persistence. A failure here bubbles up as 5xx so GitHub retries.
   const result = await deps.recordDelivery(prisma, {
     deliveryId,

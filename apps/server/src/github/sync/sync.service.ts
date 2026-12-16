@@ -1,4 +1,4 @@
-import { prisma } from "@backtrack/database";
+import { prisma } from "../../repository-access.js";
 import { OUTBOX_EVENT_TYPES } from "@backtrack/github";
 import { logger } from "@backtrack/logger";
 import type { Request } from "express";

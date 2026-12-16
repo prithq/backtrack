@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { Prisma, prisma } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
+import { Prisma } from "@backtrack/database";
 import type { Request } from "express";
 import { logger } from "@backtrack/logger";
 import {
