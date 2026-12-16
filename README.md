@@ -25,6 +25,10 @@ Automated execution, merging and AI summaries are unavailable. See the
 See the [V2.1 walkthrough and screenshot gallery](docs/product-experience-v2/README.md)
 for Today, Projects, Contributions and shadow policy review.
 
+Before connecting GitHub, follow the [installation authorization guide](docs/installation-authorization.md).
+Existing installations require owner verification after upgrading. Stop older
+API and worker processes before applying the migration.
+
 ## How it works
 
 A Next.js and React frontend calls an Express API with Better Auth. The API

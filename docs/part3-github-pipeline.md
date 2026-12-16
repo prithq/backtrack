@@ -329,29 +329,15 @@ a **soft removal**:
 - **no rows are deleted** — issues, PRs, comments, reviews, commits and metrics
   all survive.
 
-Reinstalling the same installation reattaches to the same rows (matched by GitHub
-numeric id) and restores the user's prior opt-in. The browser reconnect callback
-does the same: it clears the tombstone and restores repositories, but only for an
-installation that was actually removed or suspended. Re-adding a repository does
-the same. No duplicates are created because uniqueness is
-`(organizationId, githubRepositoryId)`.
+The [installation authorization guide](installation-authorization.md)
+supersedes the original reconnect behavior. Deletion clears verification.
+Only a fresh, owner-authorized reconnect can restore that same installation
+and its prior opt-in. Webhooks cannot reauthorize it or move repository history
+between installations.
 
-Lifecycle transitions are monotonic and conditional:
-
-- `installation.unsuspend` is accepted only for a currently `SUSPENDED`
-  installation. A delayed unsuspend cannot resurrect a `DELETED` installation or
-  restore repositories removed from an active one.
-- `installation.created` is the explicit reinstall signal and may restore a
-  `DELETED` installation; a duplicate `created` for an active installation only
-  refreshes metadata.
-- `suspend` and `deleted` never move a terminal `DELETED` installation backwards.
-- `new_permissions_accepted` only refreshes metadata and never changes lifecycle
-  state.
-- The browser reconnect callback remains the other explicit reinstall path.
-
-A delivery that arrives after the lifecycle changed — a deleted or suspended
-installation, a removed repository, or an archived repository — is persisted for
-audit but processed as `IGNORED`. It cannot mutate repository data.
+A verified suspended installation can be unsuspended. Permission updates only
+refresh metadata. Unverified repository deliveries are ignored at intake.
+Already queued deliveries recheck authorization before processing.
 
 Archived repositories are never synchronized: reconciliation excludes them and
 sync execution cancels them before calling GitHub. A sync that was already
