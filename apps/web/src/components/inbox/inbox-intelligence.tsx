@@ -112,7 +112,7 @@ export function InboxIntelligence({
 }: {
   organizationId: string;
   issueId: string;
-  onDefer: () => void;
+  onDefer?: () => void;
 }) {
   const [data, setData] = useState<ItemIntelligence | null>(null);
   const [loading, setLoading] = useState(true);
@@ -243,12 +243,13 @@ export function InboxIntelligence({
           <ul className="mt-3 space-y-3">
             {openFindings.map((finding) => (
               <li key={finding.code} className="border-t border-rule-soft pt-3 first:border-t-0 first:pt-0">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-xs font-medium text-ink">{finding.title}</p>
-                  <p className="text-2xs text-ink-muted">
+                <details>
+                <summary className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-sm font-medium text-ink">{finding.title} ↓</span>
+                  <span className="text-2xs text-ink-muted">
                     {confidenceText(finding.confidence, finding.certainty)}
-                  </p>
-                </div>
+                  </span>
+                </summary>
                 <p className="mt-1 text-xs leading-5 text-ink-soft">{finding.summary}</p>
                 <p className="mt-1 text-2xs leading-5 text-ink-muted">
                   <span className="font-medium text-ink-soft">Why it matters:</span>{" "}
@@ -292,6 +293,7 @@ export function InboxIntelligence({
                     Not applicable
                   </SmallButton>
                 </DecisionButtons>
+                </details>
               </li>
             ))}
           </ul>
@@ -364,9 +366,9 @@ export function InboxIntelligence({
           ) : null}
 
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <SmallButton onClick={onDefer} disabled={pending !== null}>
+            {onDefer && <SmallButton onClick={onDefer} disabled={pending !== null}>
               Defer reminder
-            </SmallButton>
+            </SmallButton>}
             {staleness.canOverride ? (
               <details className="relative">
                 <summary className="inline-flex h-7 cursor-pointer items-center rounded-sm border border-rule bg-paper px-2 text-2xs font-medium text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk">
@@ -387,9 +389,7 @@ export function InboxIntelligence({
               </details>
             ) : null}
           </div>
-          <p className="mt-1.5 text-2xs text-ink-faint">
-            Deferring a reminder also defers this inbox item. No GitHub state changes.
-          </p>
+          {onDefer && <p className="mt-1.5 text-xs text-ink-muted">Deferring changes your list only.</p>}
         </div>
       </div>
 
