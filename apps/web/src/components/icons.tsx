@@ -2,6 +2,7 @@ import type { ReactNode, SVGProps } from "react";
 
 export type IconName =
   | "inbox"
+  | "autopilot"
   | "overview"
   | "repositories"
   | "issues"
@@ -32,12 +33,8 @@ export type IconName =
   | "activity";
 
 const paths: Record<IconName, ReactNode> = {
-  inbox: (
-    <>
-      <path d="M4.5 5.5h15l1.5 9.5v3.5a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 18.5V15l1.5-9.5Z" />
-      <path d="M3 15h5l1.3 2h5.4l1.3-2h5" />
-    </>
-  ),
+  autopilot: <path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-3 5-5 3 3-5z" />,
+  inbox: <path d="M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h3" />,
   overview: (
     <>
       <rect x="3.5" y="4.5" width="17" height="15" rx="1" />

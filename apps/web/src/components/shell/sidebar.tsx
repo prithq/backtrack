@@ -10,10 +10,12 @@ import { initials } from "@/lib/format";
 import {
   activeWorkspace,
   isActivePath,
-  repositorySlugFromPath,
+
   route,
   workspaceNav
 } from "@/lib/navigation";
+import { SignOutButton } from "@/components/auth/sign-out-button";
+import { useDisclosureMenu } from "@/components/ui/use-disclosure-menu";
 import { Wordmark } from "./wordmark";
 
 function WorkspaceSwitcher({
@@ -25,6 +27,7 @@ function WorkspaceSwitcher({
   workspaces: Workspace[];
   onNavigate?: () => void;
 }) {
+  const { menuProps } = useDisclosureMenu();
   const active =
     workspaces.find((workspace) => workspace.slug === activeSlug) ?? workspaces[0];
 
@@ -51,7 +54,7 @@ function WorkspaceSwitcher({
   }
 
   return (
-    <details className="group relative">
+    <details {...menuProps} className="group relative">
       <summary className="flex w-full items-center gap-2.5 rounded-sm border border-rule bg-paper px-2.5 py-2 text-left transition-colors hover:border-rule-strong hover:bg-paper-sunk">
         <span className="grid size-7 shrink-0 place-items-center rounded-xs bg-blue text-2xs font-semibold text-paper">
           {initials(active.name).slice(0, 1)}
@@ -110,48 +113,6 @@ function WorkspaceSwitcher({
   );
 }
 
-function RepositoryContext({
-  pathname,
-  activeSlug
-}: {
-  pathname: string;
-  activeSlug: string | null;
-}) {
-  const repository = repositorySlugFromPath(pathname);
-  if (!repository || !activeSlug) return null;
-
-  return (
-    <div className="mx-3 mt-6">
-      <p className="px-2 pb-1.5 text-2xs font-medium text-ink-muted">Current repository</p>
-      <div className="rounded-sm border border-rule bg-paper p-2.5">
-        <Link
-          href={route.repository(activeSlug, repository)}
-          className="group flex items-center gap-2 rounded-xs"
-        >
-          <Icon name="repositories" size={15} className="shrink-0 text-ink-muted" />
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink group-hover:text-blue">
-            {repository}
-          </span>
-        </Link>
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-rule pt-2">
-          <Link
-            href={route.health(activeSlug, repository)}
-            className="whitespace-nowrap text-2xs font-medium text-blue hover:underline"
-          >
-            Health report
-          </Link>
-          <Link
-            href={route.repositories(activeSlug)}
-            className="whitespace-nowrap text-2xs text-ink-muted hover:text-ink"
-          >
-            Switch
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function SidebarContents({
   user,
   workspaces,
@@ -163,6 +124,7 @@ export function SidebarContents({
   onNavigate?: () => void;
   closeButton?: ReactNode;
 }) {
+  const account = useDisclosureMenu();
   const pathname = usePathname();
   const current = activeWorkspace(pathname, workspaces);
   const activeSlug = current?.slug ?? null;
@@ -171,18 +133,18 @@ export function SidebarContents({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-rule px-4">
+      <div className="flex h-20 shrink-0 items-center justify-between px-6">
         <Wordmark href={activeSlug ? route.workspace(activeSlug) : "/"} />
         {closeButton}
       </div>
 
-      <div className="shrink-0 px-3 py-3">
+      {!current || workspaces.length > 1 ? <div className="shrink-0 px-3 py-3">
         <WorkspaceSwitcher
           activeSlug={activeSlug}
           workspaces={workspaces}
           onNavigate={onNavigate}
         />
-      </div>
+      </div> : null}
 
       <nav
         aria-label="Workspace"
@@ -190,7 +152,6 @@ export function SidebarContents({
       >
         {groups.map((group, groupIndex) => (
           <div key={group.label} className={groupIndex === 0 ? "" : "mt-5"}>
-            <p className="px-2.5 pb-1.5 text-2xs font-medium text-ink-muted">{group.label}</p>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active = isActivePath(pathname, item.href, item.exact);
@@ -200,18 +161,15 @@ export function SidebarContents({
                       href={item.href}
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
-                      className={`relative flex h-10 items-center gap-2.5 rounded-sm px-2.5 text-xs transition-colors duration-150 lg:h-8 ${
+                      className={`relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors duration-150 ${
                         active
                           ? "bg-paper-inset font-medium text-ink"
                           : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
                       }`}
                     >
-                      {active ? (
-                        <span className="absolute inset-y-1 left-0 w-[2px] rounded-full bg-blue" />
-                      ) : null}
                       <Icon
                         name={item.icon}
-                        size={16}
+                        size={19}
                         className={active ? "text-blue" : "text-ink-muted"}
                       />
                       {item.label}
@@ -223,7 +181,6 @@ export function SidebarContents({
           </div>
         ))}
 
-        {activeSlug ? <RepositoryContext pathname={pathname} activeSlug={activeSlug} /> : null}
 
         {!user ? (
           <div className="mt-5 rounded-sm border border-rule bg-paper p-3">
@@ -248,7 +205,7 @@ export function SidebarContents({
             href={settingsHref}
             onClick={onNavigate}
             aria-current={isActivePath(pathname, settingsHref) ? "page" : undefined}
-            className={`flex h-10 items-center gap-2.5 rounded-sm px-2.5 text-xs transition-colors lg:h-8 ${
+            className={`flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors ${
               isActivePath(pathname, settingsHref)
                 ? "bg-paper-inset font-medium text-ink"
                 : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
@@ -256,21 +213,26 @@ export function SidebarContents({
           >
             <Icon
               name="settings"
-              size={16}
+              size={19}
               className={isActivePath(pathname, settingsHref) ? "text-blue" : "text-ink-muted"}
             />
             Settings
           </Link>
         ) : null}
 
-        <Link
-          href={route.states()}
-          onClick={onNavigate}
-          className="mt-2 flex h-8 items-center gap-2.5 rounded-sm px-2.5 text-2xs text-ink-muted transition-colors hover:bg-paper-sunk hover:text-ink"
-        >
-          <Icon name="overview" size={14} />
-          Interface states
-        </Link>
+        {user ? (
+          <details {...account.menuProps} className="relative">
+            <summary className="flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm hover:bg-paper-sunk">
+              <span className="rounded-full bg-paper-inset p-1.5 text-xs">{initials(user.name)}</span>
+              <span className="min-w-0 flex-1 truncate">{user.name}</span>
+              <Icon name="chevronDown" size={16} />
+            </summary>
+            <div className="menu-panel inset-x-0 bottom-full max-h-[50dvh] overflow-auto">
+              <p className="wrap-anywhere p-2 text-xs">{user.email}</p>
+              <SignOutButton className="menu-item" />
+            </div>
+          </details>
+        ) : null}
       </div>
     </div>
   );
@@ -284,7 +246,7 @@ export function Sidebar({
   workspaces: Workspace[];
 }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] border-r border-rule bg-paper-sunk lg:block">
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[230px] border-r border-rule bg-paper lg:block">
       <SidebarContents user={user} workspaces={workspaces} />
     </aside>
   );

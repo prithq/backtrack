@@ -27,7 +27,7 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header className="enter relative z-20 pt-6 sm:pt-8">
-      <nav aria-label="Breadcrumb">
+      <nav aria-label="Breadcrumb" className={breadcrumbs.length < 3 ? "sr-only focus-within:not-sr-only" : ""}>
         <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-2xs text-ink-muted">
           {breadcrumbs.map((crumb, index) => {
             const last = index === breadcrumbs.length - 1;
@@ -61,7 +61,7 @@ export function PageHeader({
 
       <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
         <div className="min-w-0">
-          <h1 className="font-display text-[30px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[34px]">
+          <h1 className="font-display text-[30px] font-semibold leading-[1.16] tracking-[-0.045em] text-ink sm:text-[34px]">
             {title}
           </h1>
           {description ? (
@@ -72,7 +72,7 @@ export function PageHeader({
           ) : null}
         </div>
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
         ) : null}
       </div>
 
