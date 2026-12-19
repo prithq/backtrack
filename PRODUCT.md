@@ -1,6 +1,6 @@
 # Backtrack — Product Context
 
-**Backtrack is an open-source maintenance intelligence platform.**
+**Backtrack is the maintenance operating system for growing open-source projects.**
 
 It helps maintainers and open-source organisations understand repository health, issue and pull-request activity, contributor activity, maintenance backlog, repository trends, and the work that requires a maintainer's attention.
 
@@ -19,7 +19,7 @@ Existing dashboards tend to report activity. Backtrack is built to support a dec
 | **Open-source program office / foundation** | A portfolio view of repository health and maintenance risk without auditing every project by hand. |
 | **Contributor / reviewer** | A clear queue of work that is waiting on them, and the context to act. |
 
-Primary context: a maintainer on a laptop, between other work, with a specific repository in mind. Secondary context: a program lead reviewing several repositories. Mobile is used for checking status and reading the attention list, not for bulk triage.
+Primary context: a maintainer on a laptop, between other work, with a specific repository in mind. Secondary context: a program lead reviewing several repositories. Mobile supports the same decisions, including issue selection and bulk preview.
 
 ## Jobs to be done
 
@@ -54,7 +54,7 @@ Primary context: a maintainer on a laptop, between other work, with a specific r
 1. **Determine, then explain.** Every score is reproducible from stored data. Every visualisation has a definition and a table.
 2. **Attention is the primary output.** Activity is context; a decision is the product.
 3. **Name the missing prerequisite.** Empty, paused, and partial states are part of the product, not exceptions.
-4. **Do not manufacture urgency.** Amber means a person is needed; rust means something failed. Nothing else earns those colours.
+4. **Do not manufacture urgency.** Use amber for attention and red for failures, always paired with text. Nothing else earns those colours.
 5. **Respect the maintainer's time and attention.** No streaks, no scores for the sake of engagement, no notifications without a clear action.
 6. **Open by default.** The product is open source; its claims, formulas, and limitations should be legible.
 
@@ -74,12 +74,20 @@ Primary context: a maintainer on a laptop, between other work, with a specific r
 
 Avoid in the primary interface: pipeline, outbox, reconciliation, worker, job, payload. These belong in technical documentation.
 
-## Surfaces and modes
+## Production experience
 
-- **Operate** is the dominant mode: the maintenance inbox, workspace overview, repositories, activity, and settings. Precision, scanability, and predictable navigation outrank expression.
-- **Read** applies to the inbox detail drawer and the health report: structure for comprehension, with a typographic reading experience worth staying in.
-- **Persuade** is not part of this phase. No marketing site, pricing page, or sign-up flow is designed yet.
-- Backtrack is not a GitHub client. Repository issues, pull requests, reviews, contributors, and labels are evidence for the inbox, not screens to reproduce in full.
+A typical visit should take less than ten minutes. Sign in or create an account, choose or create a workspace, and connect the GitHub App through Settings. An authorized member activates repositories. Synchronization and snapshot coverage determine which findings are available. A missing connection, pending sync and incomplete reading each need different guidance.
+
+| Destination | Question | Workflow |
+| --- | --- | --- |
+| Today | What needs me? | Scan priority groups, filter by repository, type or severity, inspect evidence or start a focused review. Return to deferred or dismissed work. |
+| Projects | Where is maintenance falling behind? | Compare projects, inspect health history and contributors, triage issues or pulls, reuse views and inspect the repository policy. |
+| Contributions | Who needs a response? | Examine supported findings, waiting states, missing information and related work. Inspect evidence before giving feedback. |
+| Autopilot | What would our rules recommend? | Select a project, inspect its policy, run a shadow evaluation and read the evidence and safety blocks. |
+| Activity | What happened? | Follow manual actions and their outcomes, inspect eligible reversals, browse synchronized events and read notifications. |
+| Settings and account | What is connected and who has access? | Manage installations, project sync, notification preferences and workspace selection. |
+
+Focused review walks the loaded items in this browser session. Skip and GitHub handoff leave the item active. Defer and dismiss are personal decisions. GitHub remains the place for discussion, code review and merges. The separate session summary reflects persisted decisions and actions.
 
 ## Constraints
 
@@ -90,7 +98,7 @@ Avoid in the primary interface: pipeline, outbox, reconciliation, worker, job, p
 
 ## Current phase
 
-The maintenance inbox is the primary product experience. It presents a bounded,
+Today uses the maintenance inbox contract. It presents a bounded,
 deterministically ordered reading of open conversations, one factual reason per
 item, and one next step. A maintainer can inspect evidence progressively, act
 through the existing confirmed/audited GitHub action flow, or defer and dismiss
@@ -136,19 +144,14 @@ offered only for actions with a safe, explicit reversal.
 Saved views make recurring triage configurations reusable across sessions and
 workspace members. Workspace action history exposes the existing audit ledger in
 one place. Bulk issue actions preview per-target eligibility and support partial
-success without rolling back successful work. Review actions, merges, comments,
-and notifications remain unimplemented.
+success without rolling back successful work. In-app notifications support read state, dismissal and category preferences.
 
 CI covers lint, typecheck, builds, backend unit and integration tests, frontend
 unit tests, and a built-route smoke check. Database migrations remain an explicit
 deployment step.
 
-The visual direction and information architecture remain those of Part 5. See
-`docs/part5-design-direction.md`, `DESIGN.md`, and
-`docs/part6-backend-intelligence.md`.
+See [DESIGN.md](DESIGN.md) and the [production review](docs/product-experience-v2/README.md) for the approved interface and capability map.
 
-AI-assisted triage, summaries, and repository insights are part of the product
-vision, not the current implementation. No AI endpoint exists in the backend.
-Notifications and write actions also have no contract yet. Any future AI surface
-must be labelled, must cite deterministic evidence, and must not replace the
-persisted metrics.
+## Future work
+
+Semantic duplicate detection, intent clustering, AI assistance, clarification requests, expertise matching, contribution gates, digests, graduated execution, release preparation and specialized agents remain future directions. Any generated findings must be identified and grounded in evidence. Preserve explicit authorization and accountability for actions.
