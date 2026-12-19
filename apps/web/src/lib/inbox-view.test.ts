@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import InboxError from "../app/(app)/[workspace]/inbox/error";
 import InboxLoading from "../app/(app)/[workspace]/inbox/loading";
+import { FocusedReview } from "../components/inbox/focused-review";
 import { InboxDetail } from "../components/inbox/inbox-detail";
 import { InboxItemRow } from "../components/inbox/inbox-item";
 import { EmptyInbox } from "../components/inbox/inbox-client";
@@ -253,4 +254,31 @@ it("does not announce a clear queue with incomplete coverage", () => {
   }));
   assert.match(html, /available data/);
   assert.doesNotMatch(html, /Nothing needs you/);
+});
+
+it("does not confuse a missing connection with a clear queue", () => {
+  const html = renderToStaticMarkup(createElement(EmptyInbox, {
+    state: "active", slug: "orbit", incomplete: true, noRepositories: true, hasFilters: false, repositoryName: null
+  }));
+  assert.match(html, /No repositories connected/);
+  assert.match(html, /orbit\/settings/);
+  assert.doesNotMatch(html, /Nothing needs you/);
+});
+
+it("keeps GitHub handoff separate from decisions and limits completion to the review", () => {
+  const noop = () => undefined;
+  const props = {
+    total: 2, busy: false, onNext: noop, onExit: noop, onInspect: noop,
+    onDefer: noop, onDismiss: noop
+  };
+  const first = renderToStaticMarkup(createElement(FocusedReview, { ...props, position: 0, item: item() }));
+  assert.match(first, /Item 1 of 2/);
+  assert.match(first, /href="https:\/\/github.com\/peerflow\/core\/issues\/118" target="_blank"/);
+  assert.match(first, /View evidence/);
+  const missing = renderToStaticMarkup(createElement(FocusedReview, { ...props, position: 1 }));
+  assert.match(missing, /left the current view/);
+  assert.match(missing, /Next item/);
+  const end = renderToStaticMarkup(createElement(FocusedReview, { ...props, position: 2 }));
+  assert.match(end, /End of this review/);
+  assert.doesNotMatch(end, /Nothing needs you|Open in GitHub|Dismiss/);
 });
