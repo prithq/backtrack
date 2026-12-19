@@ -24,7 +24,7 @@ export function InboxViewTabs({
   ];
 
   return (
-    <nav aria-label="Inbox views" className="flex items-center gap-5">
+    <nav aria-label="Inbox views" className="flex flex-wrap items-center gap-x-3 sm:gap-x-5">
       {views.map((view) => {
         const current = filters.state === view.state;
         return (
@@ -90,11 +90,11 @@ export function InboxFilters({
       {...menuProps}
       className="group relative"
     >
-      <summary className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-rule bg-paper px-2.5 text-xs text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk">
+      <summary className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-rule bg-paper px-2.5 text-xs text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk">
         <Icon name="filter" size={13} className="text-ink-muted" />
         Filter
         {activeCount > 0 ? (
-          <span className="grid size-4 place-items-center rounded-full bg-ink text-[10px] font-medium text-paper">
+          <span className="grid size-5 place-items-center rounded-full bg-ink text-xs font-medium text-paper">
             {activeCount}
           </span>
         ) : null}
@@ -102,7 +102,7 @@ export function InboxFilters({
 
       <form
         onSubmit={apply}
-        className="menu-panel left-0 w-[min(88vw,300px)] sm:left-auto sm:right-0 p-3"
+        className="menu-panel left-0 w-[min(88vw,300px)] max-h-[65dvh] overflow-y-auto p-3"
         aria-label="Filter the inbox"
       >
         <div className="space-y-3">

@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Icon } from "@/components/icons";
-import { PageHeader, MetaItem } from "@/components/shell/page-header";
+import { FocusedReview } from "./focused-review";
+import { buttonClass, ButtonLink } from "@/components/ui/button";
+import { PageHeader } from "@/components/shell/page-header";
 import { api, ApiError } from "@/lib/api/client";
 import type {
   InboxItem,
@@ -48,7 +50,7 @@ const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
 export function InboxClient({
-  workspace,
+  context, incomplete, disconnected, workspace,
   userId,
   organizationId,
   initial,
@@ -57,6 +59,9 @@ export function InboxClient({
   initialItemId,
   filters
 }: {
+  context: React.ReactNode;
+  incomplete: boolean;
+  disconnected: boolean;
   workspace: Workspace;
   userId: string | null;
   organizationId: string;
@@ -67,7 +72,13 @@ export function InboxClient({
   filters: InboxFilterState;
 }) {
   const router = useRouter();
+  const startRef = useRef<HTMLButtonElement>(null);
+  const [review,setReview] = useState<{ids:string[]; position:number}|null>(null);
+  const advance = (id?:string) => setReview(pass =>
+    pass && (!id || pass.ids[pass.position]===id) ? {...pass,position:pass.position+1} : pass
+  );
   const [items, setItems] = useState<InboxItem[]>(initial.items);
+  const current = review ? items.find(item => item.id === review.ids[review.position]) : undefined;
   const [nextCursor, setNextCursor] = useState<string | null>(initial.nextCursor);
   const [summary, setSummary] = useState<InboxSummary>(initial.summary);
   const [activeId, setActiveId] = useState<string | null>(initialItemId);
@@ -161,6 +172,7 @@ export function InboxClient({
   };
 
   const applyItem = (id: string, nextState: InboxWorkflowState, patch: Partial<InboxItem["workflow"]>) => {
+    advance(id);
     // A pending request may finish after the user has opened another item.
     if (new URL(window.location.href).searchParams.get("item") === id) closeDetail();
     setItems((previous) =>
@@ -217,7 +229,7 @@ export function InboxClient({
       setSessionToken((value) => value + 1);
       setNotice({
         tone: "success",
-        message: "Dismissed from your inbox. The GitHub issue was not changed.",
+        message: "Dismissed from Today. The GitHub issue was not changed.",
         undo: () => void restore(item)
       });
       router.refresh();
@@ -282,72 +294,29 @@ export function InboxClient({
   const description =
     summary.totalActive === 0 || items.length === 0
       ? undefined
-      : `${plural(summary.totalActive, "item")} in the reading. ${plural(
+      : `${plural(summary.totalActive, "item")} in your queue. ${plural(
           summary.needsAttention,
           "item"
         )} ${summary.needsAttention === 1 ? "needs" : "need"} attention now.`;
 
   return (
     <>
-      <PageHeader
-        breadcrumbs={[
-          { label: workspace.name, href: route.overview(workspace.slug) },
-          { label: "Inbox" }
-        ]}
-        title="Inbox"
-        description={description}
-        meta={
-          <>
-            <MetaItem>
-              <Icon name="clock" size={13} />
-              Updated {new Date(initial.generatedAt).toLocaleTimeString("en-GB", {
-                hour: "2-digit",
-                minute: "2-digit"
-              })}
-            </MetaItem>
-            <MetaItem>Ranked by severity and age</MetaItem>
-            {!initial.summaryComplete ? (
-              <MetaItem>
-                <span className="text-amber">Partial reading</span>
-              </MetaItem>
-            ) : null}
-          </>
-        }
-        actions={<InboxFilters slug={workspace.slug} filters={filters} repositories={initial.repositories} />}
-      />
-
-      <div className="mt-5">
-        <SessionStrip
-          userId={userId}
-          organizationId={organizationId}
-          remaining={summary.totalActive}
-          refreshToken={sessionToken}
-        />
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-b border-rule">
-        <InboxViewTabs slug={workspace.slug} filters={filters} summary={summary} />
-        <p className="pb-2.5 text-2xs text-ink-muted">
-          {hasFilters ? (
-            <>
-              {activeRepository ? activeRepository.fullName : "All repositories"}
-              {filters.view ? " · Saved view" : ""}
-              {filters.kind ? ` · ${filters.kind === "pull" ? "Pull requests" : "Issues"}` : ""}
-              {filters.severity ? ` · ${filters.severity}` : ""}
-              {" · "}
-              <Link
-                href={inboxHref(workspace.slug, { state: filters.state })}
-                className="text-ink-muted underline decoration-rule-strong underline-offset-2 hover:text-ink"
-              >
-                Clear
-              </Link>
-            </>
-          ) : (
-            "Severity and age only"
-          )}
-        </p>
-      </div>
-
+      {review ? <FocusedReview key={review.position} item={current} position={review.position}
+        total={review.ids.length} busy={!!busyId}
+        onNext={() => advance()}
+        onExit={() => { setReview(null); requestAnimationFrame(() => (startRef.current ?? document.getElementById("main"))?.focus()); }}
+        onInspect={() => current && openItem(current.id)}
+        onDismiss={() => current && void dismiss(current,"")}
+        onDefer={() => current && void defer(current,"tomorrow")}
+      /> : <>
+      <PageHeader title="Today" breadcrumbs={[]} description={description}
+        actions={filters.state==="active" && items.length ? <button ref={startRef} disabled={!!busyId}
+          className={buttonClass({variant:"primary",className:"w-full sm:w-auto"})}
+          onClick={()=>setReview({ids:items.map(item=>item.id),position:0})}>
+          Start review <Icon name="arrowRight" size={17}/>
+        </button> : undefined} />
+      {incomplete && !disconnected && !syncing && <p className="mt-3 text-sm text-amber">Coverage is incomplete. Some projects may be paused, unsynced or missing data. <Link className="underline" href={route.settings(workspace.slug)}>Check synchronization</Link></p>}
+      </>}
       {notice ? (
         <div
           ref={noticeRef}
@@ -385,9 +354,44 @@ export function InboxClient({
         </div>
       ) : null}
 
+      {!review && <div className="mt-8 grid gap-8 xl:grid-cols-[minmax(0,1fr)_264px]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Maintenance queue</h2>
+          <Link href={route.issues(workspace.slug)} className="text-xs font-medium">Triage →</Link>
+        </div>
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-b border-rule">
+        <InboxViewTabs slug={workspace.slug} filters={filters} summary={summary} />
+        <p className="pb-2.5 text-2xs text-ink-muted">
+          {hasFilters ? (
+            <>
+              {activeRepository ? activeRepository.fullName : "All repositories"}
+              {filters.view ? " · Saved view" : ""}
+              {filters.kind ? ` · ${filters.kind === "pull" ? "Pull requests" : "Issues"}` : ""}
+              {filters.severity ? ` · ${filters.severity}` : ""}
+              {" · "}
+              <Link
+                href={inboxHref(workspace.slug, { state: filters.state })}
+                className="text-ink-muted underline decoration-rule-strong underline-offset-2 hover:text-ink"
+              >
+                Clear
+              </Link>
+            </>
+          ) : (
+            null
+          )}
+        </p>
+      </div>
+
+      <div className="my-4 flex flex-wrap gap-2">
+        <InboxFilters slug={workspace.slug} filters={filters} repositories={initial.repositories}/>
+        <ButtonLink href={route.savedViews(workspace.slug)}>Saved views</ButtonLink>
+        {activeRepository && <ButtonLink href={route.repoIssues(workspace.slug,activeRepository.name)}>Bulk issue actions</ButtonLink>}
+      </div>
       {items.length === 0 && !nextCursor ? (
         <EmptyInbox
-          noRepositories={!hasFilters && initial.repositories.length === 0}
+          noRepositories={disconnected}
+          incomplete={incomplete}
           syncing={syncing}
           startHref={paginated ? inboxHref(workspace.slug, filters) : undefined}
           state={filters.state}
@@ -401,7 +405,7 @@ export function InboxClient({
             <section
               key={group.key}
               aria-labelledby={`inbox-section-${group.key}`}
-              className="mt-7 first:mt-2"
+              className="mt-4 first:mt-2"
             >
               <div className="flex items-baseline justify-between gap-4">
                 <h2
@@ -412,9 +416,9 @@ export function InboxClient({
                 </h2>
                 <span className="tabular text-2xs text-ink-muted">{group.items.length}</span>
               </div>
-              <p className="mt-0.5 text-2xs text-ink-muted">{group.description}</p>
+              <p className="sr-only">{group.description}</p>
 
-              <ul className="mt-1 border-t border-rule">
+              <ul className="mt-2 rounded-lg border border-rule bg-paper">
                 {group.items.map((item) => (
                   <InboxItemRow
                     key={item.id}
@@ -434,8 +438,7 @@ export function InboxClient({
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
         <p className="max-w-[62ch] text-2xs leading-5 text-ink-muted">
-          This reading is deterministic. Priority comes from severity and age, not
-          from a score or a model. Deferring and dismissing never change GitHub.
+          Ordered by priority and age. Review covers the loaded items.
         </p>
         {nextCursor ? (
           <button
@@ -457,6 +460,19 @@ export function InboxClient({
         </p>
       ) : null}
 
+      </div>
+      <aside className="min-w-0 xl:border-l xl:border-rule xl:pl-6">
+        {!disconnected && context}
+        <details>
+          <summary className="flex items-center gap-2 py-2 text-sm font-medium"><Icon name="chevronDown" size={16}/>Session summary</summary>
+        <SessionStrip
+          userId={userId}
+          organizationId={organizationId}
+          remaining={summary.totalActive}
+          refreshToken={sessionToken}
+        />
+        </details>
+      </aside></div>}
       {visibleItem ? (
         <InboxDetail
           item={visibleItem}
@@ -476,6 +492,7 @@ export function InboxClient({
 }
 
 export function EmptyInbox({
+  incomplete = false,
   noRepositories = false,
   syncing = false,
   startHref,
@@ -484,6 +501,7 @@ export function EmptyInbox({
   slug,
   repositoryName
 }: {
+  incomplete?: boolean;
   noRepositories?: boolean;
   syncing?: boolean;
   startHref?: string;
@@ -502,6 +520,7 @@ export function EmptyInbox({
       title: "Repository sync in progress",
       body: "Check back after synchronization finishes."
     };
+    if (incomplete) return { title: "No items in the available data", body: "Check project coverage before relying on this queue." };
     return hasFilters
       ? {
           title: "No items match this view",

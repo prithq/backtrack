@@ -246,3 +246,11 @@ describe("inbox view states", () => {
     assert.match(error, /Try again/);
   });
 });
+
+it("does not announce a clear queue with incomplete coverage", () => {
+  const html = renderToStaticMarkup(createElement(EmptyInbox, {
+    state: "active", slug: "orbit", incomplete: true, hasFilters: false, repositoryName: null
+  }));
+  assert.match(html, /available data/);
+  assert.doesNotMatch(html, /Nothing needs you/);
+});

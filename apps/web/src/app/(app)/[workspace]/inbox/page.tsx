@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
+import { Suspense } from "react";
+import { TodayContext } from "@/components/inbox/today-context";
 import { InboxClient } from "@/components/inbox/inbox-client";
 import { getSession } from "@/lib/auth";
-import { getInbox, listSyncRuns } from "@/lib/api/queries";
+import { getInbox, listSyncRuns, getWorkspaceHealth, listRepositories } from "@/lib/api/queries";
 import { route } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 
@@ -25,7 +27,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { workspace } = await params;
   return {
-    title: "Inbox",
+    title: "Today",
     alternates: { canonical: route.inbox(workspace) }
   };
 }
@@ -52,10 +54,15 @@ export default async function InboxPage({
     limit: 30
   };
 
-  const inbox = await getInbox(workspace.id, query);
+  const [inbox, health, inventory] = await Promise.all([
+    getInbox(workspace.id, query),
+    getWorkspaceHealth(workspace.id).catch(() => null),
+    listRepositories(workspace.id).catch(() => null)
+  ]);
 
   // Sync history is repository-scoped. Never fan out over a workspace.
-  const repository = inbox.repositories.length === 1 ? inbox.repositories[0] : undefined;
+  const scope = inventory?.filter(repo => !query.repositoryId || repo.id === query.repositoryId);
+  const repository = scope?.length === 1 ? scope[0] : undefined;
   const syncing = Boolean(
     repository &&
     query.state === "active" &&
@@ -68,6 +75,12 @@ export default async function InboxPage({
 
   return (
     <InboxClient
+      key={JSON.stringify(query)}
+      context={<Suspense fallback={<p role="status">Loading project context…</p>}><TodayContext workspace={workspace} health={health} /></Suspense>}
+      disconnected={inventory?.length === 0}
+      incomplete={!inbox.summaryComplete || inbox.scan.truncated || !scope?.length ||
+        scope.some(repo => !repo.isActive || repo.availability !== "AVAILABLE" || repo.isArchived || !repo.lastSuccessfulSyncAt) ||
+        !health || health.repositories.some(row => (!query.repositoryId || row.repository.id === query.repositoryId) && row.status !== "ready")}
       syncing={syncing}
       paginated={Boolean(query.cursor)}
       workspace={workspace}

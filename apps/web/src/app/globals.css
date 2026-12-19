@@ -303,3 +303,6 @@
     background: white;
   }
 }
+
+progress::-webkit-progress-value { background: var(--color-ink); }
+progress::-webkit-progress-bar { background: var(--color-rule); }
