@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { ActionMenu } from "@/components/actions/action-menu";
 import { Icon } from "@/components/icons";
@@ -40,7 +40,7 @@ export function InboxDetail({
   onDismiss: (reason: string) => void;
   onRestore: () => void;
 }) {
-  const panelRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [dismissReason, setDismissReason] = useState("");
   const unavailable =
@@ -49,64 +49,34 @@ export function InboxDetail({
     item.repository.isArchived ||
     item.repository.installationStatus !== "ACTIVE";
 
-  // This is a non-modal drawer, not a native dialog: the nested action
-  // confirmation is a native modal dialog, and nesting two modal dialogs makes
-  // Escape close both. Focus is still moved in, restored on close, and trapped
-  // within the panel while the action dialog is not open.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
+  // The browser keeps the background inert and sends Escape to the top modal.
+  useLayoutEffect(() => {
+    const panel = panelRef.current!;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    panel.showModal();
     closeRef.current?.focus();
 
     return () => {
+      panel.close();
       document.body.style.overflow = overflow;
-      previous?.focus?.();
     };
   }, []);
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (document.querySelector("dialog[open]")) return;
-
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-
-    if (event.key !== "Tab") return;
-
-    const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    );
-    if (!focusable || focusable.length === 0) return;
-
-    const first = focusable[0]!;
-    const last = focusable[focusable.length - 1]!;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-40">
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-ink/25"
-      />
-      <aside
-        ref={panelRef}
-        role="dialog"
-        aria-modal="false"
-        aria-labelledby={`inbox-detail-${item.id}`}
-        onKeyDown={onKeyDown}
-        className="absolute inset-y-0 right-0 flex w-full max-w-[540px] flex-col border-l border-rule bg-paper text-ink shadow-overlay"
-      >
+    <dialog
+      ref={panelRef}
+      aria-labelledby={`inbox-detail-${item.id}`}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-ink/25"
+    >
+      <div className="ml-auto flex h-full w-full max-w-[540px] flex-col border-l border-rule bg-paper shadow-overlay">
         <header className="flex shrink-0 items-start gap-4 border-b border-rule px-5 py-4">
           <div className="min-w-0 flex-1">
             <p className="font-mono text-2xs text-ink-muted">
@@ -385,7 +355,7 @@ export function InboxDetail({
             </dl>
           </details>
         </div>
-      </aside>
-    </div>
+      </div>
+    </dialog>
   );
 }

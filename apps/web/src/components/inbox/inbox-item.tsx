@@ -1,5 +1,6 @@
 "use client";
 
+import { useDisclosureMenu, closeMenu } from "@/components/ui/use-disclosure-menu";
 import { Icon } from "@/components/icons";
 import type { InboxItem } from "@/lib/api/types";
 import { formatShortDate } from "@/lib/dates";
@@ -26,8 +27,9 @@ export function InboxItemRow({
   onDismiss: () => void;
   onRestore: () => void;
 }) {
-  const closeMenu = (event: React.MouseEvent<HTMLElement>) => {
-    event.currentTarget.closest("details")?.removeAttribute("open");
+  const { detailsRef, setOpen } = useDisclosureMenu();
+  const closeRowMenu = (event: React.MouseEvent<HTMLElement>) => {
+    closeMenu(event.currentTarget.closest("details"));
   };
 
   // When the context-aware reading knows who is waiting, let that lead the row.
@@ -74,6 +76,7 @@ export function InboxItemRow({
             </span>
             <button
               type="button"
+              aria-haspopup="dialog"
               onClick={onOpen}
               className="max-w-full rounded-xs text-left text-[15px] font-medium leading-6 text-ink decoration-rule-strong underline-offset-2 hover:underline focus-visible:underline"
             >
@@ -151,7 +154,11 @@ export function InboxItemRow({
             </button>
           )}
 
-          <details className="relative">
+          <details
+            ref={detailsRef}
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+            className="relative"
+          >
             <summary
               className="grid size-7 place-items-center rounded-sm text-ink-muted transition-colors hover:bg-paper-inset hover:text-ink"
               aria-label={`More actions for ${item.kind} ${item.number}`}
@@ -164,7 +171,7 @@ export function InboxItemRow({
                 type="button"
                 className="menu-item"
                 onClick={(event) => {
-                  closeMenu(event);
+                  closeRowMenu(event);
                   onOpen();
                 }}
               >
@@ -178,7 +185,7 @@ export function InboxItemRow({
                     className="menu-item"
                     disabled={busy}
                     onClick={(event) => {
-                      closeMenu(event);
+                      closeRowMenu(event);
                       onDefer("tomorrow");
                     }}
                   >
@@ -190,7 +197,7 @@ export function InboxItemRow({
                     className="menu-item"
                     disabled={busy}
                     onClick={(event) => {
-                      closeMenu(event);
+                      closeRowMenu(event);
                       onDefer("next_week");
                     }}
                   >
@@ -202,7 +209,7 @@ export function InboxItemRow({
                     className="menu-item"
                     disabled={busy}
                     onClick={(event) => {
-                      closeMenu(event);
+                      closeRowMenu(event);
                       onDismiss();
                     }}
                   >
@@ -216,7 +223,7 @@ export function InboxItemRow({
                   className="menu-item"
                   disabled={busy}
                   onClick={(event) => {
-                    closeMenu(event);
+                    closeRowMenu(event);
                     onRestore();
                   }}
                 >
@@ -229,7 +236,7 @@ export function InboxItemRow({
                 target="_blank"
                 rel="noreferrer"
                 className="menu-item"
-                onClick={closeMenu}
+                onClick={closeRowMenu}
               >
                 <Icon name="external" size={13} className="text-ink-muted" />
                 Open on GitHub

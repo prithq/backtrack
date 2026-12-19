@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { useDisclosureMenu } from "@/components/ui/use-disclosure-menu";
 import { Icon } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
@@ -36,8 +37,7 @@ export function NotificationCenter({
   workspaceSlug: string;
 }) {
   const summary = useNotificationSummary(userId, organizationId);
-  const detailsRef = useRef<HTMLDetailsElement>(null);
-  const [open, setOpen] = useState(false);
+  const { detailsRef, open, setOpen } = useDisclosureMenu();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const previousCount = useRef(summary.unreadCount);
@@ -53,31 +53,6 @@ export function NotificationCenter({
     }
     previousCount.current = summary.unreadCount;
   }, [open, summary.unreadCount, userId, organizationId]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const close = (event: MouseEvent) => {
-      if (!detailsRef.current?.contains(event.target as Node)) {
-        detailsRef.current?.removeAttribute("open");
-        setOpen(false);
-      }
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        detailsRef.current?.removeAttribute("open");
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   const markRead = (notification: NotificationRecord) => {
     if (notification.read) return;

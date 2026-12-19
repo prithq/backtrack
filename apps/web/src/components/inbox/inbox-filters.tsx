@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 
+import { useDisclosureMenu, closeMenu } from "@/components/ui/use-disclosure-menu";
 import { Icon } from "@/components/icons";
 import type { InboxSummary, InboxWorkflowState } from "@/lib/api/types";
 import { inboxHref, viewLabel, type InboxFilterState } from "@/lib/inbox";
@@ -61,34 +61,10 @@ export function InboxFilters({
   repositories: { id: string; fullName: string; isActive: boolean }[];
 }) {
   const router = useRouter();
-  const detailsRef = useRef<HTMLDetailsElement>(null);
-  const [open, setOpen] = useState(false);
+  const { detailsRef, setOpen } = useDisclosureMenu();
   const activeCount = [filters.kind, filters.severity, filters.repositoryId].filter(
     Boolean
   ).length;
-
-  useEffect(() => {
-    if (!open) return;
-
-    const close = (event: MouseEvent) => {
-      if (!detailsRef.current?.contains(event.target as Node)) {
-        detailsRef.current?.removeAttribute("open");
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        detailsRef.current?.removeAttribute("open");
-        detailsRef.current?.querySelector("summary")?.focus();
-      }
-    };
-
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   const apply = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,7 +74,7 @@ export function InboxFilters({
       return typeof entry === "string" && entry.length > 0 ? entry : undefined;
     };
 
-    detailsRef.current?.removeAttribute("open");
+    closeMenu(detailsRef.current);
     router.push(
       inboxHref(slug, {
         state: filters.state,
