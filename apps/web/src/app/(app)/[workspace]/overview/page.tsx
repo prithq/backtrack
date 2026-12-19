@@ -227,7 +227,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                           ? `${activeInstallations.length} active`
                           : "Not active"
                     },
-                    { label: "Repositories", value: `${connected} total` },
+                    { label: "Projects", value: `${connected} total` },
                     {
                       label: "Collecting",
                       value: `${active} ${active === 1 ? "repository" : "repositories"}`

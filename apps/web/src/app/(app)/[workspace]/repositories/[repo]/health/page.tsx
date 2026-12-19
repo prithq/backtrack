@@ -73,7 +73,7 @@ export default async function RepositoryHealthPage({
       <PageHeader
         breadcrumbs={[
           { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Repositories", href: route.repositories(workspace.slug) },
+          { label: "Projects", href: route.repositories(workspace.slug) },
           { label: repository.name, href: route.repository(workspace.slug, repository.name) },
           { label: "Health" }
         ]}

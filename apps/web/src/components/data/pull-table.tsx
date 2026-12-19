@@ -40,7 +40,7 @@ export function PullTable({
 
   return (
     <div className="min-w-0 overflow-x-auto">
-      <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+      <table className="triage-table w-full min-w-[760px] border-collapse text-left text-xs">
         <caption className="sr-only">
           Pull requests with state, author, branches, size, and last update.
         </caption>
@@ -77,7 +77,7 @@ export function PullTable({
                       href={pull.htmlUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-medium text-ink underline-offset-2 hover:text-blue hover:underline"
+                      className="text-sm font-medium text-ink underline-offset-2 hover:text-blue hover:underline"
                     >
                       {pull.issue.title}
                     </a>

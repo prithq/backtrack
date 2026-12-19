@@ -4,10 +4,9 @@ import { notFound } from "next/navigation";
 import { FilterBar, FilterField } from "@/components/data/filter-bar";
 import { IssueTable } from "@/components/data/issue-table";
 import { Pagination } from "@/components/data/pagination";
-import { MetaItem, PageHeader } from "@/components/shell/page-header";
+import { PageHeader } from "@/components/shell/page-header";
 import { Tabs } from "@/components/shell/tabs";
 import { SavedViewsBar } from "@/components/views/saved-views-bar";
-import { ButtonLink } from "@/components/ui/button";
 import {
   findRepositoryByName,
   getActionCapabilities,
@@ -88,18 +87,12 @@ export default async function RepositoryIssuesPage({
       <PageHeader
         breadcrumbs={[
           { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Repositories", href: route.repositories(workspace.slug) },
+          { label: "Projects", href: route.repositories(workspace.slug) },
           { label: repository.name, href: route.repository(workspace.slug, repository.name) },
           { label: "Issues" }
         ]}
-        title="Issues"
-        description={`Issue records synchronized for ${repository.fullName}, excluding pull requests.`}
-        meta={<MetaItem>{page.total} matching issues</MetaItem>}
-        actions={
-          <ButtonLink href={route.repository(workspace.slug, repository.name)} variant="secondary">
-            Repository overview
-          </ButtonLink>
-        }
+        title={repository.fullName}
+        description={`${page.total} matching issues`}
       >
         <div className="mt-6">
           <Tabs

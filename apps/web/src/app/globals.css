@@ -306,3 +306,16 @@
 
 progress::-webkit-progress-value { background: var(--color-ink); }
 progress::-webkit-progress-bar { background: var(--color-rule); }
+
+/* Reflow conversation metadata, keeping selection and menus in reach. */
+.triage-table { background: white; }
+.triage-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--color-ink); }
+@media (max-width: 820px), (min-width: 1024px) and (max-width: 1080px) {
+  .triage-table { min-width: 0; display: block; }
+  .triage-table thead, .triage-table tbody { display: block; }
+  .triage-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
+  .triage-table td, .triage-table th { padding: 0; max-width: 100%; }
+  .triage-table td:has(a[target="_blank"]) { width: 100%; }
+  .triage-table td:last-child { margin-left: auto; }
+  .triage-table th:not(:has(input)) { position: absolute; clip-path: inset(50%); width: 1px; }
+}

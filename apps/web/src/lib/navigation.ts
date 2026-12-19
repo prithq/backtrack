@@ -26,6 +26,7 @@ export const route = {
   issues: (slug: string) => `/${slug}/issues`,
   pulls: (slug: string) => `/${slug}/pull-requests`,
   contributors: (slug: string) => `/${slug}/contributors`,
+  comparison: (slug: string) => `/${slug}/comparison`,
   insights: (slug: string) => `/${slug}/insights`,
   savedViews: (slug: string) => `/${slug}/views`,
   actions: (slug: string) => `/${slug}/actions`,
