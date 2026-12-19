@@ -103,7 +103,7 @@ export function InboxFilters({
 
       <form
         onSubmit={apply}
-        className="menu-panel right-0 w-[min(88vw,300px)] p-3"
+        className="menu-panel left-0 w-[min(88vw,300px)] sm:left-auto sm:right-0 p-3"
         aria-label="Filter the inbox"
       >
         <div className="space-y-3">

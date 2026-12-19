@@ -23,7 +23,8 @@ export function AppShell({
         <Topbar user={user} workspaces={workspaces} />
         <main
           id="main"
-          className="mx-auto w-full max-w-[1280px] px-4 pb-24 pt-0 sm:px-6 lg:px-8"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1280px] wrap-anywhere px-4 pb-24 pt-0 sm:px-6 lg:px-8"
         >
           {children}
         </main>

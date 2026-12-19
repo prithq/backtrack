@@ -68,6 +68,7 @@ export function InboxDetail({
       ref={panelRef}
       aria-labelledby={`inbox-detail-${item.id}`}
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}
@@ -77,7 +78,7 @@ export function InboxDetail({
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-ink/25"
     >
       <div className="ml-auto flex h-full w-full max-w-[540px] flex-col border-l border-rule bg-paper shadow-overlay">
-        <header className="flex shrink-0 items-start gap-4 border-b border-rule px-5 py-4">
+        <header className="flex max-h-[45dvh] shrink-0 overflow-y-auto items-start gap-4 border-b border-rule px-5 py-4">
           <div className="min-w-0 flex-1">
             <p className="font-mono text-2xs text-ink-muted">
               {item.kind === "pull" ? "Pull request" : "Issue"} #{item.number}
@@ -92,7 +93,7 @@ export function InboxDetail({
               href={item.htmlUrl}
               target="_blank"
               rel="noreferrer"
-              className="mt-1.5 inline-flex items-center gap-1 rounded-xs text-2xs text-ink-muted transition-colors hover:text-ink"
+              className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-xs text-2xs text-ink-muted transition-colors hover:text-ink"
             >
               <span className="font-mono">{item.repository.fullName}</span>
               <Icon name="arrowUpRight" size={12} />
