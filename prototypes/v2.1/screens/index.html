@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Backtrack · V2.1 gallery</title>
+  <style>
+    @font-face {
+      font-family: Geist;
+      src: url(../../../apps/web/node_modules/next/dist/next-devtools/server/font/geist-latin.woff2);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font:
+        16px/1.5 Geist,
+        Arial,
+        sans-serif;
+      margin: 0;
+      color: #171717;
+      display: grid;
+      grid-template-columns: 260px 1fr;
+    }
+    a {
+      color: inherit;
+    }
+    nav {
+      position: sticky;
+      top: 0;
+      max-height: 100vh;
+      overflow: auto;
+      border-right: 1px solid #ddd;
+      padding: 22px 15px;
+    }
+    nav a {
+      display: block;
+      font-size: 14px;
+      text-decoration: none;
+      padding: 7px 10px;
+      border-radius: 6px;
+    }
+    nav a:hover {
+      background: #eee;
+    }
+    main {
+      padding: 0 4% 6%;
+      min-width: 0;
+    }
+    h1,
+    h2 {
+      font-weight: 600;
+      letter-spacing: -0.045em;
+    }
+    h2 {
+      padding-top: 28px;
+      border-top: 1px solid #ddd;
+    }
+    section {
+      display: grid;
+      grid-template-columns: 3.69fr 1fr;
+      gap: 2%;
+      align-items: start;
+      margin-bottom: 36px;
+    }
+    img {
+      width: 100%;
+      outline: 1px solid #ddd;
+    }
+    nav a:first-child {
+      background: #171717;
+      color: white;
+      margin: 0 0 15px;
+      padding: 12px;
+    }
+    p {
+      color: #555;
+    }
+    @media (max-width: 800px) {
+      body,
+      section {
+        display: block;
+      }
+      nav {
+        position: static;
+        max-height: 200px;
+        border-bottom: 1px solid #ddd;
+      }
+      img {
+        margin-bottom: 14px;
+        max-width: 100%;
+        width: auto;
+      }
+    }
+  </style>
+  <nav>
+    <a href="../index.html">Open interactive prototype ↗</a
+    ><a href="#today">Daily briefing</a><a href="#inline">Inline evidence</a
+    ><a href="#review">Focused review</a><a href="#filters">Queue filters</a
+    ><a href="#filtered">Needs attention now</a
+    ><a href="#no-results">No matching work</a
+    ><a href="#deferred">Deferred items</a
+    ><a href="#dismissed">Dismissed items</a><a href="#views">Saved views</a
+    ><a href="#bugs">Saved issue queue</a
+    ><a href="#projects">Project directory</a
+    ><a href="#overview">Project overview</a
+    ><a href="#health">Health index components</a
+    ><a href="#issues">Issue triage</a><a href="#bulk">Bulk selection</a
+    ><a href="#preview">Bulk eligibility preview</a
+    ><a href="#pulls">Pull request triage</a
+    ><a href="#people">Contributor participation</a
+    ><a href="#contributions">Contribution intelligence</a
+    ><a href="#policy">Shadow recommendations</a
+    ><a href="#no-policy">Missing policy</a
+    ><a href="#activity">Action outcomes and undo</a
+    ><a href="#github">GitHub events</a
+    ><a href="#alerts">In-app notifications</a
+    ><a href="#read">No unread notifications</a
+    ><a href="#settings">Workspace settings</a
+    ><a href="#empty">All active work cleared</a>
+  </nav>
+  <main>
+    <h1>Backtrack · V2.1</h1>
+    <p>
+      27 states at 1440 and 390 pixels. Select an image to inspect it at full
+      resolution.
+    </p>
+    <h2 id="today">Daily briefing</h2>
+    <section>
+      <a href="today-1440.png"
+        ><img
+          loading="lazy"
+          alt="Daily briefing at 1440 pixels"
+          src="today-1440.png" /></a
+      ><a href="today-390.png"
+        ><img
+          loading="lazy"
+          alt="Daily briefing at 390 pixels"
+          src="today-390.png"
+      /></a>
+    </section>
+    <h2 id="inline">Inline evidence</h2>
+    <section>
+      <a href="inline-1440.png"
+        ><img
+          loading="lazy"
+          alt="Inline evidence at 1440 pixels"
+          src="inline-1440.png" /></a
+      ><a href="inline-390.png"
+        ><img
+          loading="lazy"
+          alt="Inline evidence at 390 pixels"
+          src="inline-390.png"
+      /></a>
+    </section>
+    <h2 id="review">Focused review</h2>
+    <section>
+      <a href="review-1440.png"
+        ><img
+          loading="lazy"
+          alt="Focused review at 1440 pixels"
+          src="review-1440.png" /></a
+      ><a href="review-390.png"
+        ><img
+          loading="lazy"
+          alt="Focused review at 390 pixels"
+          src="review-390.png"
+      /></a>
+    </section>
+    <h2 id="filters">Queue filters</h2>
+    <section>
+      <a href="filters-1440.png"
+        ><img
+          loading="lazy"
+          alt="Queue filters at 1440 pixels"
+          src="filters-1440.png" /></a
+      ><a href="filters-390.png"
+        ><img
+          loading="lazy"
+          alt="Queue filters at 390 pixels"
+          src="filters-390.png"
+      /></a>
+    </section>
+    <h2 id="filtered">Needs attention now</h2>
+    <section>
+      <a href="filtered-1440.png"
+        ><img
+          loading="lazy"
+          alt="Needs attention now at 1440 pixels"
+          src="filtered-1440.png" /></a
+      ><a href="filtered-390.png"
+        ><img
+          loading="lazy"
+          alt="Needs attention now at 390 pixels"
+          src="filtered-390.png"
+      /></a>
+    </section>
+    <h2 id="no-results">No matching work</h2>
+    <section>
+      <a href="no-results-1440.png"
+        ><img
+          loading="lazy"
+          alt="No matching work at 1440 pixels"
+          src="no-results-1440.png" /></a
+      ><a href="no-results-390.png"
+        ><img
+          loading="lazy"
+          alt="No matching work at 390 pixels"
+          src="no-results-390.png"
+      /></a>
+    </section>
+    <h2 id="deferred">Deferred items</h2>
+    <section>
+      <a href="deferred-1440.png"
+        ><img
+          loading="lazy"
+          alt="Deferred items at 1440 pixels"
+          src="deferred-1440.png" /></a
+      ><a href="deferred-390.png"
+        ><img
+          loading="lazy"
+          alt="Deferred items at 390 pixels"
+          src="deferred-390.png"
+      /></a>
+    </section>
+    <h2 id="dismissed">Dismissed items</h2>
+    <section>
+      <a href="dismissed-1440.png"
+        ><img
+          loading="lazy"
+          alt="Dismissed items at 1440 pixels"
+          src="dismissed-1440.png" /></a
+      ><a href="dismissed-390.png"
+        ><img
+          loading="lazy"
+          alt="Dismissed items at 390 pixels"
+          src="dismissed-390.png"
+      /></a>
+    </section>
+    <h2 id="views">Saved views</h2>
+    <section>
+      <a href="views-1440.png"
+        ><img
+          loading="lazy"
+          alt="Saved views at 1440 pixels"
+          src="views-1440.png" /></a
+      ><a href="views-390.png"
+        ><img
+          loading="lazy"
+          alt="Saved views at 390 pixels"
+          src="views-390.png"
+      /></a>
+    </section>
+    <h2 id="bugs">Saved issue queue</h2>
+    <section>
+      <a href="bugs-1440.png"
+        ><img
+          loading="lazy"
+          alt="Saved issue queue at 1440 pixels"
+          src="bugs-1440.png" /></a
+      ><a href="bugs-390.png"
+        ><img
+          loading="lazy"
+          alt="Saved issue queue at 390 pixels"
+          src="bugs-390.png"
+      /></a>
+    </section>
+    <h2 id="projects">Project directory</h2>
+    <section>
+      <a href="projects-1440.png"
+        ><img
+          loading="lazy"
+          alt="Project directory at 1440 pixels"
+          src="projects-1440.png" /></a
+      ><a href="projects-390.png"
+        ><img
+          loading="lazy"
+          alt="Project directory at 390 pixels"
+          src="projects-390.png"
+      /></a>
+    </section>
+    <h2 id="overview">Project overview</h2>
+    <section>
+      <a href="overview-1440.png"
+        ><img
+          loading="lazy"
+          alt="Project overview at 1440 pixels"
+          src="overview-1440.png" /></a
+      ><a href="overview-390.png"
+        ><img
+          loading="lazy"
+          alt="Project overview at 390 pixels"
+          src="overview-390.png"
+      /></a>
+    </section>
+    <h2 id="health">Health index components</h2>
+    <section>
+      <a href="health-1440.png"
+        ><img
+          loading="lazy"
+          alt="Health index components at 1440 pixels"
+          src="health-1440.png" /></a
+      ><a href="health-390.png"
+        ><img
+          loading="lazy"
+          alt="Health index components at 390 pixels"
+          src="health-390.png"
+      /></a>
+    </section>
+    <h2 id="issues">Issue triage</h2>
+    <section>
+      <a href="issues-1440.png"
+        ><img
+          loading="lazy"
+          alt="Issue triage at 1440 pixels"
+          src="issues-1440.png" /></a
+      ><a href="issues-390.png"
+        ><img
+          loading="lazy"
+          alt="Issue triage at 390 pixels"
+          src="issues-390.png"
+      /></a>
+    </section>
+    <h2 id="bulk">Bulk selection</h2>
+    <section>
+      <a href="bulk-1440.png"
+        ><img
+          loading="lazy"
+          alt="Bulk selection at 1440 pixels"
+          src="bulk-1440.png" /></a
+      ><a href="bulk-390.png"
+        ><img
+          loading="lazy"
+          alt="Bulk selection at 390 pixels"
+          src="bulk-390.png"
+      /></a>
+    </section>
+    <h2 id="preview">Bulk eligibility preview</h2>
+    <section>
+      <a href="preview-1440.png"
+        ><img
+          loading="lazy"
+          alt="Bulk eligibility preview at 1440 pixels"
+          src="preview-1440.png" /></a
+      ><a href="preview-390.png"
+        ><img
+          loading="lazy"
+          alt="Bulk eligibility preview at 390 pixels"
+          src="preview-390.png"
+      /></a>
+    </section>
+    <h2 id="pulls">Pull request triage</h2>
+    <section>
+      <a href="pulls-1440.png"
+        ><img
+          loading="lazy"
+          alt="Pull request triage at 1440 pixels"
+          src="pulls-1440.png" /></a
+      ><a href="pulls-390.png"
+        ><img
+          loading="lazy"
+          alt="Pull request triage at 390 pixels"
+          src="pulls-390.png"
+      /></a>
+    </section>
+    <h2 id="people">Contributor participation</h2>
+    <section>
+      <a href="people-1440.png"
+        ><img
+          loading="lazy"
+          alt="Contributor participation at 1440 pixels"
+          src="people-1440.png" /></a
+      ><a href="people-390.png"
+        ><img
+          loading="lazy"
+          alt="Contributor participation at 390 pixels"
+          src="people-390.png"
+      /></a>
+    </section>
+    <h2 id="contributions">Contribution intelligence</h2>
+    <section>
+      <a href="contributions-1440.png"
+        ><img
+          loading="lazy"
+          alt="Contribution intelligence at 1440 pixels"
+          src="contributions-1440.png" /></a
+      ><a href="contributions-390.png"
+        ><img
+          loading="lazy"
+          alt="Contribution intelligence at 390 pixels"
+          src="contributions-390.png"
+      /></a>
+    </section>
+    <h2 id="policy">Shadow recommendations</h2>
+    <section>
+      <a href="policy-1440.png"
+        ><img
+          loading="lazy"
+          alt="Shadow recommendations at 1440 pixels"
+          src="policy-1440.png" /></a
+      ><a href="policy-390.png"
+        ><img
+          loading="lazy"
+          alt="Shadow recommendations at 390 pixels"
+          src="policy-390.png"
+      /></a>
+    </section>
+    <h2 id="no-policy">Missing policy</h2>
+    <section>
+      <a href="no-policy-1440.png"
+        ><img
+          loading="lazy"
+          alt="Missing policy at 1440 pixels"
+          src="no-policy-1440.png" /></a
+      ><a href="no-policy-390.png"
+        ><img
+          loading="lazy"
+          alt="Missing policy at 390 pixels"
+          src="no-policy-390.png"
+      /></a>
+    </section>
+    <h2 id="activity">Action outcomes and undo</h2>
+    <section>
+      <a href="activity-1440.png"
+        ><img
+          loading="lazy"
+          alt="Action outcomes and undo at 1440 pixels"
+          src="activity-1440.png" /></a
+      ><a href="activity-390.png"
+        ><img
+          loading="lazy"
+          alt="Action outcomes and undo at 390 pixels"
+          src="activity-390.png"
+      /></a>
+    </section>
+    <h2 id="github">GitHub events</h2>
+    <section>
+      <a href="github-1440.png"
+        ><img
+          loading="lazy"
+          alt="GitHub events at 1440 pixels"
+          src="github-1440.png" /></a
+      ><a href="github-390.png"
+        ><img
+          loading="lazy"
+          alt="GitHub events at 390 pixels"
+          src="github-390.png"
+      /></a>
+    </section>
+    <h2 id="alerts">In-app notifications</h2>
+    <section>
+      <a href="alerts-1440.png"
+        ><img
+          loading="lazy"
+          alt="In-app notifications at 1440 pixels"
+          src="alerts-1440.png" /></a
+      ><a href="alerts-390.png"
+        ><img
+          loading="lazy"
+          alt="In-app notifications at 390 pixels"
+          src="alerts-390.png"
+      /></a>
+    </section>
+    <h2 id="read">No unread notifications</h2>
+    <section>
+      <a href="read-1440.png"
+        ><img
+          loading="lazy"
+          alt="No unread notifications at 1440 pixels"
+          src="read-1440.png" /></a
+      ><a href="read-390.png"
+        ><img
+          loading="lazy"
+          alt="No unread notifications at 390 pixels"
+          src="read-390.png"
+      /></a>
+    </section>
+    <h2 id="settings">Workspace settings</h2>
+    <section>
+      <a href="settings-1440.png"
+        ><img
+          loading="lazy"
+          alt="Workspace settings at 1440 pixels"
+          src="settings-1440.png" /></a
+      ><a href="settings-390.png"
+        ><img
+          loading="lazy"
+          alt="Workspace settings at 390 pixels"
+          src="settings-390.png"
+      /></a>
+    </section>
+    <h2 id="empty">All active work cleared</h2>
+    <section>
+      <a href="empty-1440.png"
+        ><img
+          loading="lazy"
+          alt="All active work cleared at 1440 pixels"
+          src="empty-1440.png" /></a
+      ><a href="empty-390.png"
+        ><img
+          loading="lazy"
+          alt="All active work cleared at 390 pixels"
+          src="empty-390.png"
+      /></a>
+    </section>
+  </main>
+</html>
