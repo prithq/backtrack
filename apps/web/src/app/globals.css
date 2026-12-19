@@ -319,3 +319,12 @@ progress::-webkit-progress-bar { background: var(--color-rule); }
   .triage-table td:last-child { margin-left: auto; }
   .triage-table th:not(:has(input)) { position: absolute; clip-path: inset(50%); width: 1px; }
 }
+
+@media (max-width: 800px) {
+  .access-table, .access-table tbody { display: block; min-width: 0; }
+  .access-table thead { position: absolute; clip-path: inset(50%); width: 1px; }
+  .access-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; }
+  .access-table th, .access-table td { padding: 0; min-width: 0; }
+  .access-table th[scope="row"] { width: 100%; }
+  .access-table td:last-child { margin-left: auto; }
+}

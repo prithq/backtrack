@@ -9,7 +9,8 @@ import {
 } from "@/components/settings/installation-controls";
 import { RepositoryAccess } from "@/components/settings/repository-access";
 import { NotificationPreferences } from "@/components/settings/notification-preferences";
-import { Notice } from "@/components/ui/notice";
+import { ButtonLink } from "@/components/ui/button";
+import { route } from "@/lib/navigation";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Tag } from "@/components/ui/tag";
@@ -60,8 +61,9 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
           { label: workspace.name, href: `/${workspace.slug}` },
           { label: "Settings" }
         ]}
-        title="Workspace settings"
-        description="GitHub App access, repository activation, and membership. Only owners and admins can change installation-scoped settings; the API enforces the same rule."
+        title="Settings"
+        description="Manage connections, project access and personal preferences."
+        actions={<ButtonLink href={route.savedViews(slug)}>Manage saved views</ButtonLink>}
         meta={
           <>
             <MetaItem>{workspace.memberRole ?? "member"}</MetaItem>
@@ -107,7 +109,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                     className="rounded-sm border border-rule bg-paper px-4 py-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <span className="grid size-8 place-items-center rounded-sm border border-rule bg-paper-sunk text-ink-muted">
                           <Icon name="repositories" size={16} />
                         </span>
@@ -123,7 +125,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-4">
+                      <div className="flex min-w-0 flex-wrap items-center gap-4">
                         <Tag tone={statusTone[installation.status]}>
                           {installation.status === "ACTIVE"
                             ? "Active"
@@ -141,6 +143,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                       </div>
                     </div>
 
+                    <details className="mt-3"><summary className="text-sm font-medium">Installation access and reconciliation ↓</summary>
                     {report ? (
                       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-3 text-2xs text-ink-muted">
                         <span>
@@ -175,6 +178,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                         />
                       </div>
                     ) : null}
+                    </details>
                   </div>
                 );
               })}
@@ -189,11 +193,11 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
         </div>
       </section>
 
-      <section aria-labelledby="access-heading" className="mt-12">
+      <section aria-labelledby="access-heading" className="mt-8">
         <SectionHeading
           id="access-heading"
-          title="Repository activation"
-          description="Being visible to the app is not the same as being analysed. Activation is opt-in, and pausing keeps every stored row."
+          title="Repository synchronization"
+          description="Activate a project to collect data. Sync requests an update. Pausing keeps the existing history."
         />
         <div className="mt-5">
           <RepositoryAccess
@@ -205,22 +209,22 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
         </div>
       </section>
 
-      <section aria-labelledby="notifications-heading" id="notifications" className="mt-12 scroll-mt-20">
+      <section aria-labelledby="notifications-heading" id="notifications" className="mt-8 scroll-mt-20">
         <SectionHeading
           id="notifications-heading"
           title="Notifications"
-          description="Choose which in-app notification categories are generated for you in this workspace. These preferences never affect whether maintenance actions execute."
+          description="Choose which updates to receive in this workspace."
         />
         <div className="mt-5">
           <NotificationPreferences organizationId={workspace.id} />
         </div>
       </section>
 
-      <section aria-labelledby="members-heading" className="mt-12">
+      <section aria-labelledby="members-heading" className="mt-8">
         <SectionHeading
           id="members-heading"
           title="Members and roles"
-          description="Membership is owned by Better Auth organisations. Roles decide who can change installation-scoped settings."
+          description="Owners and administrators can manage installation access."
         />
         <div className="mt-5">
           {organization?.members && organization.members.length > 0 ? (
@@ -230,8 +234,8 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                   key={member.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-7 place-items-center rounded-full border border-rule bg-paper-sunk text-[10px] font-semibold text-ink-soft">
+                  <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <span className="grid size-7 place-items-center rounded-full border border-rule bg-paper-sunk text-xs font-semibold text-ink-soft">
                       {(member.user?.name ?? member.userId).slice(0, 2).toUpperCase()}
                     </span>
                     <div>
@@ -241,7 +245,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                       <p className="text-2xs text-ink-muted">{member.user?.email}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <Tag tone={member.role.includes("owner") ? "blue" : "neutral"}>
                       {member.role}
                     </Tag>
@@ -254,28 +258,13 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
             </ul>
           ) : (
             <p className="border-y border-rule py-4 text-xs text-ink-muted">
-              The member list could not be read from Better Auth in this session.
-              Membership still governs every API request; retry after signing in
-              again.
+              Member details are unavailable. Try signing in again.
             </p>
           )}
         </div>
       </section>
 
-      <section aria-labelledby="retention-heading" className="mt-12">
-        <SectionHeading
-          id="retention-heading"
-          title="Retention and export"
-          description="Stored history is preserved when a repository is paused or an installation is removed."
-        />
-        <div className="mt-5">
-          <Notice tone="info" title="Retention policy is not configurable yet">
-            The backend keeps ingested history and soft-removes installations. There is
-            no retention editor or export endpoint in this phase, and this page does
-            not pretend otherwise.
-          </Notice>
-        </div>
-      </section>
+      <p className="my-6 text-sm text-ink-muted">Pausing a project or disconnecting an installation preserves stored history.</p>
     </>
   );
 }

@@ -154,7 +154,8 @@ export function SidebarContents({
           <div key={group.label} className={groupIndex === 0 ? "" : "mt-5"}>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const active = isActivePath(pathname, item.href, item.exact);
+                const active = isActivePath(pathname, item.href, item.exact) ||
+                  (item.icon === "activity" && activeSlug && [route.activity(activeSlug),route.notifications(activeSlug)].includes(pathname));
                 return (
                   <li key={item.href}>
                     <Link

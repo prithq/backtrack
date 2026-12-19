@@ -29,6 +29,7 @@ export const route = {
   comparison: (slug: string) => `/${slug}/comparison`,
   insights: (slug: string) => `/${slug}/insights`,
   savedViews: (slug: string) => `/${slug}/views`,
+  activity: (slug: string) => `/${slug}/activity`,
   actions: (slug: string) => `/${slug}/actions`,
   action: (slug: string, actionId: string) => `/${slug}/actions/${actionId}`,
   notifications: (slug: string) => `/${slug}/notifications`,
