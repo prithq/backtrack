@@ -159,13 +159,13 @@ describe("policy presentation", () => {
     );
 
     assert.match(html, /Contribution quality: missing_reproduction_steps/);
-    assert.match(html, /Capped at suggest in Stage 11/);
+    assert.match(html, /Capped at suggest in shadow mode/);
     assert.match(html, /Automatic execution is not enabled/);
     assert.match(html, /No GitHub action|Never executes automatically/);
   });
 
   it("renders an empty evaluation state", () => {
-    const html = renderToStaticMarkup(createElement(PolicyEvaluations, { page: null }));
+    const html = renderToStaticMarkup(createElement(PolicyEvaluations, { page: page([]) }));
     assert.match(html, /No shadow evaluation has been recorded yet/);
     assert.match(html, /Nothing is written to GitHub/);
   });
@@ -227,4 +227,10 @@ describe("policy presentation", () => {
     assert.match(html, /No action would run/);
     assert.match(html, /No GitHub action was executed/);
   });
+});
+
+it("distinguishes unavailable history from an empty evaluation list", () => {
+  const html = renderToStaticMarkup(createElement(PolicyEvaluations, {page:null}));
+  assert.match(html,/history is unavailable/);
+  assert.doesNotMatch(html,/No shadow evaluation/);
 });

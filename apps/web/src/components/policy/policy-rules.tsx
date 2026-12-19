@@ -16,7 +16,7 @@ const trustNote = (trust: PolicyTrustLevel): string => {
   if (trust === "suggest") {
     return "May propose an action for maintainer approval. Never executes automatically.";
   }
-  return "Capped at suggest in Stage 11. Automatic execution is not enabled; a maintainer must approve.";
+  return "Capped at suggest in shadow mode. Automatic execution is not enabled; a maintainer must approve.";
 };
 
 const emptyMessage = (status: PolicyStatus): string => {
