@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Icon } from "@/components/icons";
 import { PageHeader, MetaItem } from "@/components/shell/page-header";
@@ -35,6 +35,7 @@ import { SessionStrip } from "./session-strip";
 type Notice = {
   tone: "success" | "error";
   message: string;
+  itemId?: string;
   undo?: () => void;
 };
 
@@ -71,6 +72,7 @@ export function InboxClient({
   const [summary, setSummary] = useState<InboxSummary>(initial.summary);
   const [activeId, setActiveId] = useState<string | null>(initialItemId);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [sessionToken, setSessionToken] = useState(0);
@@ -132,6 +134,13 @@ export function InboxClient({
     ? items.find((item) => item.id === activeId) ?? null
     : null;
 
+  // A successful move removes the row that opened the dialog.
+  useEffect(() => {
+    if (notice?.tone === "success" && document.activeElement === document.body) {
+      noticeRef.current?.focus();
+    }
+  }, [notice]);
+
   const hasFilters = Boolean(filters.view || filters.kind || filters.severity || filters.repositoryId);
   const activeRepository = filters.repositoryId
     ? initial.repositories.find((repository) => repository.id === filters.repositoryId)
@@ -152,6 +161,8 @@ export function InboxClient({
   };
 
   const applyItem = (id: string, nextState: InboxWorkflowState, patch: Partial<InboxItem["workflow"]>) => {
+    // A pending request may finish after the user has opened another item.
+    if (new URL(window.location.href).searchParams.get("item") === id) closeDetail();
     setItems((previous) =>
       previous
         .map((item) =>
@@ -188,6 +199,7 @@ export function InboxClient({
     } catch (cause) {
       setNotice({
         tone: "error",
+        itemId: item.id,
         message: cause instanceof ApiError ? cause.message : "The item could not be deferred."
       });
     } finally {
@@ -212,6 +224,7 @@ export function InboxClient({
     } catch (cause) {
       setNotice({
         tone: "error",
+        itemId: item.id,
         message: cause instanceof ApiError ? cause.message : "The item could not be dismissed."
       });
     } finally {
@@ -232,6 +245,7 @@ export function InboxClient({
     } catch (cause) {
       setNotice({
         tone: "error",
+        itemId: item.id,
         message: cause instanceof ApiError ? cause.message : "The item could not be restored."
       });
     } finally {
@@ -336,6 +350,8 @@ export function InboxClient({
 
       {notice ? (
         <div
+          ref={noticeRef}
+          tabIndex={-1}
           role={notice.tone === "error" ? "alert" : "status"}
           className={`mt-4 flex items-start justify-between gap-4 rounded-sm border px-3 py-2 text-xs ${
             notice.tone === "error"
@@ -448,6 +464,7 @@ export function InboxClient({
           workspaceSlug={workspace.slug}
           capabilities={initial.capabilities[visibleItem.repository.id]}
           busy={busyId === visibleItem.id}
+          error={notice?.tone === "error" && notice.itemId === visibleItem.id ? notice.message : null}
           onClose={closeDetail}
           onDefer={(until) => void defer(visibleItem, until)}
           onDismiss={(reason) => void dismiss(visibleItem, reason)}

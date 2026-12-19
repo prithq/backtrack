@@ -27,7 +27,7 @@ export function InboxItemRow({
   onDismiss: () => void;
   onRestore: () => void;
 }) {
-  const { detailsRef, setOpen } = useDisclosureMenu();
+  const { menuProps } = useDisclosureMenu();
   const closeRowMenu = (event: React.MouseEvent<HTMLElement>) => {
     closeMenu(event.currentTarget.closest("details"));
   };
@@ -155,8 +155,7 @@ export function InboxItemRow({
           )}
 
           <details
-            ref={detailsRef}
-            onToggle={(event) => setOpen(event.currentTarget.open)}
+            {...menuProps}
             className="relative"
           >
             <summary

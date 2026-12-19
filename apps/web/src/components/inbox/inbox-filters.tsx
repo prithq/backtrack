@@ -61,7 +61,7 @@ export function InboxFilters({
   repositories: { id: string; fullName: string; isActive: boolean }[];
 }) {
   const router = useRouter();
-  const { detailsRef, setOpen } = useDisclosureMenu();
+  const { menuProps } = useDisclosureMenu();
   const activeCount = [filters.kind, filters.severity, filters.repositoryId].filter(
     Boolean
   ).length;
@@ -74,7 +74,7 @@ export function InboxFilters({
       return typeof entry === "string" && entry.length > 0 ? entry : undefined;
     };
 
-    closeMenu(detailsRef.current);
+    closeMenu(event.currentTarget.closest("details"));
     router.push(
       inboxHref(slug, {
         state: filters.state,
@@ -87,9 +87,8 @@ export function InboxFilters({
 
   return (
     <details
-      ref={detailsRef}
+      {...menuProps}
       className="group relative"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-rule bg-paper px-2.5 text-xs text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk">
         <Icon name="filter" size={13} className="text-ink-muted" />

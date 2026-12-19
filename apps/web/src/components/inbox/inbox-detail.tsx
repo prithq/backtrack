@@ -25,6 +25,7 @@ export function InboxDetail({
   workspaceSlug,
   capabilities,
   busy,
+  error,
   onClose,
   onDefer,
   onDismiss,
@@ -35,6 +36,7 @@ export function InboxDetail({
   workspaceSlug: string;
   capabilities: ActionCapabilities | undefined;
   busy: boolean;
+  error: string | null;
   onClose: () => void;
   onDefer: (until: "later_today" | "tomorrow" | "next_week") => void;
   onDismiss: (reason: string) => void;
@@ -255,6 +257,10 @@ export function InboxDetail({
             <h3 id="inbox-personal" className="text-2xs font-semibold text-ink-muted">
               This inbox
             </h3>
+
+            {error ? (
+              <p role="alert" className="mt-2 text-xs leading-5 text-rust">{error}</p>
+            ) : null}
 
             {item.workflow.state === "active" ? (
               <div className="mt-2 space-y-3">

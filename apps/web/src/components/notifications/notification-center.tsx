@@ -37,7 +37,7 @@ export function NotificationCenter({
   workspaceSlug: string;
 }) {
   const summary = useNotificationSummary(userId, organizationId);
-  const { detailsRef, open, setOpen } = useDisclosureMenu();
+  const { menuProps, open } = useDisclosureMenu();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const previousCount = useRef(summary.unreadCount);
@@ -116,9 +116,8 @@ export function NotificationCenter({
 
   return (
     <details
-      ref={detailsRef}
+      {...menuProps}
       className="group relative"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary
         className="relative grid size-9 place-items-center rounded-sm text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink"

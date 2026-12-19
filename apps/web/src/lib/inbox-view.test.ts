@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import InboxError from "../app/(app)/[workspace]/inbox/error";
 import InboxLoading from "../app/(app)/[workspace]/inbox/loading";
+import { InboxDetail } from "../components/inbox/inbox-detail";
 import { InboxItemRow } from "../components/inbox/inbox-item";
 import { EmptyInbox } from "../components/inbox/inbox-client";
 import type { InboxItem } from "./api/types";
@@ -80,6 +81,29 @@ describe("inbox view states", () => {
     assert.match(html, /Review security issue on GitHub/);
     assert.match(html, /More actions for issue 118/);
     assert.match(html, /Defer until tomorrow/);
+  });
+
+  it("keeps failed personal actions inside the named modal with a labelled note", () => {
+    const html = renderToStaticMarkup(
+      createElement(InboxDetail, {
+        item: item(),
+        organizationId: "org",
+        workspaceSlug: "peerflow",
+        capabilities: undefined,
+        busy: false,
+        error: "Unable to defer",
+        onClose: noop,
+        onDefer: noop,
+        onDismiss: noop,
+        onRestore: noop
+      })
+    );
+    assert.match(html, /<dialog aria-labelledby="inbox-detail-issue-118"/);
+    assert.match(html, /id="inbox-detail-issue-118"/);
+    assert.match(html, /aria-label="Close detail panel"/);
+    assert.match(html, /role="alert"[^>]*>Unable to defer/);
+    assert.match(html, /for="dismiss-reason-issue-118"/);
+    assert.match(html, /id="dismiss-reason-issue-118"/);
   });
 
   it("renders quiet contextual signals without turning them into badges", () => {
