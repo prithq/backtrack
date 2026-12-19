@@ -72,6 +72,7 @@ describe("inbox view states", () => {
   it("renders a populated actionable row with one next step and a quiet menu", () => {
     const html = row(item());
 
+    assert.match(html, /aria-haspopup="dialog"/);
     assert.match(html, /Issue #118/);
     assert.match(html, /Rate limit resets on reconnect/);
     assert.match(html, /peerflow\/core/);
@@ -183,15 +184,41 @@ describe("inbox view states", () => {
     assert.match(deferred, /Nothing deferred/);
   });
 
+  it("keeps inventory, synchronization and end-of-page messages distinct", () => {
+    const props = {
+      state: "active" as const,
+      hasFilters: false,
+      slug: "peerflow",
+      repositoryName: null
+    };
+    const disconnected = renderToStaticMarkup(
+      createElement(EmptyInbox, { ...props, noRepositories: true })
+    );
+    assert.match(disconnected, /No repositories connected/);
+    assert.match(disconnected, /href="\/peerflow\/settings"/);
+    const syncing = renderToStaticMarkup(
+      createElement(EmptyInbox, { ...props, syncing: true, hasFilters: true })
+    );
+    assert.match(syncing, /Repository sync in progress/);
+    assert.doesNotMatch(syncing, /No items match/);
+    const end = renderToStaticMarkup(
+      createElement(EmptyInbox, { ...props, startHref: "/peerflow/inbox?kind=pull" })
+    );
+    assert.match(end, /No more items/);
+    assert.match(end, /href="\/peerflow\/inbox\?kind=pull"/);
+  });
+
   it("renders loading and error states", () => {
     const loading = renderToStaticMarkup(createElement(InboxLoading));
     assert.match(loading, /aria-busy="true"/);
+    assert.match(loading, /role="status"/);
     assert.match(loading, /Loading inbox/);
 
     const error = renderToStaticMarkup(
-      createElement(InboxError, { error: new Error("failed"), reset: noop })
+      createElement(InboxError, { error: new Error("failed"), retry: noop })
     );
     assert.match(error, /The inbox could not be read/);
+    assert.match(error, /role="alert"/);
     assert.match(error, /Try again/);
   });
 });

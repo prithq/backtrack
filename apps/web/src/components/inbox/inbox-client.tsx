@@ -51,6 +51,8 @@ export function InboxClient({
   userId,
   organizationId,
   initial,
+  syncing,
+  paginated,
   initialItemId,
   filters
 }: {
@@ -58,6 +60,8 @@ export function InboxClient({
   userId: string | null;
   organizationId: string;
   initial: InboxPage;
+  syncing: boolean;
+  paginated: boolean;
   initialItemId: string | null;
   filters: InboxFilterState;
 }) {
@@ -128,7 +132,7 @@ export function InboxClient({
     ? items.find((item) => item.id === activeId) ?? null
     : null;
 
-  const hasFilters = Boolean(filters.kind || filters.severity || filters.repositoryId);
+  const hasFilters = Boolean(filters.view || filters.kind || filters.severity || filters.repositoryId);
   const activeRepository = filters.repositoryId
     ? initial.repositories.find((repository) => repository.id === filters.repositoryId)
     : null;
@@ -262,8 +266,8 @@ export function InboxClient({
   };
 
   const description =
-    summary.totalActive === 0
-      ? "Nothing is demanding a decision right now. Deferred work will return on its own."
+    summary.totalActive === 0 || items.length === 0
+      ? undefined
       : `${plural(summary.totalActive, "item")} in the reading. ${plural(
           summary.needsAttention,
           "item"
@@ -313,6 +317,7 @@ export function InboxClient({
           {hasFilters ? (
             <>
               {activeRepository ? activeRepository.fullName : "All repositories"}
+              {filters.view ? " · Saved view" : ""}
               {filters.kind ? ` · ${filters.kind === "pull" ? "Pull requests" : "Issues"}` : ""}
               {filters.severity ? ` · ${filters.severity}` : ""}
               {" · "}
@@ -364,8 +369,11 @@ export function InboxClient({
         </div>
       ) : null}
 
-      {groups.length === 0 ? (
+      {items.length === 0 && !nextCursor ? (
         <EmptyInbox
+          noRepositories={!hasFilters && initial.repositories.length === 0}
+          syncing={syncing}
+          startHref={paginated ? inboxHref(workspace.slug, filters) : undefined}
           state={filters.state}
           hasFilters={hasFilters}
           slug={workspace.slug}
@@ -451,21 +459,36 @@ export function InboxClient({
 }
 
 export function EmptyInbox({
+  noRepositories = false,
+  syncing = false,
+  startHref,
   state,
   hasFilters,
   slug,
   repositoryName
 }: {
+  noRepositories?: boolean;
+  syncing?: boolean;
+  startHref?: string;
   state: InboxWorkflowState;
   hasFilters: boolean;
   slug: string;
   repositoryName: string | null;
 }) {
-  const copy =
-    hasFilters
+  const getCopy = () => {
+    if (startHref) return { title: "No more items", body: "Return to the first page of this view." };
+    if (noRepositories) return {
+      title: "No repositories connected",
+      body: "Connect a repository in workspace settings to start the inbox."
+    };
+    if (syncing) return {
+      title: "Repository sync in progress",
+      body: "Check back after synchronization finishes."
+    };
+    return hasFilters
       ? {
           title: "No items match this view",
-          body: `Nothing in ${repositoryName ?? "this scope"} currently meets these filters.` 
+          body: `Nothing in ${repositoryName ?? "this scope"} currently meets these filters.`
         }
       : state === "deferred"
         ? {
@@ -479,11 +502,13 @@ export function EmptyInbox({
             }
           : {
               title: "Nothing needs you right now",
-              body: "No open issue or pull request matches the current attention rules. This is a reading, not a promise that nothing is wrong."
+              body: "No items in the current reading need attention."
             };
+  };
+  const copy = getCopy();
 
   return (
-    <div className="mt-12 max-w-[52ch]">
+    <div role="status" className="mt-12 max-w-[52ch]">
       <span className="grid size-8 place-items-center rounded-sm border border-rule bg-paper-sunk text-ink-muted">
         <Icon name="inbox" size={16} />
       </span>
@@ -491,10 +516,10 @@ export function EmptyInbox({
       <p className="mt-2 text-sm leading-6 text-ink-soft">{copy.body}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
         <Link
-          href={route.repositories(slug)}
+          href={startHref ?? (noRepositories ? route.settings(slug) : route.repositories(slug))}
           className="font-medium text-blue underline decoration-blue/25 underline-offset-2 hover:text-blue-deep"
         >
-          Browse repositories
+          {startHref ? "Back to start" : noRepositories ? "Workspace settings" : "Browse repositories"}
         </Link>
         {hasFilters ? (
           <Link

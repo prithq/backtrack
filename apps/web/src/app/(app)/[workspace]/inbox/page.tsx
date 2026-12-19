@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { InboxClient } from "@/components/inbox/inbox-client";
 import { getSession } from "@/lib/auth";
-import { getInbox } from "@/lib/api/queries";
+import { getInbox, listSyncRuns } from "@/lib/api/queries";
 import { route } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 
@@ -54,8 +54,22 @@ export default async function InboxPage({
 
   const inbox = await getInbox(workspace.id, query);
 
+  // Sync history is repository-scoped. Never fan out over a workspace.
+  const repository = inbox.repositories.length === 1 ? inbox.repositories[0] : undefined;
+  const syncing = Boolean(
+    repository &&
+    query.state === "active" &&
+    !query.cursor &&
+    inbox.items.length === 0 &&
+    await listSyncRuns(workspace.id, repository.id)
+      .then((runs) => runs.some((run) => run.status === "RUNNING"))
+      .catch(() => false)
+  );
+
   return (
     <InboxClient
+      syncing={syncing}
+      paginated={Boolean(query.cursor)}
       workspace={workspace}
       userId={session?.user.id ?? null}
       organizationId={workspace.id}
@@ -65,7 +79,8 @@ export default async function InboxPage({
         state: query.state,
         kind: query.kind,
         severity: query.severity,
-        repositoryId: query.repositoryId
+        repositoryId: query.repositoryId,
+        view: query.view
       }}
     />
   );
