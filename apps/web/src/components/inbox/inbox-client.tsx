@@ -514,7 +514,7 @@ export function EmptyInbox({
     if (startHref) return { title: "No more items", body: "Return to the first page of this view." };
     if (noRepositories) return {
       title: "No repositories connected",
-      body: "Connect a repository in workspace settings to start the inbox."
+      body: "Connect a repository in Settings, then activate it to begin synchronization."
     };
     if (syncing) return {
       title: "Repository sync in progress",

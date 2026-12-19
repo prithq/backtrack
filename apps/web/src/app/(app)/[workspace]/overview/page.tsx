@@ -173,10 +173,10 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                 />
               </div>
               <Link
-                href={route.insights(workspace.slug)}
+                href={route.comparison(workspace.slug)}
                 className="mt-4 inline-flex items-center gap-1.5 rounded-xs text-xs font-medium text-blue transition-colors hover:text-blue-deep"
               >
-                Open every attention item
+                View attention ledger
                 <Icon name="arrowRight" size={14} />
               </Link>
             </section>
@@ -256,9 +256,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                   </p>
                 ) : null}
                 <p className="mt-2 text-2xs leading-relaxed text-ink-muted">
-                  Webhooks arrive before the next scheduled sweep. Backtrack stores
-                  the raw event before processing it, so a worker restart cannot lose
-                  history.
+                  Synchronization times vary by project. Check project settings if an update is missing.
                 </p>
               </div>
             </aside>

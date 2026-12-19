@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { DataTableToggle } from "@/components/charts/data-table-toggle";
 import { HealthTrendChart } from "@/components/charts/health-trend-chart";
-import { Icon } from "@/components/icons";
+
 import { ComponentBar, HealthRuler } from "@/components/health/health-ruler";
 import { BranchMeta, MetaItem, PageHeader } from "@/components/shell/page-header";
 import { Tabs } from "@/components/shell/tabs";
@@ -78,7 +78,7 @@ export default async function RepositoryHealthPage({
           { label: "Health" }
         ]}
         title="Maintenance index"
-        description="A deterministic read on how quickly this repository triages, answers, reviews, and clears work — built only from persisted metric snapshots."
+        description="How quickly the project answers, reviews and clears work."
         meta={
           <>
             <MetaItem>{repository.fullName}</MetaItem>
@@ -351,14 +351,10 @@ export default async function RepositoryHealthPage({
                 being read; check synchronization and the coverage below before drawing
                 a conclusion.
               </p>
-              <p className="mt-4 flex items-start gap-2 rounded-xs border-l-2 border-l-green bg-paper-raised px-3 py-2.5 text-2xs leading-relaxed text-ink-soft">
-                <Icon name="check" size={13} className="mt-0.5 shrink-0 text-green" />
-                Notes are not part of the API contract. The chart does not invent a
-                reason for a movement, and no generated commentary is presented as live.
-              </p>
+
               <p className="mt-4 text-2xs leading-relaxed text-ink-muted">
-                Index inputs: open issues, unassigned issues, stale issues, median first
-                issue response, and median first review. Weights: 35 / 30 / 20 / 15.
+                Index inputs: open issues, unassigned issues, stale issues, average first
+                issue response, and average first review. Weights: 35 / 30 / 20 / 15.
               </p>
             </section>
           </div>
@@ -371,8 +367,8 @@ export default async function RepositoryHealthPage({
               <div>
                 <p>
                   Triage coverage is the share of open issues that already have an
-                  assignee. First response compares the median first maintainer reply
-                  with a three-day target. Review turnaround compares the median first
+                  assignee. First response compares the average first maintainer reply
+                  with a three-day target. Review turnaround compares the average first
                   review with a two-day target. Backlog pressure is the share of open
                   issues that are not stale.
                 </p>
@@ -383,13 +379,7 @@ export default async function RepositoryHealthPage({
                 </p>
               </div>
               <div>
-                <p>
-                  The derivation runs in the API over persisted{" "}
-                  <code className="font-mono text-2xs">RepositoryMetricSnapshot</code>{" "}
-                  rows. The response includes its formula version, weights, targets,
-                  confidence, and warnings. The interface renders the score; it never
-                  recomputes it.
-                </p>
+
                 <p className="mt-3">
                   Missing samples lower data confidence; they never become an estimate.
                   If a window has no snapshot, the report stays empty.

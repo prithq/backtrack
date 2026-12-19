@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -61,10 +60,11 @@ export function SignInForm() {
     setPending("github");
 
     try {
-      await signIn.social({
+      const result = await signIn.social({
         provider: "github",
         callbackURL: `${window.location.origin}${next}`
       });
+      if (result.error) throw new Error();
     } catch {
       setError("GitHub sign-in is not available on this server.");
       setPending(null);
@@ -73,7 +73,7 @@ export function SignInForm() {
 
   return (
     <div className="w-full max-w-[420px]">
-      <div className="rounded-md border border-rule bg-paper p-6 shadow-overlay sm:p-7">
+      <div className="rounded-lg border border-rule bg-paper p-5 sm:p-7">
         <div className="flex items-baseline justify-between gap-4">
           <h1 className="text-xl font-semibold tracking-[-0.02em] text-ink">
             {mode === "signin" ? "Sign in to Backtrack" : "Create your account"}
@@ -81,8 +81,8 @@ export function SignInForm() {
         </div>
         <p className="mt-1.5 text-sm leading-6 text-ink-soft">
           {mode === "signin"
-            ? "Use the GitHub account you maintain with, or an email and password."
-            : "Create an account, then connect a workspace to your GitHub App installation."}
+            ? "Use your email or continue with GitHub."
+            : "Create your account to set up a maintenance workspace."}
         </p>
 
         <form onSubmit={onSubmit} className="mt-6 space-y-4">
@@ -141,7 +141,10 @@ export function SignInForm() {
           </div>
 
           {error ? (
-            <p role="alert" className="rounded-sm border-l-2 border-rust bg-rust-soft px-3 py-2 text-xs text-rust">
+            <p
+              role="alert"
+              className="rounded-sm border-l-2 border-rust bg-rust-soft px-3 py-2 text-xs text-rust"
+            >
               {error}
             </p>
           ) : null}
@@ -194,11 +197,7 @@ export function SignInForm() {
       </div>
 
       <p className="mt-5 text-center text-2xs leading-relaxed text-ink-muted">
-        Backtrack reads repositories through a GitHub App. Installing the app is
-        a separate step after sign-in and is always explicit.{" "}
-        <Link href="/states" className="font-medium text-blue hover:underline">
-          Review interface states
-        </Link>
+        You choose which projects to connect after signing in.
       </p>
     </div>
   );

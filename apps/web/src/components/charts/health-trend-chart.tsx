@@ -20,7 +20,7 @@ export function HealthTrendChart({
   marker
 }: HealthTrendProps) {
   const [ref, width] = useMeasuredWidth<HTMLDivElement>(720);
-  const margin = { top: 24, right: 14, bottom: 26, left: 30 };
+  const margin = { top: 24, right: 14, bottom: 26, left: 40 };
   const innerWidth = Math.max(10, width - margin.left - margin.right);
   const innerHeight = height - margin.top - margin.bottom;
 
@@ -49,7 +49,7 @@ export function HealthTrendChart({
   const gridColor = ink ? "var(--color-spine-rule)" : "var(--color-rule)";
   const axisColor = ink ? "#93a0b0" : "var(--color-ink-muted)";
 
-  const labelStep = width < 420 ? Math.max(1, Math.ceil(points.length / 4)) : Math.max(1, Math.ceil(points.length / 6));
+  const labelStep = Math.max(1, Math.ceil((points.length - 1) / Math.max(1, Math.floor(innerWidth / 145))));
 
   const description = last
     ? `Health index from ${first?.score ?? 0} on ${first?.label ?? ""} to ${last.score} on ${last.label}. Vertical axis ${axisFloor} to 100.`
@@ -88,7 +88,7 @@ export function HealthTrendChart({
               x={margin.left - 8}
               y={y(tick) + 3.5}
               textAnchor="end"
-              fontSize={10}
+              fontSize={14}
               fill={axisColor}
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
@@ -113,7 +113,7 @@ export function HealthTrendChart({
               <text
                 x={x(marker.index) + 5}
                 y={margin.top - 8}
-                fontSize={10}
+                fontSize={14}
                 fill={axisColor}
               >
                 {marker.label}
@@ -154,7 +154,7 @@ export function HealthTrendChart({
             x={Math.min(x(points.length - 1), width - 20)}
             y={y(last.score) - 11}
             textAnchor="end"
-            fontSize={11}
+            fontSize={14}
             fontWeight={500}
             fill={ink ? "var(--color-ink-invert)" : "var(--color-ink)"}
             style={{ fontVariantNumeric: "tabular-nums" }}
@@ -174,7 +174,7 @@ export function HealthTrendChart({
               x={x(index)}
               y={height - 6}
               textAnchor={isLast ? "end" : index === 0 ? "start" : "middle"}
-              fontSize={10}
+              fontSize={14}
               fill={axisColor}
             >
               {point.label}

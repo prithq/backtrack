@@ -125,7 +125,7 @@ export function NotificationCenter({
       >
         <Icon name="bell" size={16} />
         {summary.unreadCount > 0 ? (
-          <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue px-1 text-[10px] font-semibold leading-4 text-paper">
+          <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue px-1 text-xs font-semibold leading-4 text-paper">
             {unreadBadge}
           </span>
         ) : null}

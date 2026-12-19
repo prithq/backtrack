@@ -13,7 +13,7 @@ interface ActivityChartProps {
 
 export function ActivityChart({ data, height = 250 }: ActivityChartProps) {
   const [ref, width] = useMeasuredWidth<HTMLDivElement>(760);
-  const margin = { top: 18, right: 16, bottom: 28, left: 30 };
+  const margin = { top: 18, right: 16, bottom: 28, left: 40 };
   const innerWidth = Math.max(10, width - margin.left - margin.right);
   const innerHeight = height - margin.top - margin.bottom;
 
@@ -29,7 +29,7 @@ export function ActivityChart({ data, height = 250 }: ActivityChartProps) {
 
   const tickStep = max <= 20 ? 5 : max <= 50 ? 10 : 25;
   const ticks = Array.from({ length: Math.floor(max / tickStep) + 1 }, (_, index) => index * tickStep);
-  const labelStep = width < 460 ? 3 : 2;
+  const labelStep = width < 340 ? 5 : width < 460 ? 3 : 2;
 
   const lastClosed = data.closed[data.closed.length - 1] ?? 0;
   const lastOpened = data.opened[data.opened.length - 1] ?? 0;
@@ -84,7 +84,7 @@ export function ActivityChart({ data, height = 250 }: ActivityChartProps) {
               x={margin.left - 8}
               y={y(tick) + 3.5}
               textAnchor="end"
-              fontSize={10}
+              fontSize={14}
               fill="var(--color-ink-muted)"
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
@@ -115,7 +115,7 @@ export function ActivityChart({ data, height = 250 }: ActivityChartProps) {
               <text
                 x={x(data.release.index) + 5}
                 y={margin.top - 5}
-                fontSize={10}
+                fontSize={14}
                 fill="var(--color-ink-muted)"
               >
                 {data.release.label} released
@@ -180,7 +180,7 @@ export function ActivityChart({ data, height = 250 }: ActivityChartProps) {
               x={x(index)}
               y={height - 6}
               textAnchor={isLast ? "end" : index === 0 ? "start" : "middle"}
-              fontSize={10}
+              fontSize={14}
               fill="var(--color-ink-muted)"
             >
               {week}

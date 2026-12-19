@@ -26,7 +26,7 @@ export default async function ContributorsPage({ params }: { params: Promise<Par
           { label: "Contributors" }
         ]}
         title="Contributors"
-        description="A cross-repository reading of who opens, reviews, comments, and commits. The aggregation is computed here because the API exposes contributors per repository."
+        description="Participation across projects, including reviews, comments and commits."
         meta={
           <MetaItem>
             {queue.contributors.length} people across {queue.scannedRepositories}{" "}

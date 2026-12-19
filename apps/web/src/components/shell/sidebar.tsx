@@ -7,13 +7,7 @@ import type { ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import type { AuthUser, Workspace } from "@/lib/api/types";
 import { initials } from "@/lib/format";
-import {
-  activeWorkspace,
-  isActivePath,
-
-  route,
-  workspaceNav
-} from "@/lib/navigation";
+import { activeWorkspace, isActivePath, route, workspaceNav } from "@/lib/navigation";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { useDisclosureMenu } from "@/components/ui/use-disclosure-menu";
 import { Wordmark } from "./wordmark";
@@ -28,8 +22,7 @@ function WorkspaceSwitcher({
   onNavigate?: () => void;
 }) {
   const { menuProps } = useDisclosureMenu();
-  const active =
-    workspaces.find((workspace) => workspace.slug === activeSlug) ?? workspaces[0];
+  const active = workspaces.find((workspace) => workspace.slug === activeSlug) ?? workspaces[0];
 
   if (!active) {
     return (
@@ -42,9 +35,7 @@ function WorkspaceSwitcher({
           <Icon name="plus" size={15} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-semibold text-ink">
-            Create a workspace
-          </span>
+          <span className="block truncate text-xs font-semibold text-ink">Create a workspace</span>
           <span className="block truncate text-2xs text-ink-muted">
             Start with a GitHub organisation
           </span>
@@ -60,9 +51,7 @@ function WorkspaceSwitcher({
           {initials(active.name).slice(0, 1)}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-semibold text-ink">
-            {active.name}
-          </span>
+          <span className="block truncate text-xs font-semibold text-ink">{active.name}</span>
           <span className="block truncate text-2xs text-ink-muted">
             {workspaces.length === 1 ? "1 workspace" : `${workspaces.length} workspaces`}
           </span>
@@ -74,20 +63,21 @@ function WorkspaceSwitcher({
         />
       </summary>
 
-      <div className="absolute inset-x-0 top-full z-50 mt-1.5 rounded-sm border border-rule bg-paper p-1 shadow-overlay">
-        <p className="px-2 pb-1 pt-1.5 text-2xs font-medium text-ink-muted">
-          Switch workspace
-        </p>
+      <div className="absolute inset-x-0 top-full z-50 max-h-[48dvh] overflow-y-auto mt-1.5 rounded-sm border border-rule bg-paper p-1 shadow-overlay">
+        <p className="px-2 pb-1 pt-1.5 text-2xs font-medium text-ink-muted">Switch workspace</p>
         {workspaces.map((workspace) => {
           const isCurrent = workspace.slug === activeSlug;
           return (
             <Link
               key={workspace.id}
               href={route.workspace(workspace.slug)}
-              onClick={onNavigate}
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                onNavigate?.();
+              }}
               className="flex items-center gap-2.5 rounded-xs px-2 py-2 text-xs text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink"
             >
-              <span className="grid size-6 place-items-center rounded-xs border border-rule bg-paper-sunk text-[10px] font-medium text-ink-soft">
+              <span className="grid size-6 place-items-center rounded-xs border border-rule bg-paper-sunk text-xs font-medium text-ink-soft">
                 {initials(workspace.name).slice(0, 2)}
               </span>
               <span className="min-w-0 flex-1">
@@ -138,13 +128,11 @@ export function SidebarContents({
         {closeButton}
       </div>
 
-      {!current || workspaces.length > 1 ? <div className="shrink-0 px-3 py-3">
-        <WorkspaceSwitcher
-          activeSlug={activeSlug}
-          workspaces={workspaces}
-          onNavigate={onNavigate}
-        />
-      </div> : null}
+      {!current || workspaces.length > 1 ? (
+        <div className="shrink-0 px-3 py-3">
+          <WorkspaceSwitcher activeSlug={activeSlug} workspaces={workspaces} onNavigate={onNavigate} />
+        </div>
+      ) : null}
 
       <nav
         aria-label="Workspace"
@@ -154,8 +142,11 @@ export function SidebarContents({
           <div key={group.label} className={groupIndex === 0 ? "" : "mt-5"}>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const active = isActivePath(pathname, item.href, item.exact) ||
-                  (item.icon === "activity" && activeSlug && [route.activity(activeSlug),route.notifications(activeSlug)].includes(pathname));
+                const active =
+                  isActivePath(pathname, item.href, item.exact) ||
+                  (item.icon === "activity" &&
+                    activeSlug &&
+                    [route.activity(activeSlug), route.notifications(activeSlug)].includes(pathname));
                 return (
                   <li key={item.href}>
                     <Link
@@ -181,7 +172,6 @@ export function SidebarContents({
             </ul>
           </div>
         ))}
-
 
         {!user ? (
           <div className="mt-5 rounded-sm border border-rule bg-paper p-3">
@@ -230,6 +220,9 @@ export function SidebarContents({
             </summary>
             <div className="menu-panel inset-x-0 bottom-full max-h-[50dvh] overflow-auto">
               <p className="wrap-anywhere p-2 text-xs">{user.email}</p>
+              <Link className="menu-item" href={route.onboarding()} onClick={onNavigate}>
+                New workspace
+              </Link>
               <SignOutButton className="menu-item" />
             </div>
           </details>
@@ -239,13 +232,7 @@ export function SidebarContents({
   );
 }
 
-export function Sidebar({
-  user,
-  workspaces
-}: {
-  user: AuthUser | null;
-  workspaces: Workspace[];
-}) {
+export function Sidebar({ user, workspaces }: { user: AuthUser | null; workspaces: Workspace[] }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[230px] border-r border-rule bg-paper lg:block">
       <SidebarContents user={user} workspaces={workspaces} />

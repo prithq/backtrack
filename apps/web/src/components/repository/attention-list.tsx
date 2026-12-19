@@ -73,7 +73,7 @@ export function AttentionList({
                     </>
                   ) : null}
                   {item.label ? (
-                    <span className="rounded-full border border-rule bg-paper-sunk px-1.5 py-0.5 text-[10px] text-ink-muted">
+                    <span className="rounded-full border border-rule bg-paper-sunk px-1.5 py-0.5 text-xs text-ink-muted">
                       {item.label}
                     </span>
                   ) : null}

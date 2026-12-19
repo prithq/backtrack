@@ -8,6 +8,7 @@ import { MetaItem, PageHeader } from "@/components/shell/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Tag } from "@/components/ui/tag";
+import { ApiError } from "@/lib/api/client";
 import { getWorkspaceAction, getWorkspaceActions } from "@/lib/api/queries";
 import { formatDateTime, formatRelativeTime } from "@/lib/dates";
 import { route } from "@/lib/navigation";
@@ -22,15 +23,15 @@ const tone = {
   failed: "rust"
 } as const;
 
-export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
-  const { actionId } = await params;
-  return { title: `Action ${actionId.slice(0, 8)}` };
-}
+export const metadata: Metadata = {title:"Action details"};
 
 export default async function ActionDetailPage({ params }: { params: Promise<Params> }) {
   const { workspace: slug, actionId } = await params;
   const workspace = await resolveWorkspace(slug);
-  const action = await getWorkspaceAction(workspace.id, actionId).catch(() => null);
+  const action = await getWorkspaceAction(workspace.id, actionId).catch(error=>{
+    if(error instanceof ApiError && error.status===404) notFound();
+    throw error;
+  });
 
   if (!action) notFound();
 
@@ -56,7 +57,7 @@ export default async function ActionDetailPage({ params }: { params: Promise<Par
         meta={
           <>
             <Tag tone={tone[action.status]}>{action.status}</Tag>
-            <MetaItem>{action.actor.name ?? action.actor.id}</MetaItem>
+            <MetaItem>{action.actor.name ?? "Workspace member"}</MetaItem>
             <MetaItem>{formatRelativeTime(action.createdAt)}</MetaItem>
           </>
         }
@@ -77,7 +78,7 @@ export default async function ActionDetailPage({ params }: { params: Promise<Par
               ["Target state at request", action.target.stateAtRequest],
               ["Action", action.label],
               ["Status", action.status],
-              ["Actor", action.actor.name ?? action.actor.id],
+              ["Actor", action.actor.name ?? "Workspace member"],
               ["Created", formatDateTime(action.createdAt)],
               ["Started", formatDateTime(action.startedAt)],
               ["Completed", formatDateTime(action.completedAt)],
@@ -96,7 +97,7 @@ export default async function ActionDetailPage({ params }: { params: Promise<Par
 
           {action.request.login || action.request.label ? (
             <div className="mt-4 text-xs text-ink-soft">
-              Request payload:{" "}
+              Requested change{" "}
               <span className="font-mono">
                 {action.request.login ? `login=${action.request.login}` : ""}
                 {action.request.label ? ` label=${action.request.label}` : ""}
@@ -181,7 +182,7 @@ export default async function ActionDetailPage({ params }: { params: Promise<Par
                     </span>
                   </Link>
                   <p className="mt-0.5 text-2xs text-ink-muted">
-                    {entry.actor.name ?? entry.actor.id}
+                    {entry.actor.name ?? "Workspace member"}
                     {entry.undoOfActionId ? " · reversal" : ""}
                   </p>
                 </li>

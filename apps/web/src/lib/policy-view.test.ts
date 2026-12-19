@@ -191,7 +191,7 @@ describe("policy presentation", () => {
     const error = renderToStaticMarkup(
       createElement(PolicyError, {
         error: new Error("failed"),
-        reset: () => undefined
+        retry: () => undefined
       })
     );
     assert.match(error, /The policy could not be read/);

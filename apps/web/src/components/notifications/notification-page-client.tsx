@@ -333,7 +333,7 @@ export function NotificationPageClient({
                 Try again
               </Button>
             }
-            detail="The notification list always comes from the backend. Your unread count is unaffected by this error."
+            detail="Try refreshing to load your notifications."
           />
         ) : items.length === 0 ? (
           <StatePanel
@@ -349,7 +349,7 @@ export function NotificationPageClient({
                 ? "Everything has been read. New action results and attention changes will appear here."
                 : "Action results, GitHub activity you opt into, and high-severity attention changes will appear here."
             }
-            detail="Preferences control which categories are generated. Notifications are created by the backend worker, not the browser."
+            detail="Choose which categories you receive in Settings."
           />
         ) : (
           <>

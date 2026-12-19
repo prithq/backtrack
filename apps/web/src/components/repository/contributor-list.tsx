@@ -54,7 +54,7 @@ export function ContributorList({ contributors }: { contributors: ContributorRow
             >
               <span
                 aria-hidden="true"
-                className="grid size-7 shrink-0 place-items-center rounded-full border border-rule bg-paper-sunk text-[10px] font-semibold text-ink-soft"
+                className="grid size-7 shrink-0 place-items-center rounded-full border border-rule bg-paper-sunk text-xs font-semibold text-ink-soft"
               >
                 {person.login.slice(0, 2).toUpperCase()}
               </span>
@@ -63,7 +63,7 @@ export function ContributorList({ contributors }: { contributors: ContributorRow
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="truncate text-xs font-medium text-ink">@{person.login}</p>
                   {person.repositories !== undefined && person.repositories > 1 ? (
-                    <span className="rounded-full border border-rule bg-paper-sunk px-1.5 py-px text-[10px] font-medium leading-4 text-ink-muted">
+                    <span className="rounded-full border border-rule bg-paper-sunk px-1.5 py-px text-xs font-medium leading-4 text-ink-muted">
                       {person.repositories} repositories
                     </span>
                   ) : null}
@@ -91,7 +91,7 @@ export function ContributorList({ contributors }: { contributors: ContributorRow
                       style={{ width: `${(person.pullRequestsOpened / max) * 100}%` }}
                     />
                   </span>
-                  <span className="text-[10px] text-ink-muted tabular">{sum}</span>
+                  <span className="text-xs text-ink-muted tabular">{sum}</span>
                 </div>
               </div>
 

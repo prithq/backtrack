@@ -5,19 +5,19 @@ import { StatePanel } from "@/components/ui/state-panel";
 
 export default function PolicyError({
   error,
-  reset
+  retry
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
     <div className="mx-auto max-w-[620px] pt-16">
       <StatePanel
         tone="error"
         title="The policy could not be read"
-        description="Nothing was changed. The request failed before the policy status could be assembled; no GitHub action was performed."
+        description="The policy is unavailable and no GitHub action was performed. Try again."
         action={
-          <Button onClick={reset} variant="primary">
+          <Button onClick={retry} variant="primary">
             Try again
           </Button>
         }

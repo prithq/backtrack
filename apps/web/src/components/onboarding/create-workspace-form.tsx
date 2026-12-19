@@ -40,7 +40,7 @@ export function CreateWorkspaceForm() {
     try {
       const workspace = await api.createWorkspace({ name, slug: finalSlug });
       await authClient.organization.setActive({ organizationId: workspace.id }).catch(() => undefined);
-      router.replace(`/${workspace.slug}`);
+      router.replace(`/${workspace.slug}/settings`);
       router.refresh();
     } catch (cause) {
       setError(
@@ -72,7 +72,7 @@ export function CreateWorkspaceForm() {
           placeholder="Harbor Labs"
         />
         <p className="mt-1 text-2xs text-ink-muted">
-          The organisation that will own GitHub App installations and repositories.
+          The name your team will see in Backtrack.
         </p>
       </div>
 
@@ -81,7 +81,7 @@ export function CreateWorkspaceForm() {
           Address
         </label>
         <div className="mt-1.5 flex items-center gap-2">
-          <span className="text-xs text-ink-muted">backtrack.app/</span>
+          <span className="text-xs text-ink-muted">/</span>
           <input
             id="workspace-slug"
             name="slug"
@@ -90,9 +90,9 @@ export function CreateWorkspaceForm() {
             value={slug}
             onChange={(event) => {
               setSlugEdited(true);
-              setSlug(slugify(event.target.value));
+              setSlug(event.target.value.toLowerCase());
             }}
-            className="field flex-1"
+            className="field min-w-0 flex-1"
             placeholder="harbor-labs"
           />
         </div>
