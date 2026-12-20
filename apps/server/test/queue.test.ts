@@ -95,6 +95,7 @@ describe("queue payload contracts", () => {
         QUEUE_NAMES.githubWebhooks,
         QUEUE_NAMES.githubSync,
         QUEUE_NAMES.repositoryMetrics,
+        QUEUE_NAMES.analysis,
         QUEUE_NAMES.notifications
       ])
     );
