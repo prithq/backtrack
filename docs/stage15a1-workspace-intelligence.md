@@ -1,5 +1,7 @@
 # Stage 15A.1 · workspace intelligence
 
+See [Stage 15A.2 corrections](stage15a2-corrections.md) for updated validation, accounting, recovery and provenance behavior.
+
 **Synthetic use only.** No live testing, real credentials, repository processing, automated actions or autonomous execution. The inbox keeps its deterministic evidence, readiness signals, policy evaluations and human decisions. The settings endpoints cannot request inference.
 
 ## Responsibilities and capabilities
