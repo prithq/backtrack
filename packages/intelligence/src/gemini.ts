@@ -14,7 +14,7 @@ export function gemini(apiKey: string, models: Provider["models"]): Provider {
             ...options, model: google.embedding(models.embed), value: request.text,
             providerOptions: { google: { outputDimensionality: dimensions } }
           });
-          return { value: result.embedding, usage: { input: result.usage.tokens, output: 0 } };
+          return { value: result.embedding, usage: { input: Number.isFinite(result.usage.tokens) ? result.usage.tokens : undefined, output: 0 } };
         }
         const result = await generateText({
           ...options, model: google(models.generate), maxOutputTokens: request.maxOutput,

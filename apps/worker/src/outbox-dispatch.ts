@@ -1,3 +1,4 @@
+import { analysisEvent } from "./analysis.js";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@backtrack/database";
@@ -278,6 +279,15 @@ export const enqueueNotificationEvent = async (input: {
 export const dispatchOutboxEvent = async (
   event: ClaimedOutboxEvent
 ): Promise<void> => {
+  if (event.eventType === analysisEvent) {
+    const payload = parseJobPayload(JOB_NAMES.analyze, event.payload);
+    if (event.dedupeKey !== buildJobId("analysis", payload.analysisId, payload.attempt))
+      throw new PermanentOutboxError("Invalid analysis identity");
+    await enqueue(JOB_NAMES.analyze, payload, { jobId: event.dedupeKey });
+    await publishClaim(event.id, event.lockedBy, event.lockedAt);
+    return;
+  }
+
   if (event.eventType === OUTBOX_EVENT_TYPES.processWebhookDelivery) {
     await enqueueWebhookDelivery({
       outboxEventId: event.id,
@@ -441,6 +451,15 @@ export const dispatchDueOutboxEvents = async (
         error instanceof Error ? error.message : "unknown dispatch error";
 
       if (outcome === "failed") {
+        if (event.eventType === analysisEvent) {
+          const payload = z.object({ analysisId: z.string(), attempt: z.number().int() }).safeParse(event.payload);
+          if (payload.success && event.dedupeKey === buildJobId("analysis", payload.data.analysisId, payload.data.attempt)) {
+            await prisma.analysis.updateMany({
+              where: { id: payload.data.analysisId, attempts: payload.data.attempt - 1, status: "PENDING" },
+              data: { status: "FAILED", failure: "dispatch", completedAt: new Date() }
+            });
+          }
+        }
         await failReconciliationRun(event, message);
         if (event.eventType === OUTBOX_EVENT_TYPES.requestAction) {
           await failActionRequest(event, message);

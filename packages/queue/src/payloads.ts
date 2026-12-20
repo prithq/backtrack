@@ -99,6 +99,7 @@ export type ScanAttentionPayload = z.infer<typeof scanAttentionPayloadSchema>;
  * a database write.
  */
 export interface JobPayloadMap {
+  analyze: { analysisId: string; attempt: number };
   "dispatch-outbox": DispatchOutboxPayload;
   "process-webhook-delivery": ProcessWebhookDeliveryPayload;
   "initial-repository-sync": InitialRepositorySyncPayload;
@@ -133,6 +134,7 @@ export const parseJobPayload = <T extends keyof JobPayloadMap>(
 const PAYLOAD_SCHEMAS: {
   [K in keyof JobPayloadMap]: z.ZodType<JobPayloadMap[K]>;
 } = {
+  analyze: z.strictObject({ analysisId: z.string().min(1).max(128), attempt: z.number().int().min(1).max(4) }),
   "dispatch-outbox": dispatchOutboxPayloadSchema,
   "process-webhook-delivery": processWebhookDeliveryPayloadSchema,
   "initial-repository-sync": initialRepositorySyncPayloadSchema,
