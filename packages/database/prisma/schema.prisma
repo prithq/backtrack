@@ -548,6 +548,8 @@ model OutboxEvent {
   updatedAt   DateTime          @updatedAt
 
   @@index([status, availableAt])
+  @@index([status, updatedAt])
+  @@index([organizationId, eventType, status])
   @@index([status, createdAt])
   @@map("outbox_event")
 }
@@ -1018,6 +1020,7 @@ model MaintenanceAction {
   @@index([repositoryId, createdAt])
   @@index([targetIssueId, createdAt])
   @@index([status, createdAt])
+  @@index([organizationId, status, updatedAt])
   @@index([undoOfActionId])
   @@index([actorUserId, createdAt])
   @@index([batchId])
@@ -1282,7 +1285,7 @@ model IntelligenceDecision {
   createdAt      DateTime                  @default(now())
 
   @@unique([organizationId, idempotencyKey])
-  @@index([organizationId, issueId, kind, key, createdAt])
+  @@index([organizationId, issueId, kind, key, createdAt], map: "intelligence_decision_organizationId_issueId_kind_key_createdAt")
   @@index([repositoryId])
   @@index([relatedIssueId])
   @@index([organizationId, kind, createdAt])
