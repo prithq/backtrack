@@ -81,7 +81,7 @@ export interface Provider {
 
 export class Failure extends Error {
   readonly usage: Usage;
-  constructor(readonly category: "timeout" | "cancelled" | "invalid" | "transient" | "provider" | "input",
+  constructor(readonly category: "timeout" | "cancelled" | "dimension_mismatch" | "invalid" | "transient" | "provider" | "input",
     usage: Usage = {}, message: string = category, readonly resolvedModel: string | null = null) {
     super(message);
     this.usage = normalizeUsage(usage);
@@ -119,8 +119,11 @@ export async function infer(provider: Provider, request: Request, timeoutMs: num
       }
     }
     if (operation === "embed") {
-      const vector = z.array(z.number()).length(dimensions).safeParse(value);
+      const vector = z.array(z.number()).safeParse(value);
       if (!vector.success) throw new Failure("invalid", usage, "invalid", resolvedModel);
+      if (vector.data.length !== dimensions)
+        throw new Failure("dimension_mismatch", usage,
+          `Expected ${dimensions} embedding dimensions, received ${vector.data.length}.`, resolvedModel);
       return { usage, resolvedModel, embedding: vector.data };
     }
     const body = syntheticInterpretation.safeParse(value);

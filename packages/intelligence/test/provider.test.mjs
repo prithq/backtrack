@@ -25,7 +25,7 @@ test("reject unsupported references, forged provenance and malformed output", as
       value: { ...value, ...change }, usage: { input: 12 }
     }) }), { category: "invalid", usage: { input: 12 } });
   }
-  await assert.rejects(run({ ...fake, invoke: async () => ({ value: [0], usage: {} }) },
+  await assert.rejects(run({ ...fake, invoke: async () => ({ value: [NaN], usage: {} }) },
     { operation: "embed" }), { category: "invalid" });
 });
 
@@ -78,5 +78,14 @@ test("usage settlement trusts only complete bounded counts and preserves partial
     const provider = { ...fake, invoke: async (...args) => ({ ...await fake.invoke(...args), usage }) };
     assert.deepEqual((await run(provider)).usage, { output: 5 });
     assert.deepEqual((await run(provider, { operation: "embed" })).usage, { output: 5 });
+  }
+});
+
+test("dimension mismatches report only expected and received lengths", async () => {
+  for (const size of [1, 767, 769, 1536]) {
+    await assert.rejects(run({ ...fake, invoke: async () => ({
+      value: Array(size).fill(123.456), usage: { input: 12 }
+    }) }, { operation: "embed" }), { category: "dimension_mismatch",
+      message: "Expected 768 embedding dimensions, received " + size + ".", usage: { input: 12 } });
   }
 });
