@@ -46,7 +46,7 @@ export function hosted(name: Hosted, apiKey: string, models: Provider["models"])
           }};
         }
         const model = google ? google(id) : anthropic ? anthropic(id) : openai!.chat(id);
-        const common = { ...settings, model, maxOutputTokens: request.maxOutput };
+        const common = { ...settings, model, include: { responseBody: true }, maxOutputTokens: request.maxOutput };
         const result = request.operation === "decide"
           ? await generateText({
               ...common, output: Output.object({ schema: structuredAnswers }),
