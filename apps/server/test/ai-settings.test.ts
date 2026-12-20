@@ -117,6 +117,40 @@ integration("workspace intelligence", () => {
     assert.equal((await http(setting())).status, 400);
   });
 
+  it("reuses completed embeddings independently of execution settings only while authorized", async () => {
+    const embed = { provider: "openai", model: catalog.openai.embed!, credential: "embed" } as const;
+    const input: ChangeAI = { ...setting(), capabilities: { embed },
+      keys: { embed: { provider: "openai", secret } } };
+    const request = () => worker.requestSynthetic(fixture, 1, "embed");
+    const read = () => worker.readSynthetic(fixture, 1, "embed");
+    await save(input);
+    const [first, concurrent] = await Promise.all([request(), request()]);
+    assert.equal(concurrent.id, first.id);
+    // Seed a successful result without invoking the hosted transport.
+    await db.prisma.analysis.update({ where: { id: first.id }, data: {
+      status: "SUCCEEDED", embedding: Array(768).fill(0.125), completedAt: new Date()
+    } });
+    await save({ ...setting(1), requests: 1, capabilities: {
+      ...setting().capabilities, embed, generate: { ...embed, model: "gpt-4o-mini" }
+    } });
+    assert.equal((await read())?.configurationRevision, 1);
+    assert.equal((await request()).id, first.id);
+    assert.equal(await db.prisma.analysis.count({ where: { organizationId: fixture.organizationId } }), 1);
+    const revision = env.AI_EMBEDDING_REVISION;
+    try {
+      env.AI_EMBEDDING_REVISION = "v2";
+      assert.equal(await read(), null);
+      assert.notEqual((await request()).id, first.id);
+    } finally {
+      env.AI_EMBEDDING_REVISION = revision;
+    }
+    assert.equal((await read())?.id, first.id);
+    await save({ ...setting(2), mode: "disabled", consent: false, capabilities: {}, keys: { embed: null } });
+    assert.equal(await read(), null);
+    await assert.rejects(request(), /unavailable/);
+    assert.equal(await db.prisma.analysisUsage.count({ where: { organizationId: fixture.organizationId } }), 0);
+  });
+
   it("reuses a key only within its provider and versions compatible embeddings", async () => {
     const selection = { provider: "openai", model: "gpt-4o-mini", credential: "generate" } as const;
     const input: ChangeAI = { ...setting(), capabilities: { generate: selection, decide: selection,

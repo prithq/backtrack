@@ -10,7 +10,9 @@ export const analysisEvent = "analysis.synthetic.requested";
 type Scope = { organizationId: string; repositoryId: string };
 type Revision = keyof typeof fixtures;
 type Tx = Prisma.TransactionClient;
+// The preview has one fixed resource type and ID per repository.
 const source = "synthetic-preview";
+const representation = "preview-text/v1";
 
 async function configured(tx: Tx, scope: Scope, operation: Operation, revision: Revision, injected?: Provider) {
   const { organizationId, repositoryId } = scope;
@@ -25,17 +27,23 @@ async function configured(tx: Tx, scope: Scope, operation: Operation, revision: 
   if (!model || (synthetic && provider.name !== "fake")) return;
   const embeddingSpace = operation === "embed" ? JSON.stringify({
     provider: provider.name, model, modelRevision: env.AI_EMBEDDING_REVISION,
-    dimensions, task: "default", representation: "preview-text/v1"
+    dimensions, normalization: "none", representation,
+    documentTask: "default", queryTask: "default"
   }) : null;
+  const content = { organizationId, repositoryId, source, revision, fingerprint: fingerprint(fixtures[revision]) };
   const data = {
-    organizationId, repositoryId, source, revision, operation, analyzerVersion, promptVersion,
-    fingerprint: fingerprint(fixtures[revision]), provider: provider.name, model,
+    ...content, operation, analyzerVersion, promptVersion, provider: provider.name, model,
     dimensions: operation === "embed" ? dimensions : null, embeddingSpace,
     configurationRevision: settings?.revision ?? 0, operatingMode: settings?.mode ?? "fake"
   };
   const dedupeKey = fingerprint(JSON.stringify([data, settings?.managedRevision ?? 0]));
   const managedRevision = settings?.managedRevision || null;
-  return { data, managedRevision, dedupeKey, provider, requests: settings?.requests ?? env.AI_DAILY_REQUESTS,
+  // Only completed vectors can cross execution revisions. Keep the original
+  // request key for admission, reservations and stale delivery checks.
+  const completed: Prisma.AnalysisWhereInput = operation === "embed"
+    ? { ...content, operation, embeddingSpace, dimensions, status: "SUCCEEDED" }
+    : { ...data, dedupeKey, status: "SUCCEEDED" };
+  return { data, completed, managedRevision, dedupeKey, provider, requests: settings?.requests ?? env.AI_DAILY_REQUESTS,
     tokens: settings?.tokens ?? env.AI_DAILY_TOKENS };
 }
 
@@ -57,6 +65,10 @@ export async function requestSynthetic(scope: Scope, revision: Revision, operati
     const target = { organizationId: data.organizationId, repositoryId: data.repositoryId, source };
     const newer = await tx.analysis.findFirst({ where: { ...target, revision: { gt: revision } } });
     if (newer) throw new Error("Superseded revision");
+    if (operation === "embed") {
+      const reusable = await tx.analysis.findFirst({ where: config.completed, orderBy: { id: "asc" } });
+      if (reusable) return reusable;
+    }
     const existing = await tx.analysis.findUnique({ where: { dedupeKey } });
     if (existing) return existing;
     await tx.analysis.updateMany({
@@ -71,11 +83,10 @@ export async function requestSynthetic(scope: Scope, revision: Revision, operati
 
 export function readSynthetic(scope: Scope, revision: Revision, operation: Operation) {
   return prisma.$transaction(async tx => {
+    await lockWorkspace(tx, scope.organizationId);
     const config = await configured(tx, scope, operation, revision);
     if (!config) return null;
-    return tx.analysis.findFirst({ where: {
-      ...config.data, dedupeKey: config.dedupeKey, status: "SUCCEEDED"
-    }});
+    return tx.analysis.findFirst({ where: config.completed, orderBy: { id: "asc" } });
   });
 }
 

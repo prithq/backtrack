@@ -154,7 +154,12 @@ export async function saveAI(tx: Tx, organizationId: string, input: ChangeAI) {
     consentAt: active ? new Date() : null, validation: active ? "unverified" : "disabled" };
   await tx.workspaceAI.upsert({ where: { organizationId }, create: { organizationId, ...data }, update: data });
   await tx.analysis.updateMany({
-    where: { organizationId, status: { in: ["RUNNING", "PENDING", "SUCCEEDED"] } },
+    // Fence old executions even when their output space would be compatible.
+    // Completed vectors are gated by current consent and space at read time.
+    where: { organizationId, OR: [
+      { status: { in: ["RUNNING", "PENDING"] } },
+      { status: "SUCCEEDED", operation: { not: "embed" } }
+    ] },
     data: { status: "STALE" }
   });
 }
