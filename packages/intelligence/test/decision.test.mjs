@@ -84,8 +84,11 @@ test("rejects invented confidence and labels and handles synthetic abstention", 
       value: { answers: [answer] }, usage: {}
     }) }, previewTask("test", "1")), { category: "invalid" });
   }
-  for (const [, context] of decisionCorpus) {
-    assert.equal((await decide(fake, { ...task, context })).answers[0].status, "abstained");
+  for (const { task: fixture, expected } of decisionCorpus) {
+    assert.ok(!("expected" in fixture));
+    const question = fixture.questions[0];
+    if (expected && question.kind !== "binary") assert.ok(question.options.includes(expected));
+    assert.equal((await decide(fake, fixture)).answers[0].status, "abstained");
   }
 });
 test("OpenAI embedding requests explicitly limit dimensions", async t => {
@@ -96,4 +99,15 @@ test("OpenAI embedding requests explicitly limit dimensions", async t => {
     { operation: "embed", source: "test", text: "preview", maxOutput: 1 }, 1000, 4096);
   assert.equal(JSON.parse(mock.mock.calls[0].arguments[1].body).dimensions, 768);
   assert.equal(result.usage.input, 3);
+});
+
+test("Jev Choice supports abstention and keeps provider probability metadata", async t => {
+  const raw = structuredClone(jevResponse);
+  raw.answers.q1.choice = "abstain";
+  raw.answers.q1.probabilities = { o0: 0.1, o1: 0.2, abstain: 0.7 };
+  t.mock.method(globalThis, "fetch", async () => Response.json(raw));
+  const answer = (await decide(provider("jev"), task)).answers[1];
+  assert.equal(answer.status, "abstained");
+  assert.equal(answer.answer, null);
+  assert.equal(answer.probabilities.abstain, 0.7);
 });
