@@ -7,6 +7,8 @@ export function jev(key: string, model: string): Provider {
     async invoke(request, signal) {
       if (!request.task || request.operation !== "decide") throw new Failure("input");
       const task = request.task;
+      if (task.questions.some(q => q.kind === "rubric" && q.options.length > 10))
+        throw new Failure("input", {}, "Jev Score supports at most 10 rubric levels.");
       const questions = Object.fromEntries(task.questions.map((q, i) => {
         const instructions = q.criteria;
         const value = q.kind === "binary" ? { type: "noul", instructions }

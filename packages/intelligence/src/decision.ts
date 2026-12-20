@@ -58,6 +58,8 @@ export function decisionResult(task: DecisionTask, raw: unknown, provider: strin
     const metadata = { ...base, probabilities: a.probabilities, providerConfidence: a.confidence };
     if (a.type === "choice") {
       check(q.kind === "choice" && ids.includes(a.choice));
+      // Allow floating-point noise in ties, never a confidence cutoff.
+      check(Math.max(...values) - a.probabilities[a.choice] <= 1e-9);
       const abstained = a.choice === "abstain";
       return { ...metadata, status: abstained ? "abstained" : "answered",
         answer: abstained ? null : labels[ids.indexOf(a.choice)] };

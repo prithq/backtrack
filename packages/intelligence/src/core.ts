@@ -51,8 +51,8 @@ export interface Provider {
 
 export class Failure extends Error {
   constructor(readonly category: "timeout" | "cancelled" | "invalid" | "transient" | "provider" | "input",
-    readonly usage: Usage = {}) {
-    super(category);
+    readonly usage: Usage = {}, message: string = category) {
+    super(message);
   }
 }
 

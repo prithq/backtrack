@@ -111,3 +111,35 @@ test("Jev Choice supports abstention and keeps provider probability metadata", a
   assert.equal(answer.answer, null);
   assert.equal(answer.probabilities.abstain, 0.7);
 });
+
+test("Jev accepts ten Score levels and rejects eleven and twelve before dispatch", async t => {
+  const levels = Array.from({ length: 12 }, (_, i) => "level " + i);
+  const rubric = n => ({ ...task, questions: [{ kind: "rubric", criteria: "Rate", options: levels.slice(0, n) }] });
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({
+    ...jevResponse, answers: { q0: { type: "score", score: 0, confidence: null,
+      legend: { ...levels.slice(0, 10) }, probabilities: { ...[1, ...Array(9).fill(0)] } } }
+  }));
+  await decide(provider("jev"), rubric(10));
+  for (const n of [11, 12]) {
+    await assert.rejects(decide(provider("jev"), rubric(n)), { category: "input", message: /10 rubric/, usage: {} });
+    assert.equal((await decide(fake, rubric(n))).answers.length, 1);
+  }
+  assert.equal(mock.mock.callCount(), 1);
+});
+
+test("Choice requires a maximum, including abstention, and allows numerical ties", async t => {
+  const raw = structuredClone(jevResponse);
+  const choice = raw.answers.q1;
+  t.mock.method(globalThis, "fetch", async () => Response.json(raw));
+  for (const selected of ["o0", "abstain"]) {
+    choice.choice = selected;
+    await assert.rejects(decide(provider("jev"), task), { category: "invalid" });
+  }
+  choice.probabilities = { o0: 0.4, o1: 0.2, abstain: 0.4 };
+  assert.equal((await decide(provider("jev"), task)).answers[1].status, "abstained");
+  choice.choice = "o0";
+  choice.probabilities.o0 -= 1e-10;
+  assert.equal((await decide(provider("jev"), task)).answers[1].answer, "related");
+  choice.probabilities = { o0: 0.3, o1: 0.2, abstain: 0.5 };
+  await assert.rejects(decide(provider("jev"), task), { category: "invalid" });
+});
