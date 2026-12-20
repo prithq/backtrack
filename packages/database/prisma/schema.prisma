@@ -219,6 +219,7 @@ model GitHubInstallation {
 /// foreign key back to `(repositoryId, organizationId)` and inherit the same
 /// tenant guarantee.
 model Repository {
+  analyses           Analysis[]
   id                 String             @id @default(cuid())
   githubRepositoryId BigInt
   installationId     String
@@ -1459,4 +1460,62 @@ model PolicyEvaluation {
   @@index([issueId])
   @@index([organizationId, status])
   @@map("policy_evaluation")
+}
+
+enum AnalysisStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  STALE
+}
+
+model Analysis {
+  id              String         @id @default(cuid())
+  organizationId  String
+  repositoryId    String
+  repository      Repository     @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  source          String
+  revision        Int
+  fingerprint     String
+  dedupeKey       String         @unique
+  operation       String
+  analyzerVersion String
+  promptVersion   String
+  provider        String
+  model           String
+  dimensions      Int?
+  embedding       Float[]        @default([])
+  finding         Json?
+  status          AnalysisStatus @default(PENDING)
+  attempts        Int            @default(0)
+  failure         String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  completedAt     DateTime?
+
+  @@index([organizationId, repositoryId, source, revision])
+  @@map("analysis")
+}
+
+/// Independent ledger keeps spent budget even after a repository is deleted.
+model AnalysisUsage {
+  id             String   @id @default(cuid())
+  organizationId String
+  repositoryId   String
+  analysisId     String
+  attempt        Int
+  provider       String
+  model          String
+  operation      String
+  inputTokens    Int?
+  outputTokens   Int?
+  chargedTokens  Int
+  outcome        String
+  createdAt      DateTime @default(now())
+
+  @@unique([analysisId, attempt])
+  @@index([organizationId, createdAt])
+  @@map("analysis_usage")
 }
