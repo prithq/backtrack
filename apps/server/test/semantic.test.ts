@@ -28,6 +28,18 @@ integration("semantic maintenance", () => {
       assert.equal(result.pairs?.[0].right.number, 2);
       assert.equal(await prisma.analysisUsage.count({ where }), 7);
       assert.equal((await maintenance(b)).covered, 0);
+      env.SEMANTIC_DECISIONS = "off";
+      assert.equal((await maintenance(a, true)).pairs?.[0].outcome, "similarity");
+      env.SEMANTIC_DECISIONS = "on";
+      await maintenance(a, true);
+      const decisions = await prisma.analysis.findMany({ where: { ...where, operation: "decide" } });
+      assert.equal(decisions.length, 11);
+      for (const { id } of decisions) await processAnalysis({ analysisId: id, attempt: 1 });
+      const classified = await maintenance(a);
+      assert.equal(classified.pairs?.[0].outcome, "duplicate");
+      assert.ok(classified.pairs?.some(p => p.outcome === "related"));
+      assert.ok(classified.pairs?.some(p => p.outcome === "insufficient"));
+      assert.equal(await prisma.analysisUsage.count({ where }), 18);
       await prisma.analysis.update({ where: { id: jobs[0].id }, data: { revision: 9 } });
       assert.equal((await maintenance(a)).state, "stale");
       assert.equal((await maintenance(a)).covered, 6);

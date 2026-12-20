@@ -27,6 +27,7 @@ const limit = (fallback: number, max: number, min = 1) =>
 const model = z.string().regex(/^[a-zA-Z0-9._-]{1,100}$/);
 
 export const aiSchema = z.object({
+  SEMANTIC_DECISIONS: z.enum(["on", "off"]).default("on"),
   AI_PROVIDER: z.enum(["disabled", "fake", "gemini", "workspace"]).default("disabled"),
   AI_GENERATION_MODEL: model.default("gemini-3.5-flash-lite"),
   AI_EMBEDDING_MODEL: model.default("gemini-embedding-2"),

@@ -1,9 +1,9 @@
 import { env } from "@backtrack/config";
 import { lockWorkspace, prisma, type Prisma } from "@backtrack/database";
-import { documents, candidates, cosine, type Scope } from "@backtrack/intelligence";
+import { documents, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
 
 type Tx = Prisma.TransactionClient;
-type Job = ReturnType<typeof documents>[number];
+type Job = ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
 
 async function load(tx: Tx, scope: Scope, jobs: Job[], admit: boolean) {
   const rows = await tx.analysis.findMany({ where: { ...scope,
@@ -36,11 +36,26 @@ export function maintenance({ organizationId, repositoryId }: Scope, admit = fal
     const entries = await load(tx, scope, jobs, admit);
     const ready = entries.flatMap(({ row, job }) => row?.status === "SUCCEEDED" &&
       Number.isFinite(cosine(row.embedding, row.embedding)) ? [{ item: job.item, embedding: row.embedding }] : []);
-    const state = entries.some(e => e.stale) ? "stale"
-      : entries.some(e => e.row?.failure === "budget") ? "budget"
-      : entries.some(e => e.row?.status === "FAILED") ? "failed"
-      : entries.some(e => ["PENDING", "RUNNING"].includes(e.row?.status ?? "")) ? "pending"
+    const pairs = candidates(ready);
+    const decisions = env.SEMANTIC_DECISIONS === "on";
+    const comparisons = pairs.map(({ left, right }) => comparison(scope, env.AI_EMBEDDING_REVISION, left, right));
+    const assessments = decisions && comparisons.length ? await load(tx, scope, comparisons, admit) : [];
+    const all = [...entries, ...assessments];
+    const findings = pairs.map((pair, i) => {
+      const row = assessments[i]?.row;
+      const decision = row?.status === "SUCCEEDED" ? row.decision as Prisma.JsonObject : null;
+      const answer = (decision?.answers as Prisma.JsonObject[] | undefined)?.[0];
+      return { ...pair, id: comparisons[i].data.dedupeKey, decision,
+        outcome: decision ? String(answer?.answer ?? "insufficient") : "similarity",
+        analyzed: row?.completedAt ?? null };
+    });
+    const state = all.some(e => e.stale) ? "stale"
+      : all.some(e => e.row?.failure === "budget") ? "budget"
+      : all.some(e => e.row?.status === "FAILED") ? "failed"
+      : all.some(e => ["PENDING", "RUNNING"].includes(e.row?.status ?? "")) ? "pending"
       : ready.length === entries.length ? "ready" : ready.length ? "partial" : "idle";
-    return { state, total: entries.length, covered: ready.length, pairs: candidates(ready) };
+    return { state, total: entries.length, covered: ready.length, decisions,
+      space: jobs[0].data.embeddingSpace, pairs: findings,
+      needsDecision: decisions && assessments.some(a => !a.row && !a.stale) };
   });
 }

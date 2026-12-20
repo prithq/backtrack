@@ -1,7 +1,7 @@
 import { env } from "@backtrack/config";
 import { lockWorkspace, resolveAI, prisma, type Prisma } from "@backtrack/database";
 import {
-  documents, offline, analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, hosted, previewTask,
+  resolveJob, offline, analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, hosted, previewTask,
   infer, settleUsage, promptVersion, type Operation, type Provider
 } from "@backtrack/intelligence";
 import type { JobPayloadMap } from "@backtrack/queue";
@@ -176,9 +176,8 @@ async function reserve(
         (operation !== "embed" && operation !== "generate" && operation !== "decide"))
       return fail("configuration");
     const maintenance = row.source.startsWith("maintenance/");
-    const job = maintenance ? documents(row, env.AI_EMBEDDING_REVISION)
-      .find(j => j.data.dedupeKey === row.dedupeKey) : undefined;
-    if (maintenance && (!job || env.AI_PROVIDER !== "fake" ||
+    const job = maintenance ? resolveJob(row, env.AI_EMBEDDING_REVISION, row.source) : undefined;
+    if (maintenance && (!job || (operation === "decide" && env.SEMANTIC_DECISIONS === "off") || env.AI_PROVIDER !== "fake" ||
       !Object.entries(job.data).every(([key, value]) => row[key as keyof typeof row] === value) ||
       await tx.workspaceAI.count({ where: { organizationId } }) ||
       !await tx.repository.count({ where: { id: repositoryId, organizationId, isActive: true,
@@ -219,7 +218,7 @@ async function reserve(
     const recoverAfter = new Date(now.getTime() + handoffMs + timeoutMs + settlementMs);
     await tx.analysisUsage.update({ where: { id: usage.id }, data: { recoverAfter } });
     return { usage, provider, timeoutMs, handoffStarted, request: {
-      task: operation === "decide" ? previewTask(fixtures[revision], String(revision)) : undefined,
+      task: job && "task" in job ? job.task : operation === "decide" ? previewTask(fixtures[revision], String(revision)) : undefined,
       operation: operation as Operation, text: job?.text ?? fixtures[revision],
       source: row.source + "@" + revision, maxOutput: env.AI_MAX_OUTPUT_TOKENS
     }};
