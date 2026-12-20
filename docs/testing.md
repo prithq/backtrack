@@ -37,30 +37,33 @@ pnpm --filter @backtrack/server test:integration
 
 ## Schema drift
 
-Run separately after deploying migrations to a fresh database.
+Use a fresh disposable PostgreSQL 16 database with the local URLs above.
+Confirm that `DIRECT_URL` points to that database before deploying. CI runs
+the same check immediately after migration deployment.
 
 ```sh
-pnpm --filter @backtrack/database exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+pnpm --filter @backtrack/database exec prisma migrate deploy
+pnpm db:check-drift
 ```
 
-Prisma returns 0 for agreement and 2 for differences. pnpm may wrap the latter
-as exit 1. Validation alone checks schema validity.
+The check compares the database at `DIRECT_URL` to
+`packages/database/prisma/schema.prisma` without applying changes.
+Expect `No difference detected.` and exit 0. Prisma exits 2 for drift,
+which pnpm may report as exit 1. Any nonzero result fails CI.
+`pnpm db:validate` checks schema validity separately.
 
-### Known index drift
+### Resolved index drift
 
-A fresh deployment at the V2.1 integration merge (`306e1f3`) reproduced the
-Stage 11 (`c3dd8cd`) differences. Prisma proposes these changes from the
-migrated database to the schema.
+The V2.1 baseline had four differences. The schema now declares the Stage 8
+indexes on `maintenance_action (organizationId, status, updatedAt)`,
+`outbox_event (organizationId, eventType, status)` and
+`outbox_event (status, updatedAt)`. For the Stage 10 `intelligence_decision`
+index, PostgreSQL truncated the SQL identifier to 63 bytes while Prisma
+reserved space for `_idx`. An explicit `map` preserves the stored name.
 
-| Table | Proposed change |
-| --- | --- |
-| `intelligence_decision` | Rename `intelligence_decision_organizationId_issueId_kind_key_createdAt` to `intelligence_decision_organizationId_issueId_kind_key_creat_idx` |
-| `maintenance_action` | Drop index on `(organizationId, status, updatedAt)` |
-| `outbox_event` | Drop index on `(organizationId, eventType, status)` |
-| `outbox_event` | Drop index on `(status, updatedAt)` |
-
-Report changes from this baseline. Never apply diff output blindly or edit
-historical migrations.
+All four indexes remain unchanged. Investigate any new differences against
+the migration SQL before changing the schema. Never apply diff output
+blindly or edit historical migrations.
 
 ## Built routes
 
