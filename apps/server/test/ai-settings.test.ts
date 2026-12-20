@@ -81,6 +81,37 @@ integration("workspace intelligence", () => {
     assert.equal((await http(setting())).status, 403);
   });
 
+  it("restricts fixture admission to admins and fences pending work on consent withdrawal", async () => {
+    const path = base + "/api/v1/workspaces/" + fixture.organizationId +
+      "/repositories/" + fixture.repositoryId + "/relationships";
+    const call = (body?: object, origin = env.CORS_ORIGIN) => fetch(path, {
+      method: body ? "POST" : "GET", headers: { cookie: session.cookie, origin, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body)
+    });
+    const analyze = { action: "analyze" };
+    assert.equal((await fetch(path)).status, 401);
+    assert.equal((await call(analyze, "https://example.invalid")).status, 403);
+    assert.equal((await call({ ...analyze, text: "ignored" })).status, 400);
+    assert.equal((await (await call()).json()).data.state, "embeddings");
+    env.AI_PROVIDER = "fake";
+    assert.equal((await (await call()).json()).data.state, "idle");
+    const where = { organizationId: fixture.organizationId };
+    assert.equal(await db.prisma.analysis.count({ where }), 0);
+    await db.prisma.member.updateMany({ where: { userId: session.id }, data: { role: "member" } });
+    assert.equal((await call(analyze)).status, 403);
+    assert.equal((await (await call()).json()).data.canReview, false);
+    await db.prisma.member.updateMany({ where: { userId: session.id }, data: { role: "admin" } });
+    assert.equal((await (await call(analyze)).json()).data.state, "pending");
+    const jobs = await db.prisma.analysis.findMany({ where });
+    assert.equal(jobs.length, 7);
+    await save({ ...setting(), mode: "disabled", consent: false, capabilities: {}, keys: {} });
+    assert.equal((await call(analyze)).status, 409);
+    assert.equal((await (await call()).json()).data.state, "disabled");
+    await run(jobs[0].id);
+    assert.equal(await db.prisma.analysisUsage.count({ where }), 0);
+    assert.equal(await db.prisma.analysis.count({ where: { ...where, status: "STALE" } }), 7);
+  });
+
   it("prevents plaintext, concurrent overwrites and cross-workspace reuse", async () => {
     const results = await Promise.all([http(setting()), http(setting())]);
     assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
