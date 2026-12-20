@@ -26,6 +26,7 @@ const selection = z.strictObject({
 });
 export type Selection = z.infer<typeof selection>;
 export function compatible(op: Operation, { provider, model }: Selection) {
+  if (model.length > 120 || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*(\/[a-zA-Z0-9][a-zA-Z0-9._-]*)?$/.test(model)) return false;
   if (!catalog[provider][op] || model.includes("..")) return false;
   if (provider === "openrouter") return model.includes("/") && model !== "openrouter/auto";
   if (model.includes("/")) return false;

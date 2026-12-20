@@ -27,10 +27,20 @@ const limit = (fallback: number, max: number, min = 1) =>
 const model = z.string().regex(/^[a-zA-Z0-9._-]{1,100}$/);
 
 export const aiSchema = z.object({
-  AI_PROVIDER: z.enum(["disabled", "fake", "gemini"]).default("disabled"),
+  AI_PROVIDER: z.enum(["disabled", "fake", "gemini", "workspace"]).default("disabled"),
   AI_GENERATION_MODEL: model.default("gemini-3.5-flash-lite"),
   AI_EMBEDDING_MODEL: model.default("gemini-embedding-2"),
   AI_GOOGLE_API_KEY: optionalSecret,
+  AI_ENCRYPTION_KEY: optionalSecret,
+  AI_OPENAI_API_KEY: optionalSecret,
+  AI_ANTHROPIC_API_KEY: optionalSecret,
+  AI_OPENROUTER_API_KEY: optionalSecret,
+  AI_JEV_API_KEY: optionalSecret,
+  AI_MANAGED_EMBED: optionalSecret,
+  AI_MANAGED_DECIDE: optionalSecret,
+  AI_MANAGED_GENERATE: optionalSecret,
+  AI_EMBEDDING_REVISION: model.default("v1"),
+  AI_MANAGED_REVISION: limit(1, 100000000),
   AI_TIMEOUT_MS: limit(15000, 25000, 100),
   AI_MAX_INPUT_BYTES: limit(4096, 32000),
   AI_MAX_OUTPUT_TOKENS: limit(512, 4096),
