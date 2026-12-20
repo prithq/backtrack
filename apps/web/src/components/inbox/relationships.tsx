@@ -11,7 +11,10 @@ import { route } from "@/lib/navigation";
 type Report = { number:number; title:string; body:string; state:string; kind:string; created:string; label:string; revision:number };
 type Pair = { id:string; left:Report; right:Report; outcome:string; similarity:number; analyzed:string|null; feedback?:string };
 type Group = { id:string; theme:string; representative:Report; members:number[]; primary?:number; evidence:string[] };
+type Budget = { requests:number; tokens:number; requestLimit:number; tokenLimit:number;
+  embeddingAvailable:boolean; decisionAvailable:boolean };
 type Reading = { state:string; updated?:string; total?:number; covered:number; decisions:boolean; needsDecision:boolean; canReview:boolean;
+  needsEmbedding:boolean; embeddingPending:boolean; decisionPending:boolean; budget?:Budget;
   pairs?:Pair[]; groups?:Group[] };
 type Props = { workspace:string; repository:string; slug:string; name:string; compact?:boolean };
 const labels:Record<string,string> = { duplicate:"Potential duplicate", related:"Related but distinct",
@@ -22,11 +25,11 @@ const messages:Record<string,string> = {
   unavailable:"Repository processing is unavailable. Only offline sample projects are eligible.",
   embeddings:"Embeddings unavailable. Enable an embedding capability before comparing reports.",
   idle:"Analyze sample reports to look for repeated issues and related requests.",
-  pending:"Processing sample contributions. Refresh to check progress.",
+
   partial:"Partial results. Some contributions haven’t been analyzed.",
   stale:"Outdated results were excluded. Review the current source revisions.",
   failed:"Analysis failed. Check provider availability before trying again.",
-  budget:"Daily usage limit reached. Further analysis must wait for the next UTC day."
+  budget:"Some work was refused by the daily budget. Those requests can be resubmitted after UTC rollover."
 };
 const actions:Record<string,string> = { confirm:"Confirmed", reject:"Rejected", dismiss:"Dismissed" };
 
@@ -45,29 +48,41 @@ function Source({report:r}:{report:Report}) {
 export function Relationships({ workspace,repository,slug,name,compact }:Props) {
   const path = repositoryPath(workspace,repository)+"/relationships";
   const [data,setData] = useState<Reading>();
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState(false);
+  const [progress,setProgress] = useState("");
+  const [error,setError] = useState("");
+  const busy = !!progress;
   const status = useRef<HTMLParagraphElement>(null);
   useEffect(()=>{
     const controller = new AbortController();
     apiFetch<Reading>(path,{signal:controller.signal}).then(value=>{
       if(!controller.signal.aborted) setData(value);
-    }).catch(()=>{ if(!controller.signal.aborted) setError(true); });
+    }).catch(()=>{ if(!controller.signal.aborted) setError("Couldn’t load comparisons."); });
     return ()=>controller.abort();
   },[path]);
 
-  async function update(action?:string,id?:string) {
+  async function update(action = "refresh",id?:string) {
     if(busy) return;
-    setBusy(true);
-    setError(false);
+    const checking = action === "budget";
+    const reading = checking || action === "refresh";
+    setProgress(checking ? "Checking budget…" : reading ? "Refreshing comparisons…" :
+      id ? "Saving review…" : action === "analyze" ? "Requesting sample analysis…" : "Requesting classification…");
+    setError("");
     try {
-      const next = await apiFetch<Reading>(path, action ? {method:"POST",body:{action,id}} : {});
+      const next = await apiFetch<Reading>(checking ? path+"?budget=1" : path,
+        reading ? {} : {method:"POST",body:{action,id}});
       setData(next);
-      if(!id) status.current?.focus();
-    } catch { setError(true); }
-    finally { setBusy(false); }
+      if(!id && !checking) status.current?.focus();
+    } catch {
+      setError(checking ? "Couldn’t check the budget. Try again." :
+        reading ? "Couldn’t refresh comparisons." : id ? "Couldn’t confirm the review. Refresh to check what was saved." :
+        action === "analyze" ? "Couldn’t confirm sample analysis. Refresh to check progress." :
+        "Couldn’t confirm classification. Refresh to check progress.");
+    } finally { setProgress(""); }
   }
 
+  const budget = data?.budget;
+  const pending = data?.embeddingPending && data.decisionPending ? "Analyzing samples and classifying pairs."
+    : data?.embeddingPending ? "Analyzing samples." : data?.decisionPending ? "Classifying pairs." : "";
   const pairs = data?.pairs ?? [];
   const actionable = pairs.filter(p=>!p.feedback && ["related","duplicate","similarity"].includes(p.outcome));
   if(compact) {
@@ -83,17 +98,29 @@ export function Relationships({ workspace,repository,slug,name,compact }:Props) 
       {data?.total && <span className="text-xs text-ink-muted">{data.covered} of {data.total} samples · {name}</span>}
     </div>
     <p role="status" ref={status} tabIndex={-1} className="mt-1 text-ink-muted">
-      {busy ? "Updating…" : !data ? error ? "" : "Loading comparisons…" : messages[data.state] ??
+      {busy ? progress : !data ? error ? "" : "Loading comparisons…" : data.state === "pending" ? "" : messages[data.state] ??
       (pairs.length ? "Similarity alone doesn’t establish a duplicate." : "No related contributions found in this sample.")}</p>
-    {error && <p role="alert">Couldn’t update comparisons. Refresh to check what was saved.</p>}
+    {pending && <p className="text-ink-muted" role="status">{pending} Refresh to check progress.</p>}
+    {error && <p role="alert">{error}</p>}
     {data?.total && <>
       <p className="mt-2 text-xs text-ink-muted">{data.updated && <>Last indexed {new Date(data.updated).toLocaleString()} · </>}Offline examples only. GitHub links use sample addresses. Reviews stay in Backtrack.</p>
       {!data.decisions && <p className="mt-2">Classification unavailable. Only similarity is shown.</p>}
       <div className="my-3 flex flex-wrap gap-2">
-        {data.canReview && (["idle","partial","budget"].includes(data.state) || data.needsDecision) &&
-          <Button variant="primary" disabled={busy} onClick={()=>update("analyze")}>{data.state === "budget" ? "Check budget" : data.needsDecision ? "Classify pairs" : "Analyze sample"}</Button>}
-        <Button disabled={busy} onClick={()=>update()}>Refresh</Button>
+        {data.canReview && data.needsEmbedding &&
+          <Button variant="primary" disabled={busy || data.embeddingPending || !(budget?.embeddingAvailable ?? data.state !== "budget")}
+            onClick={()=>update("analyze")}>Analyze sample</Button>}
+        {data.canReview && data.needsDecision &&
+          <Button variant="primary" disabled={busy || data.decisionPending || !(budget?.decisionAvailable ?? data.state !== "budget")}
+            onClick={()=>update("classify")}>Classify pairs</Button>}
+        <Button aria-disabled={busy} onClick={()=>update("budget")}>Check budget</Button>
+        <Button aria-disabled={busy} onClick={()=>update()}>Refresh</Button>
       </div>
+      {budget && !error && <p role="status" className="mb-3 text-xs text-ink-muted">
+        Today (UTC) · {budget.requests} of {budget.requestLimit} requests · {budget.tokens} of {budget.tokenLimit} tokens charged or reserved.
+        {" "}Budget for one more sample: {budget.embeddingAvailable ? "available" : "insufficient"}.
+        {data.decisions && <> Budget for one more pair: {budget.decisionAvailable ? "available" : "insufficient"}.</>}
+        {" "}The worker checks again before processing.
+      </p>}
       {data.groups?.map(group=><details key={group.id} className="border-t border-rule py-2">
         <summary className="cursor-pointer py-2 font-medium"><Icon name="chevronDown" size={14} className="mr-2 inline"/>{group.theme} · {group.members.length} · {group.representative.title}</summary>
         <p className="my-2 text-ink-soft">Every pair in this group has the same assessment.

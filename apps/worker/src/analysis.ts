@@ -1,5 +1,5 @@
 import { env } from "@backtrack/config";
-import { lockWorkspace, resolveAI, prisma, type Prisma } from "@backtrack/database";
+import { dailyAnalysisUsage, reservationTokens, lockWorkspace, resolveAI, prisma, type Prisma } from "@backtrack/database";
 import {
   resolveJob, offline, analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, hosted, previewTask,
   infer, settleUsage, promptVersion, type Operation, type Provider
@@ -188,15 +188,8 @@ async function reserve(
     if (!config || config.dedupeKey !== row.dedupeKey) return fail("configuration");
     const { provider } = config;
 
-    const day = new Date();
-    day.setUTCHours(0, 0, 0, 0);
-    const spent = await tx.analysisUsage.aggregate({
-      where: { organizationId, createdAt: { gte: day } },
-      _count: true, _sum: { chargedTokens: true }
-    });
-    // Byte allowance plus schema/system overhead and the full output cap.
-    const chargedTokens = env.AI_MAX_INPUT_BYTES +
-      (operation !== "embed" ? 2048 + env.AI_MAX_OUTPUT_TOKENS : 0);
+    const spent = await dailyAnalysisUsage(tx, organizationId);
+    const chargedTokens = reservationTokens(operation);
     if (spent._count >= config.requests ||
         (spent._sum.chargedTokens ?? 0) + chargedTokens > config.tokens)
       return fail("budget");

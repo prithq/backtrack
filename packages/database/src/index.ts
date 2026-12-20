@@ -54,4 +54,4 @@ export type {
   WebhookDelivery,
   WebhookDeliveryStatus
 } from "./generated/prisma/client.js";
-export { lockWorkspace, resolveAI, saveAI, readAI, SettingsError } from "./workspace-ai.js";
+export { dailyAnalysisUsage, reservationTokens, lockWorkspace, resolveAI, saveAI, readAI, SettingsError } from "./workspace-ai.js";

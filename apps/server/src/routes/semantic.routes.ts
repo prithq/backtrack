@@ -11,14 +11,14 @@ import { requireAuth, getAuthContext } from "../middleware/auth.middleware.js";
 export const semantic = Router();
 const path = "/:organizationId/repositories/:repositoryId/relationships";
 const scope = z.object({ organizationId: idSchema, repositoryId: idSchema });
-const command = z.union([z.strictObject({ action: z.literal("analyze") }),
+const command = z.union([z.strictObject({ action: z.enum(["analyze", "classify"]) }),
   z.strictObject({ action: z.enum(["confirm","reject","dismiss"]), id: z.string().regex(/^[a-f0-9]{64}$/) })]);
 
 semantic.get(path, requireAuth, async (req,res) => {
   const target = parseInput(scope,req.params);
   const member = await requireMembership(getAuthContext(req).user.id, target.organizationId);
   const canReview = member.roles.some(role => role === "owner" || role === "admin");
-  res.set("Cache-Control","no-store").json({ success: true, data: { ...await maintenance(target), canReview } });
+  res.set("Cache-Control","no-store").json({ success: true, data: { ...await maintenance(target, req.query.budget === "1" ? "budget" : "read"), canReview } });
 });
 semantic.post(path, requireAuth, async (req,res) => {
   if (req.headers.origin && req.headers.origin !== env.CORS_ORIGIN)
@@ -27,8 +27,7 @@ semantic.post(path, requireAuth, async (req,res) => {
   const user = getAuthContext(req).user.id;
   const member = await requireRole(user,target.organizationId,["owner","admin"]);
   const input = parseInput(command,req.body);
-  const data = await maintenance(target,input.action === "analyze",
-    input.action === "analyze" ? undefined : { ...input, reviewerId: user },member.memberId);
+  const data = await maintenance(target, "id" in input ? { ...input, reviewerId: user } : input.action, member.memberId);
   if (!data.pairs) throw new ApiError(409,"TARGET_UNAVAILABLE","Analysis unavailable.");
   res.set("Cache-Control","no-store").json({ success: true, data: { ...data, canReview: true } });
 });

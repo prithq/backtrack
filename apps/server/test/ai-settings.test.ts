@@ -112,6 +112,69 @@ integration("workspace intelligence", () => {
     assert.equal(await db.prisma.analysis.count({ where: { ...where, status: "STALE" } }), 7);
   });
 
+  it("keeps budget inspection read-only and admits only the requested operation", async () => {
+    await assertIntegrationPrerequisites({ requireRedis: true });
+    const { Queue } = await import("bullmq");
+    const { QUEUE_NAMES, bullConnection } = await import("@backtrack/queue");
+    const queue = new Queue(QUEUE_NAMES.analysis, { connection: bullConnection() });
+    const where = { organizationId: fixture.organizationId, repositoryId: fixture.repositoryId };
+    const path = base + "/api/v1/workspaces/" + where.organizationId + "/repositories/" + where.repositoryId + "/relationships";
+    const request = async (action: "budget" | "analyze" | "classify") => {
+      const inspect = action === "budget";
+      const response = await fetch(path + (inspect ? "?budget=1" : ""), {
+        method: inspect ? "GET" : "POST", headers: { cookie: session.cookie, "Content-Type": "application/json" },
+        body: inspect ? undefined : JSON.stringify({ action })
+      });
+      assert.equal(response.status, 200);
+      return (await response.json()).data;
+    };
+    const snapshot = async () => ({
+      rows: await db.prisma.analysis.findMany({ where, select: { id: true, status: true, attempts: true, dedupeKey: true },
+        orderBy: { id: "asc" } }),
+      outbox: await db.prisma.outboxEvent.count(), queue: await queue.getJobCounts(),
+      usage: await db.prisma.analysisUsage.count({ where })
+    });
+    const inspect = async (available: boolean) => {
+      const before = await snapshot();
+      for (let i = 0; i < 2; i++) {
+        const { budget } = await request("budget");
+        assert.equal(budget.requests, before.usage);
+        assert.equal(budget.decisionAvailable, available);
+      }
+      assert.deepEqual(await snapshot(), before);
+    };
+    try {
+      env.AI_PROVIDER = "fake";
+      env.AI_DAILY_REQUESTS = 3;
+      await request("classify");
+      assert.equal(await db.prisma.analysis.count({ where }), 0);
+      await request("analyze");
+      const rows = await db.prisma.analysis.findMany({ where, orderBy: { source: "asc" } });
+      for (const row of rows.slice(0, 2)) await run(row.id);
+      await inspect(true);
+      for (const row of rows.slice(2)) await run(row.id);
+      const exhausted = await request("budget");
+      assert.equal(exhausted.state, "budget");
+      assert.equal(exhausted.pairs.length, 3);
+      await inspect(false);
+      env.AI_DAILY_REQUESTS = 20;
+      await inspect(true);
+      await request("analyze");
+      assert.equal(await db.prisma.analysis.count({ where: { ...where, operation: "decide" } }), 0);
+      await db.prisma.analysis.updateMany({ where: { ...where, failure: "budget" }, data: { completedAt: new Date(0) } });
+      await inspect(true);
+      await request("classify");
+      assert.equal(await db.prisma.analysis.count({ where: { ...where, operation: "embed" } }), 7);
+      const decisions = await db.prisma.analysis.findMany({ where: { ...where, operation: "decide" } });
+      assert.equal(decisions.length, 3);
+      for (const row of decisions) await run(row.id);
+      assert.equal((await request("budget")).pairs[0].outcome, "duplicate");
+      await inspect(true);
+    } finally {
+      await queue.close();
+    }
+  });
+
   it("prevents plaintext, concurrent overwrites and cross-workspace reuse", async () => {
     const results = await Promise.all([http(setting()), http(setting())]);
     assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
