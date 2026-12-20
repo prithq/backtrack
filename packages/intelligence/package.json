@@ -21,7 +21,10 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.125",
     "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/openai": "^4.0.141",
+    "@backtrack/shared": "workspace:*",
     "ai": "^7.1.15",
     "zod": "^4.0.0"
   },

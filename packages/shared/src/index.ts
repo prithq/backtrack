@@ -51,3 +51,4 @@ export {
   type NotificationEvent,
   type NotificationType
 } from "./notifications.js";
+export * from "./ai.js";
