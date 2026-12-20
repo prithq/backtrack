@@ -158,6 +158,44 @@ integration("synthetic analysis", () => {
     assert.ok(usage.chargedTokens > 0);
   });
 
+  it("settles exhausted analysis dispatch atomically and ignores repeated releases", async () => {
+    const { releaseClaimedOutboxEvent } = await import("../../worker/src/outbox-dispatch.ts");
+    const a = await ai.requestSynthetic(fixture, 1, "generate");
+    const claim = { lockedBy: "fixture-" + a.id, lockedAt: new Date() };
+    const event = await db.outboxEvent.update({
+      where: { dedupeKey: "analysis-" + a.id + "-1" },
+      data: { ...claim, attempts: config.env.OUTBOX_MAX_ATTEMPTS - 1 }
+    });
+    const release = (lockedBy: string) => releaseClaimedOutboxEvent({ ...event, ...claim, lockedBy }, Error("offline"));
+    assert.equal(await release("lost"), "stale");
+    assert.equal((await get(a.id)).status, "PENDING");
+    assert.equal(await release(claim.lockedBy), "failed");
+    assert.equal(await release(claim.lockedBy), "stale");
+    assert.equal((await get(a.id)).failure, "dispatch");
+    assert.equal((await db.outboxEvent.findUniqueOrThrow({ where: { id: event.id } })).status, "FAILED");
+    assert.equal(await db.analysisUsage.count({ where: { analysisId: a.id } }), 0);
+  });
+
+  it("reconciles abandoned reservations once while preserving stale and cancelled states", async () => {
+    for (const [operation, status] of [["generate", "CANCELLED"], ["embed", "STALE"], ["decide", "RUNNING"]] as const) {
+      const a = await ai.requestSynthetic(fixture, 1, operation);
+      await run(a.id);
+      await db.analysis.update({ where: { id: a.id }, data: { status } });
+      const usage = await db.analysisUsage.update({
+        where: { analysisId_attempt: { analysisId: a.id, attempt: 1 } },
+        data: { outcome: "reserved", createdAt: new Date(Date.now() - 60000) }
+      });
+      await ai.reconcileAnalysisUsage();
+      await ai.reconcileAnalysisUsage();
+      await run(a.id);
+      assert.equal((await get(a.id)).status, status === "RUNNING" ? "FAILED" : status);
+      const ledger = await db.analysisUsage.findMany({ where: { analysisId: a.id } });
+      assert.equal(ledger.length, 1);
+      assert.equal(ledger[0].outcome, "unknown");
+      assert.equal(ledger[0].chargedTokens, usage.chargedTokens);
+    }
+  });
+
   it("keeps unknown spend when transport retries an interrupted settlement", async () => {
     const a = await ai.requestSynthetic(fixture, 1, "generate");
     const payload = { analysisId: a.id, attempt: 1 };

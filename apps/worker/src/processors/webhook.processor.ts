@@ -1,3 +1,4 @@
+import { reconcileAnalysisUsage } from "../analysis.js";
 import { Prisma, prisma } from "@backtrack/database";
 import { logger } from "@backtrack/logger";
 import {
@@ -42,6 +43,10 @@ export const dispatchOutboxJob = async (job: Job): Promise<void> => {
     limit: 50,
     lockedBy: `worker:${process.pid}`
   });
+
+  if (env.AI_PROVIDER !== "disabled") {
+    await reconcileAnalysisUsage().catch(() => logger.error("Analysis usage reconciliation failed"));
+  }
 
   if (claimed.length === 0) {
     return;

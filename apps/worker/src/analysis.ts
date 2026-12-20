@@ -90,6 +90,32 @@ export async function cancelSynthetic(scope: Scope, id: string) {
   return cancelled;
 }
 
+// Longer than the maximum provider deadline (25s). Use database creation
+// time of the reservation, unaffected by later cancellation or settings edits.
+const interruptedBefore = () => new Date(Date.now() - 30_000);
+
+async function interruptAttempt(tx: Tx, analysisId: string, attempt: number) {
+  // Take locks in completion order. Never overwrite cancelled or stale status.
+  await tx.analysis.updateMany({
+    where: { id: analysisId, status: "RUNNING", attempts: attempt },
+    data: { status: "FAILED", failure: "unknown", completedAt: new Date() }
+  });
+  await tx.analysisUsage.updateMany({
+    where: { analysisId, attempt, outcome: "reserved" }, data: { outcome: "unknown" }
+  });
+}
+
+// Also handles lost deliveries. A later real settlement can replace unknown
+// usage, but cannot publish a result after the status fence.
+export async function reconcileAnalysisUsage() {
+  const expired = await prisma.analysisUsage.findMany({
+    where: { outcome: "reserved", createdAt: { lt: interruptedBefore() } },
+    select: { analysisId: true, attempt: true }, orderBy: { createdAt: "asc" }, take: 25
+  });
+  for (const { analysisId, attempt } of expired)
+    await prisma.$transaction(tx => interruptAttempt(tx, analysisId, attempt));
+}
+
 async function reserve(
   { analysisId: id, attempt }: JobPayloadMap["analyze"],
   injected: Provider | undefined,
@@ -97,23 +123,19 @@ async function reserve(
 ) {
   return prisma.$transaction(async tx => {
     const owner = await tx.analysis.findUnique({ where: { id }, select: { organizationId: true } });
+    if (owner) await lockWorkspace(tx, owner.organizationId);
+    // Reconcile interrupted attempts even if the repository was deleted.
+    if (await tx.analysisUsage.findFirst({
+      where: { analysisId: id, attempt, outcome: "reserved",
+        ...(transportRetry ? {} : { createdAt: { lt: interruptedBefore() } }) }
+    })) {
+      await interruptAttempt(tx, id, attempt);
+      return;
+    }
     if (!owner) return;
-    await lockWorkspace(tx, owner.organizationId);
     const row = await tx.analysis.findUnique({ where: { id } });
     if (!row) return;
     const { organizationId, repositoryId, operation, model } = row;
-    // A stalled delivery may have reached the provider. Keep its reservation.
-    if (row.status === "RUNNING" && row.attempts === attempt &&
-        (transportRetry || Date.now() - row.updatedAt.getTime() > 30000)) {
-      const changed = await tx.analysis.updateMany({
-        where: { id, status: "RUNNING", attempts: attempt },
-        data: { status: "FAILED", failure: "unknown", completedAt: new Date() }
-      });
-      if (changed.count) await tx.analysisUsage.updateMany({
-        where: { analysisId: id, attempt, outcome: "reserved" }, data: { outcome: "unknown" }
-      });
-      return;
-    }
     if (row.status !== "PENDING" || row.attempts !== attempt - 1) return;
     const pending = { id, status: "PENDING" as const, attempts: attempt - 1 };
     const fail = async (failure: string) => {

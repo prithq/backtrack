@@ -108,11 +108,34 @@ export const releaseClaimedOutboxEvent = async (
   event: ClaimedOutboxEvent,
   error: unknown
 ): Promise<OutboxReleaseOutcome> => {
+  if (event.eventType !== analysisEvent) return release(prisma, event, error);
+  // Both dispatcher entry points release claims here. A rollback leaves the
+  // original claim recoverable rather than stranding a pending analysis.
+  return prisma.$transaction(async tx => {
+    const outcome = await release(tx, event, error);
+    if (outcome === "failed") {
+      const payload = z.object({ analysisId: z.string(), attempt: z.number().int().min(1).max(4) }).safeParse(event.payload);
+      if (payload.success && event.dedupeKey === buildJobId("analysis", payload.data.analysisId, payload.data.attempt)) {
+        await tx.analysis.updateMany({
+          where: { id: payload.data.analysisId, attempts: payload.data.attempt - 1, status: "PENDING" },
+          data: { status: "FAILED", failure: "dispatch", completedAt: new Date() }
+        });
+      }
+    }
+    return outcome;
+  });
+};
+
+const release = async (
+  client: Pick<typeof prisma, "outboxEvent">,
+  event: ClaimedOutboxEvent,
+  error: unknown
+): Promise<OutboxReleaseOutcome> => {
   const message =
     error instanceof Error ? error.message : "unknown dispatch error";
 
   if (error instanceof PermanentOutboxError) {
-    const failed = await failOutboxEvent(prisma, {
+    const failed = await failOutboxEvent(client, {
       id: event.id,
       error: message,
       lockedBy: event.lockedBy,
@@ -122,7 +145,7 @@ export const releaseClaimedOutboxEvent = async (
     return failed ? "failed" : "stale";
   }
 
-  return releaseOutboxForRetry(prisma, {
+  return releaseOutboxForRetry(client, {
     id: event.id,
     error: message,
     attempts: event.attempts,
@@ -451,15 +474,6 @@ export const dispatchDueOutboxEvents = async (
         error instanceof Error ? error.message : "unknown dispatch error";
 
       if (outcome === "failed") {
-        if (event.eventType === analysisEvent) {
-          const payload = z.object({ analysisId: z.string(), attempt: z.number().int() }).safeParse(event.payload);
-          if (payload.success && event.dedupeKey === buildJobId("analysis", payload.data.analysisId, payload.data.attempt)) {
-            await prisma.analysis.updateMany({
-              where: { id: payload.data.analysisId, attempts: payload.data.attempt - 1, status: "PENDING" },
-              data: { status: "FAILED", failure: "dispatch", completedAt: new Date() }
-            });
-          }
-        }
         await failReconciliationRun(event, message);
         if (event.eventType === OUTBOX_EVENT_TYPES.requestAction) {
           await failActionRequest(event, message);
