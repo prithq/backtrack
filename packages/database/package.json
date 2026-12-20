@@ -17,6 +17,7 @@
   "scripts": {
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
+    "db:check-drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "build": "pnpm db:generate && tsc -p tsconfig.json",

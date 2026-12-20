@@ -16,6 +16,7 @@
     "clean": "turbo run clean",
     "db:generate": "pnpm --filter @backtrack/database db:generate",
     "db:validate": "pnpm --filter @backtrack/database db:validate",
+    "db:check-drift": "pnpm --filter @backtrack/database db:check-drift",
     "db:migrate": "pnpm --filter @backtrack/database db:migrate",
     "db:studio": "pnpm --filter @backtrack/database db:studio"
   },
