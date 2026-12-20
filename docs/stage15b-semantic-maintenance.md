@@ -20,12 +20,22 @@ Before real processing, independently verify the installation's ownership, curre
 
 The membership-protected GET and POST route is
 `/api/v1/workspaces/:organizationId/repositories/:repositoryId/relationships`.
-POST accepts only an analyze action or a review action and current recommendation ID. The API rechecks the administrator role under a membership row lock. A workspace advisory lock serializes admission and settings writes. Repository and workspace IDs are always paired.
+GET reads the current sample. GET with `?budget=1` also reports today's workspace request count, charged or reserved tokens and whether one more request of each kind would fit. **Check budget** uses this read-only snapshot. It never admits work, including after capacity returns. The worker enforces the limits again under the workspace lock.
+
+POST accepts one of these explicit actions.
+
+- `analyze` (**Analyze sample**) admits only missing or eligible refused embeddings.
+- `classify` (**Classify pairs**) admits only missing or eligible refused decisions for candidates with current embeddings. Completing embeddings never automatically starts classification.
+- `confirm`, `reject` and `dismiss` require the current recommendation ID and only change feedback.
+
+The API rechecks the administrator role under a membership row lock. A workspace advisory lock serializes admission and settings writes. Repository and workspace IDs are always paired.
 
 - Content identity binds workspace, repository, type, number, source revision and a SHA-256 fingerprint of deterministic JSON. The representation includes version, title, description, label, opened date and state.
 - The embedding space includes the provider, requested model, operator revision, 768 dimensions, no application normalization, representation version and both default task identities. Bump the operator revision on any incompatible upstream change. A new representation needs a version change.
 - Execution records retain the original configuration revision, operating mode, model metadata, attempts, deadlines and usage reservations. In the fake path configuration revision is zero. Stage 15A preview vectors can be reused after unrelated settings changes only after checking the current capability and authorization. Running or queued work is still fenced.
 - Analysis rows and outbox events commit together. The worker reconstructs the request from the trusted corpus and checks the persisted identity. It uses the existing reservation, deadline, retry, recovery and conditional completion path. A budget refusal before any attempt can be explicitly re-admitted after UTC rollover with a new analysis ID. Unknown spend never triggers an automatic repeat.
+- When a capability returns, refresh and use **Retry classification** or **Retry sample analysis**. These buttons issue the corresponding explicit POST. Recovery requires a completed configuration refusal, zero attempts, no result, a matching current identity, current eligibility and no usage entry for that analysis ID on any day. Every provider invocation requires an atomic claim and reservation first. Cancelled, stale, uncertain or previously reserved work cannot qualify. Budget refusals require the same evidence plus UTC rollover.
+- Under the workspace lock, the transaction retires the refused row’s deduplication key and creates a replacement with a new ID and outbox event. The terminal row, original key within the retired key, and any accounting history remain available. A delayed delivery for the old ID cannot execute the replacement.
 - Successful rows must match the current exact identities. A changed or missing source drops out of the comparison set. Stale or incompatible rows cannot supply evidence. Historical rows are retained until repository deletion. The additive relationship review table keys the current action by workspace, repository and recommendation. The ID distinguishes similarity from classification and binds both content and model identities. The table stores reviewer, time, source references, revisions, outcome and action. Deleting a repository cascades to analyses and reviews. The usage ledger survives deletion.
 
 ## Retrieval and interpretation
