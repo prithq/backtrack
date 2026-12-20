@@ -40,11 +40,18 @@ integration("semantic maintenance", () => {
       assert.ok(classified.pairs?.some(p => p.outcome === "related"));
       assert.ok(classified.pairs?.some(p => p.outcome === "insufficient"));
       assert.equal(await prisma.analysisUsage.count({ where }), 18);
+      const id = classified.pairs![0].id;
+      for (const action of ["confirm","reject","dismiss"] as const) {
+        await maintenance(a, false, { id, action, reviewerId: "fixture" });
+        assert.equal((await maintenance(a)).pairs?.[0].feedback, action);
+      }
+      await assert.rejects(maintenance(b, false, { id, action: "confirm", reviewerId: "fixture" }));
       await prisma.analysis.update({ where: { id: jobs[0].id }, data: { revision: 9 } });
       assert.equal((await maintenance(a)).state, "stale");
       assert.equal((await maintenance(a)).covered, 6);
       env.AI_EMBEDDING_REVISION = "changed";
       assert.equal((await maintenance(a)).covered, 0);
+      await assert.rejects(maintenance(a, false, { id, action: "confirm", reviewerId: "fixture" }));
       env.AI_PROVIDER = "disabled";
       assert.equal((await maintenance(a, true)).state, "disabled");
     } finally {

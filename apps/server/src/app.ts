@@ -24,6 +24,7 @@ import { savedViewsRouter } from "./routes/saved-views.routes.js";
 import { syncRouter } from "./routes/sync.routes.js";
 import { webhookRouter } from "./routes/webhook.routes.js";
 import { workspaceRouter } from "./routes/workspace.routes.js";
+import { semantic } from "./routes/semantic.routes.js";
 import { workspaceAI } from "./routes/workspace-ai.routes.js";
 
 const app: Express = express();
@@ -49,6 +50,7 @@ app.use("/api/v1", webhookRouter);
 
 app.use("/api/v1/workspaces", workspaceAI);
 app.use(express.json({ limit: "1mb" }));
+app.use("/api/v1/workspaces", semantic);
 
 app.use("/api/v1/health", healthRouter);
 app.use("/api/v1/workspaces", workspaceRouter);

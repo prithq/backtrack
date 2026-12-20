@@ -1,6 +1,8 @@
+import { ApiError } from "../errors.js";
+import { parseMemberRoles } from "../auth/workspace.js";
 import { env } from "@backtrack/config";
 import { lockWorkspace, prisma, type Prisma } from "@backtrack/database";
-import { documents, clusters, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
+import { documents, fingerprint, clusters, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
 
 type Tx = Prisma.TransactionClient;
 type Job = ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
@@ -23,9 +25,16 @@ async function load(tx: Tx, scope: Scope, jobs: Job[], admit: boolean) {
   return results;
 }
 
-export function maintenance({ organizationId, repositoryId }: Scope, admit = false) {
+type Review = { id: string; action: "confirm" | "reject" | "dismiss"; reviewerId: string };
+export function maintenance({ organizationId, repositoryId }: Scope, admit = false, review?: Review, memberId?: string) {
   const scope = { organizationId, repositoryId };
   return prisma.$transaction(async tx => {
+    if (memberId) {
+      const [member] = await tx.$queryRaw<{role:string}[]>`SELECT role FROM member WHERE id = ${memberId}
+        AND "organizationId" = ${organizationId} FOR SHARE`;
+      if (!member || !parseMemberRoles(member.role).some(role => role === "owner" || role === "admin"))
+        throw new ApiError(403,"FORBIDDEN","Administrator access required.");
+    }
     await lockWorkspace(tx, organizationId);
     const repository = await tx.repository.findFirst({ where: { id: repositoryId, organizationId,
       availability: "AVAILABLE", isActive: true, isArchived: false }, select: { id: true } });
@@ -41,21 +50,33 @@ export function maintenance({ organizationId, repositoryId }: Scope, admit = fal
     const comparisons = pairs.map(({ left, right }) => comparison(scope, env.AI_EMBEDDING_REVISION, left, right));
     const assessments = decisions && comparisons.length ? await load(tx, scope, comparisons, admit) : [];
     const all = [...entries, ...assessments];
-    const findings = pairs.map((pair, i) => {
+    const results = pairs.map((pair, i) => {
       const row = assessments[i]?.row;
       const decision = row?.status === "SUCCEEDED" ? row.decision as Prisma.JsonObject : null;
       const answer = (decision?.answers as Prisma.JsonObject[] | undefined)?.[0];
-      return { ...pair, id: comparisons[i].data.dedupeKey, decision,
+      return { ...pair, id: fingerprint(comparisons[i].data.dedupeKey + (decision ? "classified" : "similarity")), decision,
         outcome: decision ? String(answer?.answer ?? "insufficient") : "similarity",
         analyzed: row?.completedAt ?? null };
     });
+    if (review) {
+      const current = results.find(r => r.id === review.id);
+      if (!current) throw new ApiError(409, "STALE_STATE", "Reload the comparison before reviewing.");
+      const key = { ...scope, recommendation: current.id };
+      const update = { action: review.action, reviewerId: review.reviewerId };
+      await tx.relationshipReview.upsert({ where: { organizationId_repositoryId_recommendation: key },
+        create: { ...key, ...update, sources: [current.left, current.right].map(({kind, number, revision}) =>
+          ({kind, number, revision})), outcome: current.outcome }, update });
+    }
+    const reviews = await tx.relationshipReview.findMany({ where: { ...scope,
+      recommendation: { in: results.map(r => r.id) } }, take: 12 });
+    const findings = results.map(r => ({ ...r, feedback: reviews.find(v => v.recommendation === r.id)?.action }));
     const state = all.some(e => e.stale) ? "stale"
       : all.some(e => e.row?.failure === "budget") ? "budget"
       : all.some(e => e.row?.status === "FAILED") ? "failed"
       : all.some(e => ["PENDING", "RUNNING"].includes(e.row?.status ?? "")) ? "pending"
       : ready.length === entries.length ? "ready" : ready.length ? "partial" : "idle";
     return { state, total: entries.length, covered: ready.length, decisions,
-      space: jobs[0].data.embeddingSpace, pairs: findings, groups: clusters(findings),
+      space: jobs[0].data.embeddingSpace, pairs: findings, groups: clusters(findings.filter(r => r.feedback !== "reject" && r.feedback !== "dismiss")),
       needsDecision: decisions && assessments.some(a => !a.row && !a.stale) };
   });
 }
