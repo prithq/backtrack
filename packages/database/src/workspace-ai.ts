@@ -98,18 +98,28 @@ export async function resolveAI(tx: Tx, organizationId: string, op: Operation) {
   };
 }
 
+// Include outstanding reservations and conservative charges in every budget view.
+export function dailyAnalysisUsage(tx: Tx, organizationId: string) {
+  const day = new Date();
+  day.setUTCHours(0, 0, 0, 0);
+  return tx.analysisUsage.aggregate({
+    where: { organizationId, createdAt: { gte: day } }, _count: true,
+    _sum: { inputTokens: true, outputTokens: true, chargedTokens: true }
+  });
+}
+
+export function reservationTokens(operation: Operation) {
+  // Byte allowance plus schema/system overhead and the full output cap.
+  return env.AI_MAX_INPUT_BYTES + (operation === "embed" ? 0 : 2048 + env.AI_MAX_OUTPUT_TOKENS);
+}
+
 export async function readAI(organizationId: string): Promise<AISettings> {
   const row = await prisma.workspaceAI.findUnique({ where: { organizationId } });
   const vault = (row?.vault ?? {}) as Vault;
   const config = row ? configuration.parse(row.configuration) : {
     mode: "disabled" as const, consent: false, capabilities: {} as Configuration["capabilities"], ...limits()
   };
-  const day = new Date();
-  day.setUTCHours(0, 0, 0, 0);
-  const totals = await prisma.analysisUsage.aggregate({
-    where: { organizationId, createdAt: { gte: day } }, _count: true,
-    _sum: { inputTokens: true, outputTokens: true, chargedTokens: true }
-  });
+  const totals = await dailyAnalysisUsage(prisma, organizationId);
   const measured = (totals._sum.inputTokens ?? 0) + (totals._sum.outputTokens ?? 0);
   const credentials: AISettings["credentials"] = {};
   let unavailable = false;
@@ -154,7 +164,12 @@ export async function saveAI(tx: Tx, organizationId: string, input: ChangeAI) {
     consentAt: active ? new Date() : null, validation: active ? "unverified" : "disabled" };
   await tx.workspaceAI.upsert({ where: { organizationId }, create: { organizationId, ...data }, update: data });
   await tx.analysis.updateMany({
-    where: { organizationId, status: { in: ["RUNNING", "PENDING", "SUCCEEDED"] } },
+    // Fence old executions even when their output space would be compatible.
+    // Completed vectors are gated by current consent and space at read time.
+    where: { organizationId, OR: [
+      { status: { in: ["RUNNING", "PENDING"] } },
+      { status: "SUCCEEDED", operation: { not: "embed" } }
+    ] },
     data: { status: "STALE" }
   });
 }

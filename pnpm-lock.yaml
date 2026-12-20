@@ -230,6 +230,9 @@ importers:
       '@backtrack/github':
         specifier: workspace:*
         version: link:../../packages/github
+      '@backtrack/intelligence':
+        specifier: workspace:*
+        version: link:../../packages/intelligence
       '@backtrack/logger':
         specifier: workspace:*
         version: link:../../packages/logger

@@ -1,3 +1,4 @@
+import { Relationships } from "@/components/inbox/relationships";
 import { PageHeader } from "@/components/shell/page-header";
 import { ContributionFindings } from "@/components/inbox/contribution-findings";
 import { ButtonLink } from "@/components/ui/button";
@@ -26,6 +27,8 @@ export default async function ContributionsPage({params,searchParams}:{
       </select>
       <button className="shrink-0 min-h-10 rounded-sm border border-rule bg-paper px-4 text-sm">Apply</button>
     </form>
+    {selected ? <Relationships key={selected.id} workspace={workspace.id} repository={selected.id} name={selected.name} slug={workspace.slug}/> :
+      repositories.length > 0 && <p className="mt-3 text-sm text-ink-muted">Choose a project to inspect related contributions.</p>}
     <p className="my-4 text-sm text-ink-muted">{reading.scanned.truncated?"Partial scan":"Scanned"} · {reading.scanned.openIssues} open issues and {reading.scanned.openPullRequests} open pull requests</p>
     {repositories.length ? <ContributionFindings key={selected?.id} reading={reading}/> : <ButtonLink href={route.settings(workspace.slug)}>Connect a project</ButtonLink>}
     {reading.limitations.length>0 && <details className="mt-6 text-sm text-ink-muted"><summary>About this scan ↓</summary>{reading.limitations.map(note=><p key={note} className="mt-2">{note}</p>)}</details>}

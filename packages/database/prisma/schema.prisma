@@ -220,6 +220,7 @@ model GitHubInstallation {
 /// foreign key back to `(repositoryId, organizationId)` and inherit the same
 /// tenant guarantee.
 model Repository {
+  relationshipReviews RelationshipReview[]
   analyses           Analysis[]
   id                 String             @id @default(cuid())
   githubRepositoryId BigInt
@@ -1545,4 +1546,19 @@ model WorkspaceAI {
   updatedAt      DateTime     @updatedAt
 
   @@map("workspace_ai")
+}
+
+model RelationshipReview {
+  organizationId String
+  repositoryId   String
+  repository     Repository @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  recommendation String
+  sources        Json
+  outcome        String
+  action         String
+  reviewerId     String
+  updatedAt      DateTime @updatedAt
+
+  @@id([organizationId, repositoryId, recommendation])
+  @@map("relationship_review")
 }

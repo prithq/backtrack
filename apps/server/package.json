@@ -17,6 +17,7 @@
     "@backtrack/config": "workspace:*",
     "@backtrack/database": "workspace:*",
     "@backtrack/github": "workspace:*",
+    "@backtrack/intelligence": "workspace:*",
     "@backtrack/logger": "workspace:*",
     "@backtrack/shared": "workspace:*",
     "@octokit/app": "^16.1.4",

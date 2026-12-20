@@ -81,6 +81,184 @@ integration("workspace intelligence", () => {
     assert.equal((await http(setting())).status, 403);
   });
 
+  it("restricts fixture admission to admins and fences pending work on consent withdrawal", async () => {
+    const path = base + "/api/v1/workspaces/" + fixture.organizationId +
+      "/repositories/" + fixture.repositoryId + "/relationships";
+    const call = (body?: object, origin = env.CORS_ORIGIN) => fetch(path, {
+      method: body ? "POST" : "GET", headers: { cookie: session.cookie, origin, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body)
+    });
+    const analyze = { action: "analyze" };
+    assert.equal((await fetch(path)).status, 401);
+    assert.equal((await call(analyze, "https://example.invalid")).status, 403);
+    assert.equal((await call({ ...analyze, text: "ignored" })).status, 400);
+    assert.equal((await (await call()).json()).data.state, "embeddings");
+    env.AI_PROVIDER = "fake";
+    assert.equal((await (await call()).json()).data.state, "idle");
+    const where = { organizationId: fixture.organizationId };
+    assert.equal(await db.prisma.analysis.count({ where }), 0);
+    await db.prisma.member.updateMany({ where: { userId: session.id }, data: { role: "member" } });
+    assert.equal((await call(analyze)).status, 403);
+    assert.equal((await (await call()).json()).data.canReview, false);
+    await db.prisma.member.updateMany({ where: { userId: session.id }, data: { role: "admin" } });
+    assert.equal((await (await call(analyze)).json()).data.state, "pending");
+    const jobs = await db.prisma.analysis.findMany({ where });
+    assert.equal(jobs.length, 7);
+    await save({ ...setting(), mode: "disabled", consent: false, capabilities: {}, keys: {} });
+    assert.equal((await call(analyze)).status, 409);
+    assert.equal((await (await call()).json()).data.state, "disabled");
+    await run(jobs[0].id);
+    assert.equal(await db.prisma.analysisUsage.count({ where }), 0);
+    assert.equal(await db.prisma.analysis.count({ where: { ...where, status: "STALE" } }), 7);
+  });
+
+  it("keeps budget inspection read-only and admits only the requested operation", async () => {
+    await assertIntegrationPrerequisites({ requireRedis: true });
+    const { Queue } = await import("bullmq");
+    const { QUEUE_NAMES, bullConnection } = await import("@backtrack/queue");
+    const queue = new Queue(QUEUE_NAMES.analysis, { connection: bullConnection() });
+    const where = { organizationId: fixture.organizationId, repositoryId: fixture.repositoryId };
+    const path = base + "/api/v1/workspaces/" + where.organizationId + "/repositories/" + where.repositoryId + "/relationships";
+    const request = async (action: "budget" | "analyze" | "classify") => {
+      const inspect = action === "budget";
+      const response = await fetch(path + (inspect ? "?budget=1" : ""), {
+        method: inspect ? "GET" : "POST", headers: { cookie: session.cookie, "Content-Type": "application/json" },
+        body: inspect ? undefined : JSON.stringify({ action })
+      });
+      assert.equal(response.status, 200);
+      return (await response.json()).data;
+    };
+    const snapshot = async () => ({
+      rows: await db.prisma.analysis.findMany({ where, select: { id: true, status: true, attempts: true, dedupeKey: true },
+        orderBy: { id: "asc" } }),
+      outbox: await db.prisma.outboxEvent.count(), queue: await queue.getJobCounts(),
+      usage: await db.prisma.analysisUsage.count({ where })
+    });
+    const inspect = async (available: boolean) => {
+      const before = await snapshot();
+      for (let i = 0; i < 2; i++) {
+        const { budget } = await request("budget");
+        assert.equal(budget.requests, before.usage);
+        assert.equal(budget.decisionAvailable, available);
+      }
+      assert.deepEqual(await snapshot(), before);
+    };
+    try {
+      env.AI_PROVIDER = "fake";
+      env.AI_DAILY_REQUESTS = 3;
+      await request("classify");
+      assert.equal(await db.prisma.analysis.count({ where }), 0);
+      await request("analyze");
+      const rows = await db.prisma.analysis.findMany({ where, orderBy: { source: "asc" } });
+      for (const row of rows.slice(0, 2)) await run(row.id);
+      await inspect(true);
+      for (const row of rows.slice(2)) await run(row.id);
+      const exhausted = await request("budget");
+      assert.equal(exhausted.state, "budget");
+      assert.equal(exhausted.pairs.length, 3);
+      await inspect(false);
+      env.AI_DAILY_REQUESTS = 20;
+      await inspect(true);
+      await request("analyze");
+      assert.equal(await db.prisma.analysis.count({ where: { ...where, operation: "decide" } }), 0);
+      await db.prisma.analysis.updateMany({ where: { ...where, failure: "budget" }, data: { completedAt: new Date(0) } });
+      await inspect(true);
+      await request("classify");
+      assert.equal(await db.prisma.analysis.count({ where: { ...where, operation: "embed" } }), 7);
+      const decisions = await db.prisma.analysis.findMany({ where: { ...where, operation: "decide" } });
+      assert.equal(decisions.length, 3);
+      for (const row of decisions) await run(row.id);
+      assert.equal((await request("budget")).pairs[0].outcome, "duplicate");
+      await inspect(true);
+    } finally {
+      await queue.close();
+    }
+  });
+
+  async function refuseClassifications() {
+    const { maintenance } = await import("../src/intelligence/semantic.js");
+    env.AI_PROVIDER = "fake";
+    const scope = { organizationId: fixture.organizationId, repositoryId: fixture.repositoryId };
+    const where = { ...scope, operation: "decide" };
+    await maintenance(scope, "analyze");
+    for (const job of await db.prisma.analysis.findMany({ where: scope })) await run(job.id);
+    await maintenance(scope, "classify");
+    const original = await db.prisma.analysis.findMany({ where });
+    assert.equal(original.length, 11);
+    env.SEMANTIC_DECISIONS = "off";
+    for (const job of original) await run(job.id);
+    assert.equal(await db.prisma.analysis.count({ where: { ...where, status: "FAILED",
+      failure: "configuration", attempts: 0 } }), 11);
+    assert.equal(await db.prisma.analysisUsage.count({ where }), 0);
+    const classify = () => maintenance(scope, "classify");
+    assert.equal((await classify()).decisions, false);
+    assert.equal(await db.prisma.analysis.count({ where }), 11);
+    env.SEMANTIC_DECISIONS = "on";
+    return { scope, where, original, classify, maintenance };
+  }
+
+  it("readmits restored classifications once, preserves refusals and ignores late deliveries", async () => {
+    const { scope, where, original, classify, maintenance } = await refuseClassifications();
+    assert.equal((await maintenance(scope)).retryDecision, true);
+    await maintenance(scope, "budget");
+    await maintenance(scope, "analyze");
+    assert.equal(await db.prisma.analysis.count({ where }), 11);
+    const [one, two] = await Promise.all([classify(), classify()]);
+    assert.equal(one.decisionPending && two.decisionPending, true);
+    await classify();
+    const pending = await db.prisma.analysis.findMany({ where: { ...where, status: "PENDING" } });
+    assert.equal(pending.length, 11);
+    assert.equal(await db.prisma.outboxEvent.count({ where: {
+      dedupeKey: { in: pending.map(r => "analysis-" + r.id + "-1") }
+    } }), 11);
+    for (const job of original) await run(job.id);
+    assert.equal(await db.prisma.analysisUsage.count({ where }), 0);
+    for (const job of pending) await Promise.all([run(job.id), run(job.id)]);
+    const done = await classify();
+    assert.equal(done.state, "ready");
+    assert.equal(done.pairs?.[0].outcome, "duplicate");
+    assert.equal(done.retryDecision, false);
+    assert.equal(await db.prisma.analysis.count({ where: { ...where, status: "FAILED", attempts: 0 } }), 11);
+    assert.equal(await db.prisma.analysis.count({ where: { ...where, status: "SUCCEEDED" } }), 11);
+    assert.equal(await db.prisma.analysisUsage.count({ where: scope }), 18);
+    assert.equal(await db.prisma.analysis.count({ where: scope }), 29);
+  });
+
+  it("requires current identities and no execution or reservation evidence for recovery", async () => {
+    const { scope, where, original, classify } = await refuseClassifications();
+    env.AI_EMBEDDING_REVISION = "incompatible";
+    assert.equal((await classify()).covered, 0);
+    env.AI_EMBEDDING_REVISION = "v1";
+    await db.prisma.repository.update({ where: { id: scope.repositoryId }, data: { isActive: false } });
+    assert.equal((await classify()).state, "unavailable");
+    await db.prisma.repository.update({ where: { id: scope.repositoryId }, data: { isActive: true } });
+    assert.equal(await db.prisma.analysis.count({ where }), 11);
+
+    // Even a zero attempt count must not override an older ledger entry.
+    for (const [i, outcome] of ["reserved", "unknown", "success"].entries()) {
+      await db.prisma.analysisUsage.create({ data: { ...where, analysisId: original[i].id, attempt: 1,
+        provider: "fake", model: original[i].model, chargedTokens: 15, createdAt: new Date(0), outcome } });
+    }
+    const changes = [{ attempts: 1 }, { failure: "unknown" }, { revision: 99 }, { fingerprint: "old" },
+      { status: "CANCELLED" as const }, { status: "STALE" as const }, { model: "other" }];
+    for (const [i, data] of changes.entries()) {
+      await db.prisma.analysis.update({ where: { id: original[i + 3].id }, data });
+    }
+    await classify();
+    const pending = await db.prisma.analysis.findMany({ where: { ...where, status: "PENDING" } });
+    assert.deepEqual(pending.map(job => job.dedupeKey), [original[10].dedupeKey]);
+    assert.equal(await db.prisma.analysisUsage.count({ where }), 3);
+    assert.equal(await db.prisma.analysis.count({ where }), 12);
+  });
+
+  it("does not recover refused work after consent is withdrawn", async () => {
+    const { where, classify } = await refuseClassifications();
+    await save({ ...setting(), mode: "disabled", consent: false, capabilities: {}, keys: {} });
+    assert.equal((await classify()).state, "disabled");
+    assert.equal(await db.prisma.analysis.count({ where }), 11);
+    assert.equal(await db.prisma.analysisUsage.count({ where }), 0);
+  });
+
   it("prevents plaintext, concurrent overwrites and cross-workspace reuse", async () => {
     const results = await Promise.all([http(setting()), http(setting())]);
     assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
@@ -115,6 +293,40 @@ integration("workspace intelligence", () => {
     assert.equal((await http(setting())).status, 400);
     env.AI_PROVIDER = "disabled";
     assert.equal((await http(setting())).status, 400);
+  });
+
+  it("reuses completed embeddings independently of execution settings only while authorized", async () => {
+    const embed = { provider: "openai", model: catalog.openai.embed!, credential: "embed" } as const;
+    const input: ChangeAI = { ...setting(), capabilities: { embed },
+      keys: { embed: { provider: "openai", secret } } };
+    const request = () => worker.requestSynthetic(fixture, 1, "embed");
+    const read = () => worker.readSynthetic(fixture, 1, "embed");
+    await save(input);
+    const [first, concurrent] = await Promise.all([request(), request()]);
+    assert.equal(concurrent.id, first.id);
+    // Seed a successful result without invoking the hosted transport.
+    await db.prisma.analysis.update({ where: { id: first.id }, data: {
+      status: "SUCCEEDED", embedding: Array(768).fill(0.125), completedAt: new Date()
+    } });
+    await save({ ...setting(1), requests: 1, capabilities: {
+      ...setting().capabilities, embed, generate: { ...embed, model: "gpt-4o-mini" }
+    } });
+    assert.equal((await read())?.configurationRevision, 1);
+    assert.equal((await request()).id, first.id);
+    assert.equal(await db.prisma.analysis.count({ where: { organizationId: fixture.organizationId } }), 1);
+    const revision = env.AI_EMBEDDING_REVISION;
+    try {
+      env.AI_EMBEDDING_REVISION = "v2";
+      assert.equal(await read(), null);
+      assert.notEqual((await request()).id, first.id);
+    } finally {
+      env.AI_EMBEDDING_REVISION = revision;
+    }
+    assert.equal((await read())?.id, first.id);
+    await save({ ...setting(2), mode: "disabled", consent: false, capabilities: {}, keys: { embed: null } });
+    assert.equal(await read(), null);
+    await assert.rejects(request(), /unavailable/);
+    assert.equal(await db.prisma.analysisUsage.count({ where: { organizationId: fixture.organizationId } }), 0);
   });
 
   it("reuses a key only within its provider and versions compatible embeddings", async () => {
