@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ActivityChart } from "@/components/charts/activity-chart";
 import { BacklogBars } from "@/components/charts/backlog-bars";
 import { DataTableToggle } from "@/components/charts/data-table-toggle";
-import { HealthPlate } from "@/components/health/health-plate";
+import { HealthTrendChart } from "@/components/charts/health-trend-chart";
 import { Icon } from "@/components/icons";
 import { AttentionList } from "@/components/repository/attention-list";
 import { ContributorList, contributorRowFrom } from "@/components/repository/contributor-list";
@@ -18,7 +18,7 @@ import { Notice } from "@/components/ui/notice";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Status, Tag } from "@/components/ui/tag";
-import { findRepositoryByName } from "@/lib/api/queries";
+import { findRepositoryByName, getWorkspaceInsights } from "@/lib/api/queries";
 import { getRepositoryDetail } from "@/lib/dashboard";
 import { formatDateTime, formatRelativeTime, formatShortDate } from "@/lib/dates";
 import { route, repositoryTabs } from "@/lib/navigation";
@@ -43,7 +43,10 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
   const repository = await findRepositoryByName(workspace.id, repo);
   if (!repository) notFound();
 
-  const detail = await getRepositoryDetail(workspace, repository);
+  const [detail, insights] = await Promise.all([
+    getRepositoryDetail(workspace, repository),
+    getWorkspaceInsights(workspace.id, repository.id).catch(() => null)
+  ]);
   const points = detail.health.history;
   const evidence = detail.health.latest?.evidence;
   const vitals = detail.metrics
@@ -79,17 +82,12 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
       <PageHeader
         breadcrumbs={[
           { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Repositories", href: route.repositories(workspace.slug) },
+          { label: "Projects", href: route.repositories(workspace.slug) },
           { label: repository.name }
         ]}
-        title={repository.name}
-        description={`Issues, pull requests, and contributor activity for ${repository.fullName}.`}
+        title={repository.fullName}
         meta={
           <>
-            <MetaItem>
-              <Icon name="repositories" size={12} />
-              {repository.ownerLogin}
-            </MetaItem>
             <MetaItem>
               {repository.isPrivate ? <Icon name="lock" size={12} /> : null}
               {repository.isPrivate ? "Private" : "Public"}
@@ -102,25 +100,7 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
             {repository.isArchived ? <Tag tone="neutral">Archived</Tag> : null}
           </>
         }
-        actions={
-          <>
-            {detail.attention.summary.total > 0 ? (
-              <Link
-                href="#attention"
-                className="inline-flex h-10 items-center gap-1.5 rounded-sm px-1 text-xs font-medium text-amber transition-colors hover:text-ink sm:h-8"
-              >
-                {detail.attention.summary.total} need attention
-                <Icon name="arrowRight" size={13} />
-              </Link>
-            ) : null}
-            <ButtonLink href={route.repositories(workspace.slug)} variant="secondary">
-              All repositories
-            </ButtonLink>
-            <ButtonLink href={route.health(workspace.slug, repository.name)} variant="accent">
-              Health report
-            </ButtonLink>
-          </>
-        }
+        actions={<a href={repository.htmlUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-sm border border-rule bg-paper px-3 py-2 text-sm">GitHub <Icon name="arrowUpRight" size={16}/></a>}
       >
         <div className="mt-5">
           <Tabs
@@ -138,19 +118,22 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
         </div>
       ) : null}
 
-      <div className="mt-6">
-        <VitalStrip items={vitals} />
-      </div>
-
-      <div className="mt-6">
+      <div className="mt-6 grid gap-7 xl:grid-cols-[minmax(0,1fr)_270px]">
+        <div className="min-w-0">
         {detail.health.latest && points.length > 0 ? (
-          <HealthPlate
-            health={detail.health.latest}
-            points={points}
-            workspaceSlug={workspace.slug}
-            repositorySlug={repository.name}
-            updatedLabel={`snapshot ${formatShortDate(detail.health.latest.snapshotDate)}`}
-          />
+          <section className="rounded-lg border border-rule bg-paper p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">Maintenance health</h2>
+              <ButtonLink href={route.health(slug,repository.name)}>Health report</ButtonLink>
+            </div>
+            <p className="mt-4 text-3xl font-semibold tracking-tight">{detail.health.latest.score} / 100</p>
+            <p className="mb-3 text-sm text-ink-muted">{detail.health.latest.label} · {formatShortDate(detail.health.latest.snapshotDate)}</p>
+            {detail.health.warnings.map(warning=><p key={warning.code} className="text-sm text-amber">{warning.message}</p>)}
+            <HealthTrendChart points={points}/>
+            <details className="mt-2"><summary className="text-sm font-medium">Daily values ↓</summary>
+              <dl>{points.map(point=><div key={point.date} className="flex justify-between border-t border-rule py-2 text-sm"><dt>{formatShortDate(point.date)}</dt><dd>{point.score}</dd></div>)}</dl>
+            </details>
+          </section>
         ) : (
           <StatePanel
             title="No metric snapshot yet"
@@ -165,7 +148,17 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
         )}
       </div>
 
-      <div className="mt-10 grid gap-10 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.35fr)] xl:gap-12">
+      <aside className="space-y-4">
+        <h2 className="text-lg font-semibold">Open work</h2>
+        <Link className="flex justify-between" href={route.repoIssues(slug,repository.name)}>Issues <b>{evidence?.openIssues ?? "—"}</b></Link>
+        <Link className="flex justify-between" href={route.repoPulls(slug,repository.name)}>Pull requests <b>{evidence?.openPullRequests ?? "—"}</b></Link>
+        {insights?.insights.slice(0,2).map(insight=><div key={insight.type} className="border-t border-rule pt-4">
+          <h3 className="font-semibold">{insight.title}</h3><p className="mt-2 text-sm text-ink-muted">{insight.recommendation}</p>
+        </div>)}
+        <Link className="block text-sm underline" href={route.insights(slug)+"?project="+encodeURIComponent(repository.id)}>Contribution evidence</Link>
+      </aside></div>
+      <details className="my-6"><summary className="py-2 font-medium">Workload and response metrics ↓</summary><VitalStrip items={vitals}/></details>
+      <div className="mt-8 grid gap-8 xl:grid-cols-2">
         <section id="attention" aria-labelledby="attention-heading" className="min-w-0 scroll-mt-24">
           <SectionHeading
             id="attention-heading"

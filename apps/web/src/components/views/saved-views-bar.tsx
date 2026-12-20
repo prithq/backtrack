@@ -83,10 +83,10 @@ export function SavedViewsBar({
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-sm border border-rule bg-paper px-3 py-2">
       <span className="text-2xs font-medium text-ink-muted">Views</span>
-      <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-1.5 sm:basis-0">
+      <div className="flex min-w-0 flex-1 basis-20 flex-wrap items-center gap-1.5 sm:basis-0">
         {views.length === 0 ? (
           <span className="text-2xs text-ink-muted">
-            No saved views yet. Configure filters, then save this view.
+            No saved views
           </span>
         ) : (
           views.map((view) => {
@@ -95,7 +95,7 @@ export function SavedViewsBar({
               <Link
                 key={view.id}
                 href={savedViewHref(view, workspaceSlug, repositoryNames)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 text-2xs transition-colors ${
                   active
                     ? "border-blue bg-blue-soft font-medium text-blue-deep"
                     : "border-rule bg-paper-sunk text-ink-soft hover:border-rule-strong hover:text-ink"
@@ -135,7 +135,7 @@ export function SavedViewsBar({
               setPending(false);
             }
           }}
-          className="inline-flex h-7 items-center gap-1 rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
+          className="inline-flex min-h-10 items-center gap-1 rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
         >
           <Icon name="check" size={12} />
           Update filters
@@ -144,14 +144,14 @@ export function SavedViewsBar({
       <button
         type="button"
         onClick={open}
-        className="inline-flex h-7 items-center gap-1 rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk"
+        className="inline-flex min-h-10 items-center gap-1 rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk"
       >
         <Icon name="plus" size={12} />
         Save view
       </button>
       <Link
         href={manageHref}
-        className="inline-flex h-7 items-center rounded-sm px-2 text-2xs text-blue hover:underline"
+        className="inline-flex min-h-10 items-center rounded-sm px-2 text-2xs text-blue hover:underline"
       >
         Manage
       </Link>

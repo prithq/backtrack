@@ -36,7 +36,7 @@ export function SyncPanel({
             {statusLabel[latest.status]}
           </Status>
         ) : (
-          <Status tone="neutral">Never synchronized</Status>
+          <Status tone="neutral">{repository.lastSuccessfulSyncAt ? "No recent run history" : "Never synchronized"}</Status>
         )}
         <span className="text-2xs text-ink-muted">
           {runs.length} recorded {runs.length === 1 ? "run" : "runs"}

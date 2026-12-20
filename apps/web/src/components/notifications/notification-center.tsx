@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { useDisclosureMenu } from "@/components/ui/use-disclosure-menu";
 import { Icon } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
@@ -36,8 +37,7 @@ export function NotificationCenter({
   workspaceSlug: string;
 }) {
   const summary = useNotificationSummary(userId, organizationId);
-  const detailsRef = useRef<HTMLDetailsElement>(null);
-  const [open, setOpen] = useState(false);
+  const { menuProps, open } = useDisclosureMenu();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const previousCount = useRef(summary.unreadCount);
@@ -53,31 +53,6 @@ export function NotificationCenter({
     }
     previousCount.current = summary.unreadCount;
   }, [open, summary.unreadCount, userId, organizationId]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const close = (event: MouseEvent) => {
-      if (!detailsRef.current?.contains(event.target as Node)) {
-        detailsRef.current?.removeAttribute("open");
-        setOpen(false);
-      }
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        detailsRef.current?.removeAttribute("open");
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   const markRead = (notification: NotificationRecord) => {
     if (notification.read) return;
@@ -141,9 +116,8 @@ export function NotificationCenter({
 
   return (
     <details
-      ref={detailsRef}
+      {...menuProps}
       className="group relative"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary
         className="relative grid size-9 place-items-center rounded-sm text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink"
@@ -151,7 +125,7 @@ export function NotificationCenter({
       >
         <Icon name="bell" size={16} />
         {summary.unreadCount > 0 ? (
-          <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue px-1 text-[10px] font-semibold leading-4 text-paper">
+          <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue px-1 text-xs font-semibold leading-4 text-paper">
             {unreadBadge}
           </span>
         ) : null}

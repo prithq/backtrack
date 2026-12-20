@@ -1,5 +1,8 @@
 # Part 5 — Product UI/UX Direction, Application Shell, and Repository Overview
 
+> Historical snapshot. For current behavior, styling and checks see the
+> [README](../README.md), [design system](../DESIGN.md) and [testing guide](testing.md).
+
 **Status:** design foundation implemented. The subsequent implementation pass
 (23 Nov 2026) wired every product route to the authenticated API, added sign-in
 and a server-side session guard, and replaced sample data. This document remains

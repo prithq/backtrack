@@ -1,5 +1,8 @@
 # Frontend Implementation Audit
 
+> Historical snapshot. For current behavior, styling and checks see the
+> [README](../README.md), [design system](../DESIGN.md) and [testing guide](testing.md).
+
 **Date:** 23 November 2026  
 **Scope:** `apps/web` and the read API contract it consumes.  
 **Method:** source inspection of every route, component, library, and style file, plus

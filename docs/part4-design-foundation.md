@@ -1,5 +1,8 @@
 # Part 4 — Design Foundation and Frontend Architecture
 
+> Historical snapshot. For current behavior, styling and checks see the
+> [README](../README.md), [design system](../DESIGN.md) and [testing guide](testing.md).
+
 **Status:** historical record. The audit, API contract, route architecture, and accessibility findings remain valid. The warm-paper / serif visual direction described in §2 and in the original `DESIGN.md` has been superseded by the Part 5 light-first system. See `docs/part5-design-direction.md` and the current `DESIGN.md`.
 
 No backend API, database schema, authentication behaviour, or protected file was modified. Nothing was committed or pushed.

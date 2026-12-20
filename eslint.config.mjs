@@ -28,6 +28,7 @@ export default tseslint.config(
     ]
   },
   js.configs.recommended,
+  { files: ["prototypes/**/*.js"], languageOptions: { globals: globals.browser } },
   ...tseslint.configs.recommended,
   {
     files: ["**/*.{js,mjs,cjs}"],

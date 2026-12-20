@@ -78,7 +78,7 @@ function EvaluationRow({ evaluation }: { evaluation: PolicyEvaluation }) {
     <li className="py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-ink">
+          <p className="text-base font-semibold text-ink">
             {evaluation.resource.kind === "pull" ? "PR" : "Issue"} #
             {evaluation.resource.number} {evaluation.resource.title}
           </p>
@@ -108,6 +108,8 @@ function EvaluationRow({ evaluation }: { evaluation: PolicyEvaluation }) {
           : "No action was simulated. No GitHub action was executed."}
       </p>
 
+      {evaluation.rules.filter(rule=>rule.simulated && rule.proposedAction).map(rule=>
+        <p key={rule.ruleId} className="mt-2 font-medium">Would suggest {rule.proposedAction?.label}{rule.proposedAction?.target ? " · "+rule.proposedAction.target : ""}</p>)}
       <details className="mt-2">
         <summary className="text-2xs font-medium text-ink-muted">
           Rule results ({evaluation.rules.length})
@@ -127,7 +129,9 @@ export function PolicyEvaluations({
 }: {
   page: PolicyEvaluationPage | null;
 }) {
-  if (!page || page.items.length === 0) {
+  if (!page) return <p role="alert" className="mt-6 text-sm text-rust">Evaluation history is unavailable. Reload to try again.</p>;
+  if (page.items.length === 0 && page.offset>0) return <p className="mt-6">No more evaluations on this page.</p>;
+  if (page.items.length === 0) {
     return (
       <section aria-labelledby="policy-evaluations" className="mt-12">
         <SectionHeading
@@ -156,10 +160,10 @@ export function PolicyEvaluations({
             ? `Latest run · ${formatDateTime(run.completedAt ?? run.startedAt)}`
             : `${page.total} recorded`
         }
-        description="Every recorded recommendation is simulated. The database stores no executed policy action."
+        description="Recorded simulations cover the evaluated conversations only."
       />
 
-      <div className="mt-4 border-y border-rule py-3 text-xs text-ink-soft">
+      <details className="mt-4 text-xs text-ink-soft"><summary>Run details and scope ↓</summary>
         {run ? (
           <p>
             <span className="font-medium text-ink">Latest run:</span>{" "}
@@ -188,7 +192,7 @@ export function PolicyEvaluations({
           Scope: {page.summary.scope === "latest_run" ? "latest run" : "returned page"}.
           The evaluation is limited to the current inbox page, not the full repository backlog.
         </p>
-      </div>
+      </details>
 
       <ul className="divide-y divide-rule border-b border-rule">
         {page.items.map((evaluation) => (
@@ -198,8 +202,7 @@ export function PolicyEvaluations({
 
       {page.hasMore ? (
         <p className="mt-3 text-2xs text-ink-muted">
-          Showing {page.items.length} of {page.total} recorded evaluations. Use
-          the API pagination controls to inspect older runs.
+          Showing {page.items.length} of {page.total} recorded evaluations.
         </p>
       ) : null}
     </section>

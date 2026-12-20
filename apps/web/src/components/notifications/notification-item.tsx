@@ -124,7 +124,7 @@ export function NotificationItem({
           onClick={() => onDismiss(notification)}
           disabled={dismissing}
           aria-label={`Dismiss notification: ${notification.title}`}
-          className="absolute right-1.5 top-2 grid size-6 place-items-center rounded-sm text-ink-muted opacity-0 transition-opacity hover:bg-paper-inset hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-50"
+          className="absolute right-1.5 top-2 grid size-6 place-items-center rounded-sm text-ink-muted opacity-100 sm:opacity-0 transition-opacity hover:bg-paper-inset hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 disabled:opacity-50"
         >
           <Icon name="close" size={12} />
         </button>

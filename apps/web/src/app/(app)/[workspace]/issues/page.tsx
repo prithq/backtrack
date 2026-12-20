@@ -94,7 +94,7 @@ export default async function IssuesPage({
           { label: "Issues" }
         ]}
         title="Issues"
-        description="A cross-repository issue view, merged by the selected order. The API is repository-scoped, so this page reads a bounded page from each selected repository."
+        description="Compare a limited set of issues from each selected project. Open a project for bulk actions."
         meta={
           <MetaItem>
             {queue.totalKnown} matching across {queue.scannedRepositories}{" "}

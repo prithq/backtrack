@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
 import { NotificationPageClient } from "@/components/notifications/notification-page-client";
-import { MetaItem, PageHeader } from "@/components/shell/page-header";
+import { ActivityTabs } from "@/components/shell/activity-tabs";
+import { PageHeader } from "@/components/shell/page-header";
 import { getSession } from "@/lib/auth";
-import { route } from "@/lib/navigation";
+
 import { resolveWorkspace } from "@/lib/workspace";
 
 type Params = { workspace: string };
@@ -21,20 +22,8 @@ export default async function NotificationsPage({
 
   return (
     <>
-      <PageHeader
-        breadcrumbs={[
-          { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Notifications" }
-        ]}
-        title="Notifications"
-        description="Action completions, GitHub activity you opt into, and high-severity maintenance attention. Read state and unread counts come from the backend."
-        meta={
-          <>
-            <MetaItem>{workspace.name}</MetaItem>
-            <MetaItem>In-app only</MetaItem>
-          </>
-        }
-      />
+      <PageHeader breadcrumbs={[]} title="Activity" description="Your in-app updates for this workspace."/>
+      <ActivityTabs slug={slug}/>
 
       {session ? (
         <NotificationPageClient
