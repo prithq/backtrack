@@ -12,8 +12,8 @@ bulk issue actions, action history and in-app notifications are implemented.
 ## Open work
 
 - **Release preparation.** Decide project licensing, verify asset provenance,
-  package [third-party notices](../THIRD_PARTY_NOTICES.md) and investigate
-  [schema drift](testing.md).
+  package [third-party notices](../THIRD_PARTY_NOTICES.md) and verify
+  [schema consistency](testing.md#schema-drift).
 - **Maintainer feedback.** Validate ranking thresholds and health weights
   against real workflows. See [design questions](../DESIGN.md).
 - **Triage.** Explore review and merge permissions, bulk retry and export.
