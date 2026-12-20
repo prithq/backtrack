@@ -80,7 +80,7 @@ shadow-mode guarantees.
 
 ## 0. What Backtrack is
 
-Backtrack is an open-source maintenance intelligence platform. It turns persisted GitHub activity into a small number of decisions a maintainer can act on: what is drifting, what is blocked, what is waiting on a review, and what can wait.
+Backtrack is a maintenance inbox for GitHub repositories. It turns persisted GitHub activity into a small number of decisions a maintainer can act on: what is drifting, what is blocked, what is waiting on a review, and what can wait.
 
 The interface has one primary output: **needs attention**. Activity charts, backlog shape, contributor load, and health signals are evidence for that output, not decoration.
 
@@ -126,9 +126,9 @@ The interface has one primary output: **needs attention**. Activity charts, back
 
 ### Planned, not implemented
 
-- Action completion notifications / SSE.
+- Server-sent events (SSE).
 - Review actions and bulk retry.
-- Notifications transport.
+- External notification channels.
 - AI-assisted triage, summaries, and repository insights. **No AI endpoint exists in the backend.**
 - A dedicated `90d`/`all` metric snapshot feed (the current feed writes `30d` rows).
 
@@ -416,10 +416,10 @@ Rules:
 | Workspace switcher | Light bordered control in the rail. Shows workspace name, repository count, current marker. Switching is a real route change. |
 | Primary navigation | Grouped: Workspace, Triage, Intelligence. 32px rows on desktop, 44px on mobile. Active state is `paper-inset` plus a 2px blue bar and blue icon. |
 | Repository context | A compact card in the rail when inside a repository: name, full name, health score, health report link, switch link. |
-| Top bar | 56px. Workspace context, sample-data badge, notifications popover, account menu. |
+| Top bar | 56px. Workspace context, action tracker, notifications, account menu. |
 | Breadcrumbs | Page header, 12px, `/` separators. Repository pages add the repository and section. |
 | Account | Avatar + name in the top bar, menu with workspace settings and design review. Prototype session is stated. |
-| Notifications | Designed popover with one sample attention notification; states that live notifications are not connected. |
+| Notifications | In-app notifications with polling, read state and preferences. |
 
 ### Buttons
 
@@ -548,7 +548,7 @@ Rules:
 1. **Health index formula.** The four signals and weights (35/30/20/15) are now a server-owned `maintenance-index/v1` contract with unit and integration tests. They still need product validation against real repository data before being treated as an external truth.
 2. **AI surfaces.** AI-assisted triage, summaries, and insights are planned. The backend has no AI endpoint, so no AI surface is implemented. A future design must distinguish generated text from deterministic metrics and must cite the source records.
 3. **Attention ranking.** The rules and deterministic ordering are defined and tested in `apps/server/src/intelligence/attention.ts`; threshold validation with maintainers is still useful.
-4. **Notifications.** The popover is a designed prototype. Decide between polling, SSE, and digest email before wiring it.
+4. **Notifications.** The app polls for updates. Evaluate whether maintainers need additional delivery channels.
 5. **Data confidence.** "98%" is currently sample coverage. It may be better expressed per signal rather than as one percentage.
 6. **Health axis truncation.** The report uses a 40–100 axis when values clear 45. The floor is labelled; confirm with maintainers and data reviewers.
 7. **Dark mode.** Deferred. A future theme should re-map surfaces deliberately, not invert tokens.

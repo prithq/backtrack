@@ -1,6 +1,6 @@
 # Backtrack — Product Context
 
-**Backtrack is an open-source maintenance intelligence platform.**
+**Backtrack is a maintenance inbox for GitHub repositories.**
 
 It helps maintainers and open-source organisations understand repository health, issue and pull-request activity, contributor activity, maintenance backlog, repository trends, and the work that requires a maintainer's attention.
 
@@ -78,7 +78,7 @@ Avoid in the primary interface: pipeline, outbox, reconciliation, worker, job, p
 
 - **Operate** is the dominant mode: the maintenance inbox, workspace overview, repositories, activity, and settings. Precision, scanability, and predictable navigation outrank expression.
 - **Read** applies to the inbox detail drawer and the health report: structure for comprehension, with a typographic reading experience worth staying in.
-- **Persuade** is not part of this phase. No marketing site, pricing page, or sign-up flow is designed yet.
+- **Persuade** is not part of this phase. Marketing and pricing pages are outside the current scope.
 - Backtrack is not a GitHub client. Repository issues, pull requests, reviews, contributors, and labels are evidence for the inbox, not screens to reproduce in full.
 
 ## Constraints
@@ -136,19 +136,18 @@ offered only for actions with a safe, explicit reversal.
 Saved views make recurring triage configurations reusable across sessions and
 workspace members. Workspace action history exposes the existing audit ledger in
 one place. Bulk issue actions preview per-target eligibility and support partial
-success without rolling back successful work. Review actions, merges, comments,
-and notifications remain unimplemented.
+success without rolling back successful work. Review actions, merges and comment posting remain unimplemented.
+In-app notifications cover action outcomes, opted-in GitHub activity and
+high-severity attention transitions.
 
 CI covers lint, typecheck, builds, backend unit and integration tests, frontend
 unit tests, and a built-route smoke check. Database migrations remain an explicit
 deployment step.
 
-The visual direction and information architecture remain those of Part 5. See
-`docs/part5-design-direction.md`, `DESIGN.md`, and
-`docs/part6-backend-intelligence.md`.
+The [design system](DESIGN.md) documents the inbox-first navigation and visual direction.
 
 AI-assisted triage, summaries, and repository insights are part of the product
 vision, not the current implementation. No AI endpoint exists in the backend.
-Notifications and write actions also have no contract yet. Any future AI surface
+Any future AI surface
 must be labelled, must cite deterministic evidence, and must not replace the
 persisted metrics.
