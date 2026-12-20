@@ -1,0 +1,91 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+
+export const dimensions = 768;
+export const analyzerVersion = "synthetic/v1";
+export const promptVersion = "interpret/v1";
+export const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex");
+
+const sentence = z.string().trim().min(1).max(400);
+export const interpretation = z.strictObject({
+  type: sentence,
+  summary: sentence,
+  sources: z.array(sentence).min(1).max(10),
+  evidence: z.array(sentence).min(1).max(10),
+  conclusion: sentence,
+  nextStep: sentence,
+  limitations: sentence
+});
+export const syntheticInterpretation = interpretation.extend({
+  type: z.literal("synthetic.observation"),
+  sources: z.array(sentence).length(1),
+  evidence: z.array(sentence).length(1)
+});
+
+export const finding = interpretation.extend({
+  certainty: z.literal("inferred"),
+  provider: sentence,
+  model: sentence,
+  analyzerVersion: sentence,
+  promptVersion: sentence
+});
+
+export type Operation = "embed" | "generate";
+export type Usage = { input?: number; output?: number };
+export type Request = {
+  operation: Operation;
+  text: string;
+  source: string;
+  maxOutput: number;
+};
+export type Result = { value: unknown; usage: Usage };
+export interface Provider {
+  name: "fake" | "gemini";
+  models: Record<Operation, string>;
+  invoke(request: Request, signal: AbortSignal): Promise<Result>;
+}
+
+export class Failure extends Error {
+  constructor(readonly category: "timeout" | "cancelled" | "invalid" | "transient" | "provider" | "input",
+    readonly usage: Usage = {}) {
+    super(category);
+  }
+}
+
+export const prompt = ({ source, text }: Request) => JSON.stringify({
+  source, evidence: source + "#text", text
+});
+
+export async function infer(provider: Provider, request: Request, timeoutMs: number,
+  maxBytes: number, cancel?: AbortSignal) {
+  const { operation, source } = request;
+  if (Buffer.byteLength(operation === "embed" ? request.text : prompt(request)) > maxBytes)
+    throw new Failure("input");
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const signal = cancel ? AbortSignal.any([deadline, cancel]) : deadline;
+  try {
+    signal.throwIfAborted();
+    const result = await provider.invoke(request, signal);
+    signal.throwIfAborted();
+    const { usage, value } = result;
+    if (operation === "embed") {
+      const vector = z.array(z.number()).length(dimensions).safeParse(value);
+      if (!vector.success) throw new Failure("invalid", usage);
+      return { usage, embedding: vector.data };
+    }
+    const body = syntheticInterpretation.safeParse(value);
+    if (!body.success) throw new Failure("invalid", usage);
+    const parsed = finding.safeParse({
+      ...body.data,
+      provider: provider.name, model: provider.models.generate,
+      analyzerVersion, promptVersion, certainty: "inferred"
+    });
+    if (!parsed.success || parsed.data.sources[0] !== source ||
+        parsed.data.evidence[0] !== source + "#text") throw new Failure("invalid", usage);
+    return { usage, finding: parsed.data };
+  } catch (error) {
+    if (signal.aborted) throw new Failure(cancel?.aborted ? "cancelled" : "timeout");
+    if (error instanceof Failure) throw error;
+    throw new Failure(error instanceof z.ZodError ? "invalid" : "provider");
+  }
+}
