@@ -29,6 +29,7 @@ export function WorkspaceActionUndo({
         variant="secondary"
         disabled={pending || queued}
         onClick={async () => {
+          if (!window.confirm(`Queue a reversal of ${action.label} on ${action.repository.fullName} #${action.target.number}?`)) return;
           setPending(true);
           setError(null);
           try {

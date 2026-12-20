@@ -44,7 +44,7 @@ export function HealthRuler({ score, showZoneLabels = true }: HealthRulerProps) 
 
       {showZoneLabels ? (
         <div
-          className="relative mt-1.5 hidden h-4 text-[11px] text-ink-muted sm:block"
+          className="relative mt-1.5 hidden h-4 text-xs text-ink-muted sm:block"
           aria-hidden="true"
         >
           <span className="absolute left-0">0 At risk</span>
@@ -61,7 +61,7 @@ export function HealthRuler({ score, showZoneLabels = true }: HealthRulerProps) 
         </div>
       ) : (
         <div
-          className="mt-1.5 flex items-center justify-between text-[11px] text-ink-muted"
+          className="mt-1.5 flex items-center justify-between text-xs text-ink-muted"
           aria-hidden="true"
         >
           <span>0</span>
@@ -98,11 +98,11 @@ export function ComponentBar({
           }
         >
           {score === null ? (
-            <span className="text-[11px] text-ink-muted">No sample</span>
+            <span className="text-xs text-ink-muted">No sample</span>
           ) : (
             <>
               <span className="font-medium text-ink">{score}</span>
-              <span className="ml-1 text-[11px]">{Math.round(weight * 100)}%</span>
+              <span className="ml-1 text-xs">{Math.round(weight * 100)}%</span>
             </>
           )}
         </p>

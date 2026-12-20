@@ -11,20 +11,20 @@ import { StatePanel } from "@/components/ui/state-panel";
  */
 export default function ApplicationError({
   error,
-  reset
+  retry
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
     <div className="mx-auto max-w-[720px] pt-16">
       <StatePanel
         tone="error"
         title="This view could not load"
-        description="The request failed before the page could render. Nothing was changed; the API may be unavailable, or the session may have expired."
+        description="Try again or sign in if your session has expired."
         action={
           <>
-            <Button onClick={reset} variant="primary">
+            <Button onClick={retry} variant="primary">
               Try again
             </Button>
             <Link

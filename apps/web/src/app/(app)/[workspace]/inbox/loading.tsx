@@ -2,7 +2,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function InboxLoading() {
   return (
-    <div className="pt-8 sm:pt-10" aria-busy="true" aria-label="Loading inbox">
+    <div className="pt-8 sm:pt-10" aria-busy="true">
+      <span role="status" className="sr-only">Loading inbox</span>
       <Skeleton className="h-3 w-24" />
       <Skeleton className="mt-4 h-9 w-40" />
       <Skeleton className="mt-3 h-4 w-full max-w-md" />

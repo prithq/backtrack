@@ -1,0 +1,486 @@
+@font-face {
+  font-family: Geist;
+  src: url(../../apps/web/node_modules/next/dist/next-devtools/server/font/geist-latin.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #fafafa;
+  color: #171717;
+  font:
+    16px/1.55 Geist,
+    Arial,
+    sans-serif;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+strong,
+button,
+header,
+nav,
+.line,
+.intro,
+.actions,
+.context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+strong {
+  font-size: 21px;
+  letter-spacing: -0.055em;
+  font-weight: 650;
+}
+strong svg {
+  background: #171717;
+  color: white;
+  border-radius: 8px;
+  padding: 6px;
+  width: 33px;
+  height: 33px;
+  stroke-width: 2.3;
+}
+header {
+  background: white;
+  border-bottom: 1px solid #e5e5e5;
+  padding: 16px 5%;
+  gap: 32px;
+}
+nav {
+  gap: 5px;
+}
+.workspace {
+  margin-left: auto;
+  order: 3;
+  border-left: 1px solid #ddd;
+  padding-left: 22px;
+}
+button,
+a,
+summary {
+  cursor: pointer;
+  color: inherit;
+}
+button {
+  font: inherit;
+  font-weight: 500;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid #ddd;
+  background: white;
+  border-radius: 9px;
+  justify-content: center;
+  letter-spacing: inherit;
+}
+button:hover,
+.current,
+summary:hover {
+  background: #eee;
+}
+:focus-visible {
+  outline: 3px solid #365acd;
+  outline-offset: 2px;
+}
+main:focus {
+  outline: none;
+}
+nav button,
+.plain {
+  background: none;
+  border-color: transparent;
+  color: #555;
+}
+.current {
+  color: #171717;
+}
+.primary {
+  background: #171717;
+  color: white;
+  border-color: #171717;
+}
+.primary:hover {
+  background: #393939;
+}
+main,
+footer {
+  width: min(820px, 90%);
+  margin: 80px auto;
+}
+footer,
+small,
+.context,
+.line span {
+  font-size: 14px;
+  color: #666;
+}
+footer {
+  margin: 48px auto;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 36px;
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+}
+h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  margin: 32px 0 8px;
+}
+p {
+  color: #595959;
+  margin: 10px 0 20px;
+}
+.line,
+.intro {
+  justify-content: space-between;
+}
+.line h2 {
+  margin: 0;
+}
+.intro {
+  margin-top: 8px;
+}
+.intro p {
+  margin: 0;
+  font-size: 18px;
+}
+.list,
+section,
+dialog {
+  margin-top: 30px;
+  border: 1px solid #e5e5e5;
+  background: white;
+  border-radius: 14px;
+}
+.row {
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  padding: 22px 24px;
+  border: 0;
+  gap: 16px;
+  background: transparent;
+}
+.row:hover {
+  background: #f5f5f5;
+}
+.row svg {
+  color: #595959;
+}
+.row svg:last-child {
+  margin-left: auto;
+}
+.row span {
+  min-width: 0;
+}
+b {
+  font-size: 16px;
+  display: block;
+  font-weight: 560;
+  letter-spacing: -0.022em;
+}
+small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+}
+i {
+  font-style: normal;
+  margin: 0 4px;
+}
+article + article,
+.row + .row {
+  border-top: 1px solid #e5e5e5;
+  border-radius: 0;
+}
+.row > b {
+  flex: 1;
+}
+.A header {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 230px;
+  border-right: 1px solid #e5e5e5;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 32px 18px;
+}
+.A strong {
+  padding-left: 10px;
+}
+.A nav {
+  display: grid;
+}
+.A nav button {
+  justify-content: flex-start;
+  font-size: 15px;
+}
+.A .workspace {
+  margin: auto 12px 0;
+  border: 0;
+  padding: 16px 0;
+  border-top: 1px solid #eee;
+}
+.A {
+  padding-left: 230px;
+}
+.A main,
+.A footer {
+  max-width: 760px;
+}
+.B {
+  background: white;
+}
+.B main,
+.B footer {
+  max-width: 940px;
+  width: min(940px, 90%);
+}
+.B .list,
+.B section {
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+.B .list {
+  border-bottom: 1px solid #e5e5e5;
+}
+.B .row {
+  padding: 18px 8px;
+}
+.B article span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 15px;
+  justify-content: space-between;
+}
+.B article small {
+  margin: 0;
+  text-align: right;
+}
+.B article section {
+  padding: 22px 44px;
+  margin: 0;
+  background: #fafafa;
+}
+.B [aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.C main,
+.C footer,
+.focus {
+  max-width: 690px;
+}
+.C header {
+  background: none;
+  border: none;
+}
+.C nav {
+  margin: auto;
+}
+.C .workspace {
+  margin: 0;
+}
+.C .detail {
+  padding: 44px;
+}
+section,
+dialog {
+  padding: 32px;
+}
+dialog {
+  max-width: min(420px, 92%);
+  margin: auto;
+}
+dialog::backdrop {
+  background: #0005;
+}
+section h2,
+dialog h2 {
+  margin: 0 0 12px;
+}
+.detail h1 {
+  margin-top: 20px;
+  font-size: 32px;
+}
+.detail p {
+  font-size: 18px;
+}
+details {
+  border-block: 1px solid #e5e5e5;
+  margin: 26px 0;
+}
+summary {
+  padding: 14px 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+details p,
+.detail details p {
+  font-size: 16px;
+  margin-top: 0;
+}
+.actions {
+  flex-wrap: wrap;
+}
+.actions + small {
+  margin-top: 18px;
+}
+.progress {
+  display: flex;
+  gap: 5px;
+  margin: 14px 0;
+}
+.progress div {
+  height: 4px;
+  flex: 1;
+  border-radius: 2px;
+  background: #ddd;
+}
+.progress .ink {
+  background: #171717;
+}
+.empty {
+  text-align: center;
+  padding: 72px 20px;
+}
+.empty svg {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 20px;
+}
+.empty button {
+  margin: auto;
+}
+.gallery strong {
+  margin-bottom: 48px;
+}
+.gallery a {
+  padding: 10px;
+  display: inline-block;
+  text-transform: capitalize;
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .A {
+    padding: 0;
+  }
+  header,
+  .A header,
+  .C header {
+    position: static;
+    width: 100%;
+    padding: 14px 5%;
+    flex-flow: row wrap;
+    gap: 12px;
+    align-items: center;
+    background: white;
+    border-bottom: 1px solid #e5e5e5;
+  }
+  .mobile {
+    display: flex;
+    margin-left: auto;
+  }
+  nav,
+  .A nav,
+  .workspace {
+    display: none;
+  }
+  nav.open,
+  .A nav.open {
+    display: grid;
+    width: 100%;
+  }
+  nav button {
+    justify-content: start;
+  }
+  main,
+  footer {
+    margin: 38px auto;
+  }
+  .B article span {
+    display: block;
+  }
+  .B article small {
+    text-align: left;
+    margin-top: 5px;
+  }
+}
+@media (max-width: 650px) {
+  main,
+  footer,
+  .B main,
+  .B footer {
+    width: calc(100% - 36px);
+  }
+  h1 {
+    font-size: 31px;
+  }
+  .intro {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .intro p {
+    font-size: 16px;
+  }
+  .row,
+  .B .row {
+    padding: 17px 13px;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .row svg {
+    margin-top: 3px;
+  }
+  .list {
+    margin-top: 22px;
+  }
+  section,
+  .C .detail,
+  .B article section {
+    padding: 22px 16px;
+  }
+  .detail h1 {
+    font-size: 26px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .actions .primary {
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  .actions button {
+    padding: 0 9px;
+    flex-grow: 1;
+  }
+  .row svg:last-child {
+    width: 16px;
+  }
+  small {
+    line-height: 1.55;
+  }
+}

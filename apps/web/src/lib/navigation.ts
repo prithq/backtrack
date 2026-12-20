@@ -12,6 +12,7 @@ export interface NavItem {
 export const route = {
   workspace: (slug: string) => `/${slug}`,
   inbox: (slug: string) => `/${slug}/inbox`,
+  autopilot: (slug: string) => `/${slug}/autopilot`,
   overview: (slug: string) => `/${slug}/overview`,
   repositories: (slug: string) => `/${slug}/repositories`,
   repository: (slug: string, repo: string) => `/${slug}/repositories/${repo}`,
@@ -25,8 +26,10 @@ export const route = {
   issues: (slug: string) => `/${slug}/issues`,
   pulls: (slug: string) => `/${slug}/pull-requests`,
   contributors: (slug: string) => `/${slug}/contributors`,
+  comparison: (slug: string) => `/${slug}/comparison`,
   insights: (slug: string) => `/${slug}/insights`,
   savedViews: (slug: string) => `/${slug}/views`,
+  activity: (slug: string) => `/${slug}/activity`,
   actions: (slug: string) => `/${slug}/actions`,
   action: (slug: string, actionId: string) => `/${slug}/actions/${actionId}`,
   notifications: (slug: string) => `/${slug}/notifications`,
@@ -36,18 +39,14 @@ export const route = {
   onboarding: () => "/onboarding"
 } as const;
 
-/**
- * Four destinations, one reading priority. Issues, pull requests, saved views,
- * contributors, and insights remain available from the overview and repository
- * pages; they are evidence, not primary navigation.
- */
 export const workspaceNav = (slug: string): { label: string; items: NavItem[] }[] => [
   {
     label: "Workspace",
     items: [
-      { label: "Inbox", href: route.inbox(slug), icon: "inbox" },
-      { label: "Overview", href: route.overview(slug), icon: "overview" },
-      { label: "Repositories", href: route.repositories(slug), icon: "repositories" },
+      { label: "Today", href: route.inbox(slug), icon: "inbox" },
+      { label: "Projects", href: route.repositories(slug), icon: "repositories" },
+      { label: "Contributions", href: route.insights(slug), icon: "contributors" },
+      { label: "Autopilot", href: route.autopilot(slug), icon: "autopilot" },
       { label: "Activity", href: route.actions(slug), icon: "activity" }
     ]
   }

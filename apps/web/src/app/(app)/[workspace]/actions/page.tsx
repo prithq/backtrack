@@ -3,8 +3,9 @@ import Link from "next/link";
 
 import { FilterBar, FilterField } from "@/components/data/filter-bar";
 import { Pagination } from "@/components/data/pagination";
-import { MetaItem, PageHeader } from "@/components/shell/page-header";
-import { ButtonLink } from "@/components/ui/button";
+import { ActivityTabs } from "@/components/shell/activity-tabs";
+import { PageHeader } from "@/components/shell/page-header";
+import { WorkspaceActionUndo } from "@/components/actions/workspace-action-undo";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Tag } from "@/components/ui/tag";
 import {
@@ -104,24 +105,8 @@ export default async function ActionHistoryPage({
 
   return (
     <>
-      <PageHeader
-        breadcrumbs={[
-          { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Action history" }
-        ]}
-        title="Action history"
-        description="Every triage action requested in this workspace, including actor, target, status, and failure reason. Reversal actions are linked to the action they undo."
-        meta={
-          <MetaItem>
-            {page.total} matching {page.total === 1 ? "action" : "actions"}
-          </MetaItem>
-        }
-        actions={
-          <ButtonLink href={route.issues(workspace.slug)} variant="secondary">
-            Open issues
-          </ButtonLink>
-        }
-      />
+      <PageHeader breadcrumbs={[]} title="Activity" description="Maintenance actions, outcomes and reversals."/>
+      <ActivityTabs slug={slug}/>
 
       <div className="mt-6">
         <FilterBar action={basePath} resetHref={basePath}>
@@ -181,84 +166,32 @@ export default async function ActionHistoryPage({
       </div>
 
       <section aria-labelledby="actions-heading" className="mt-8">
-        <SectionHeading id="actions-heading" title="Actions" />
+        <SectionHeading id="actions-heading" title="Maintenance actions" aside={page.total+" matching"} />
         {page.items.length === 0 ? (
           <p className="border-y border-rule py-5 text-sm text-ink-muted">
             No actions match this view.
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse text-left text-xs">
-              <caption className="sr-only">Workspace action audit history.</caption>
-              <thead>
-                <tr className="border-b border-rule text-2xs text-ink-muted">
-                  <th scope="col" className="py-2 pr-3 font-medium">When</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">Repository</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">Target</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">Action</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">Actor</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">Status</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">Completed</th>
-                  <th scope="col" className="py-2 text-right font-medium">Undo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {page.items.map((entry) => (
-                  <tr key={entry.id} className="border-b border-rule/70 align-top">
-                    <td className="py-3 pr-3 text-2xs text-ink-muted">
-                      <Link href={`${basePath}/${entry.id}`} className="hover:text-blue">
-                        {formatRelativeTime(entry.createdAt)}
-                      </Link>
-                    </td>
-                    <td className="py-3 pr-3 font-mono text-2xs text-ink-muted">
-                      {entry.repository.fullName}
-                    </td>
-                    <td className="py-3 pr-3">
-                      <a
-                        href={entry.target.htmlUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-medium text-ink hover:text-blue hover:underline"
-                      >
-                        #{entry.target.number} {entry.target.title}
-                      </a>
-                    </td>
-                    <td className="py-3 pr-3 text-ink-soft">
-                      {entry.label}
-                      {entry.undoOfActionId ? (
-                        <span className="ml-1 text-2xs text-ink-muted">(reversal)</span>
-                      ) : null}
-                    </td>
-                    <td className="py-3 pr-3 text-2xs text-ink-soft">
-                      {entry.actor.name ?? entry.actor.id}
-                    </td>
-                    <td className="py-3 pr-3">
-                      <Tag tone={tone[entry.status]}>{entry.status}</Tag>
-                      {entry.error ? (
-                        <p className="mt-1 max-w-[32ch] text-2xs text-rust">{entry.error.message}</p>
-                      ) : null}
-                    </td>
-                    <td className="py-3 pr-3 text-2xs text-ink-muted">
-                      {entry.completedAt
-                        ? formatRelativeTime(entry.completedAt)
-                        : "—"}
-                    </td>
-                    <td className="py-3 text-right text-2xs">
-                      {entry.undoAvailable ? (
-                        <span className="text-green">Available</span>
-                      ) : entry.undoneByActionId ? (
-                        <Link href={`${basePath}/${entry.undoneByActionId}`} className="text-blue hover:underline">
-                          Undone
-                        </Link>
-                      ) : (
-                        <span className="text-ink-muted">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ol className="divide-y divide-rule">
+            {page.items.map(entry=><li key={entry.id} className="py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <Link href={route.action(slug,entry.id)} className="font-medium hover:underline">{entry.label} {entry.undoOfActionId ? "(reversal)" : ""} · {entry.repository.fullName} #{entry.target.number}</Link>
+                  <p className="mt-1 text-sm text-ink-muted">{entry.actor.name??"Workspace member"} · {formatRelativeTime(entry.createdAt)}</p>
+                </div>
+                <Tag tone={tone[entry.status]}>{entry.status}</Tag>
+              </div>
+              {entry.error && <p className="mt-2 text-sm text-rust">{entry.error.message}</p>}
+              <details className="mt-2 text-sm">
+                <summary className="py-2 font-medium">Details{entry.undoAvailable?" and undo":""} ↓</summary>
+                <a href={entry.target.htmlUrl} target="_blank" rel="noreferrer" className="underline">{entry.target.title} ↗</a>
+                {entry.completedAt && <p className="my-2">Completed {formatRelativeTime(entry.completedAt)}</p>}
+                <Link href={route.action(slug,entry.id)} className="my-3 block underline">Execution details and conversation history</Link>
+                {entry.undoneByActionId && <Link href={route.action(slug,entry.undoneByActionId)} className="underline">View reversal</Link>}
+                <WorkspaceActionUndo organizationId={workspace.id} action={entry}/>
+              </details>
+            </li>)}
+          </ol>
         )}
         <Pagination
           basePath={basePath}

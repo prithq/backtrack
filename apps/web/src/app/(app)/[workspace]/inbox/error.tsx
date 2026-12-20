@@ -5,19 +5,19 @@ import { StatePanel } from "@/components/ui/state-panel";
 
 export default function InboxError({
   error,
-  reset
+  retry
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-[620px] pt-16">
+    <div role="alert" className="mx-auto max-w-[620px] pt-16">
       <StatePanel
         tone="error"
         title="The inbox could not be read"
-        description="Nothing was changed. The request failed before the reading could be assembled; the API may be unavailable, or the session may have expired."
+        description="Inbox data is unavailable. Try again or check your session."
         action={
-          <Button onClick={reset} variant="primary">
+          <Button onClick={retry} variant="primary">
             Try again
           </Button>
         }

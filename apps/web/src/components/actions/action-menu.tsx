@@ -262,7 +262,7 @@ export function ActionMenu({
         className="m-auto w-[min(92vw,560px)] rounded-md border border-rule bg-paper p-0 text-ink backdrop:bg-ink/30"
       >
         <div className="flex items-start justify-between gap-4 border-b border-rule px-5 py-4">
-          <div>
+          <div className="min-w-0">
             <h2
               id={`action-dialog-title-${targetType}-${number}`}
               className="text-sm font-semibold text-ink"
@@ -277,7 +277,7 @@ export function ActionMenu({
             type="button"
             onClick={close}
             aria-label="Close"
-            className="grid size-8 place-items-center rounded-sm text-ink-muted hover:bg-paper-sunk hover:text-ink"
+            className="grid size-8 shrink-0 place-items-center rounded-sm text-ink-muted hover:bg-paper-sunk hover:text-ink"
           >
             <Icon name="close" size={16} />
           </button>

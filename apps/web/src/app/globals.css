@@ -1,40 +1,32 @@
 @import "tailwindcss";
 
-/* ---------------------------------------------------------------------------
-   Backtrack design tokens — Stage 9 direction
-   A warm neutral canvas, graphite text, and one restrained pine accent. Colour
-   is reserved for meaning: urgency, failure, success, and focus. Old token
-   names are retained so existing components inherit the new system without a
-   parallel visual language.
-   ------------------------------------------------------------------------- */
-
 @theme {
   /* Surfaces */
   --color-paper: #ffffff;
   --color-paper-raised: #ffffff;
-  --color-paper-sunk: #f6f3ed;
-  --color-paper-inset: #ece7dd;
-  --color-rule: #e3ddd1;
-  --color-rule-soft: #efeae1;
-  --color-rule-strong: #c7c0b2;
+  --color-paper-sunk: #fafafa;
+  --color-paper-inset: #f1f1f1;
+  --color-rule: #e5e5e5;
+  --color-rule-soft: #eaeaea;
+  --color-rule-strong: #c2c2c2;
 
   /* Text */
-  --color-ink: #191b1d;
-  --color-ink-soft: #3f4448;
-  --color-ink-muted: #686e72;
-  --color-ink-faint: #8f9598;
+  --color-ink: #171717;
+  --color-ink-soft: #454545;
+  --color-ink-muted: #616161;
+  --color-ink-faint: #666666;
   --color-ink-invert: #ffffff;
 
-  /* Legacy aliases used by the shell. The rail is the warm sunken surface. */
-  --color-spine: #f6f3ed;
+  /* Legacy aliases used by the shell. Shared with the mobile drawer. */
+  --color-spine: #fafafa;
   --color-spine-raised: #ffffff;
-  --color-spine-rule: #e3ddd1;
+  --color-spine-rule: #e5e5e5;
 
   /* Functional colour. `blue` is the historical token for the single accent. */
-  --color-blue: #1f5a4e;
-  --color-blue-deep: #16453b;
-  --color-blue-soft: #e7f0ec;
-  --color-blue-muted: #7eab9e;
+  --color-blue: #171717;
+  --color-blue-deep: #343434;
+  --color-blue-soft: #eeeeee;
+  --color-blue-muted: #a3a3a3;
 
   --color-green: #237a4b;
   --color-green-deep: #1c6840;
@@ -52,15 +44,13 @@
   --color-purple-soft: #f3eefa;
   --color-purple-strong: #8a6cae;
 
-  /* Type: Instrument Sans for the interface, Newsreader for page titles,
-     IBM Plex Mono for identifiers. */
-  --font-sans: var(--font-instrument), "Helvetica Neue", Arial, sans-serif;
-  --font-mono: var(--font-plex-mono), SFMono-Regular, Menlo, Consolas, monospace;
-  --font-display: var(--font-newsreader), "Iowan Old Style", Georgia, serif;
+  --font-sans: var(--font-geist), Arial, sans-serif;
+  --font-mono: var(--font-sans);
+  --font-display: var(--font-sans);
 
-  --text-2xs: 0.75rem;
-  --text-xs: 0.8125rem;
-  --text-sm: 0.875rem;
+  --text-2xs: 0.875rem;
+  --text-xs: 0.875rem;
+  --text-sm: 0.9375rem;
   --text-md: 0.9375rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
@@ -69,9 +59,9 @@
   --text-3xl: 2rem;
   --text-4xl: 2.5rem;
 
-  /* Radii: 6px is the default control/card radius. */
+  /* Radii: 8px is the default control/card radius. */
   --radius-xs: 4px;
-  --radius-sm: 6px;
+  --radius-sm: 8px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-pill: 999px;
@@ -93,7 +83,8 @@
 
   body {
     font-family: var(--font-sans);
-    font-size: var(--text-sm);
+    letter-spacing: -0.015em;
+    font-size: var(--text-base);
     line-height: 1.5;
   }
 
@@ -103,7 +94,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-blue);
+    outline: 2px solid #3453b4;
     outline-offset: 2px;
   }
 
@@ -122,6 +113,9 @@
     text-wrap: pretty;
   }
 
+  button:enabled { cursor: pointer; }
+  :focus-visible { scroll-margin-block: 5rem; }
+  dialog { overflow-wrap: anywhere; }
   summary {
     cursor: pointer;
     list-style: none;
@@ -202,7 +196,7 @@
   }
 
   .field {
-    height: 2rem;
+    min-height: 2.5rem;
     width: 100%;
     border: 1px solid var(--color-rule);
     border-radius: var(--radius-sm);
@@ -222,7 +216,7 @@
 
   .field:focus {
     border-color: var(--color-blue);
-    outline: 2px solid var(--color-blue-soft);
+    outline: 2px solid #3453b4;
     outline-offset: 0;
   }
 
@@ -263,35 +257,6 @@
    is disabled when the visitor asks for reduced motion.
    ------------------------------------------------------------------------- */
 
-@keyframes bt-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes bt-draw {
-  from {
-    stroke-dashoffset: var(--draw-length, 1400);
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes bt-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes bt-pulse {
   0%,
   100% {
@@ -300,27 +265,6 @@
   50% {
     opacity: 0.9;
   }
-}
-
-.enter {
-  animation: bt-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.enter-late {
-  animation: bt-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
-}
-
-.chart-line {
-  stroke-dasharray: var(--draw-length, 1400);
-  animation: bt-draw 900ms cubic-bezier(0.33, 1, 0.68, 1) 120ms both;
-}
-
-.chart-area {
-  animation: bt-fade 500ms ease-out 320ms both;
-}
-
-.chart-point {
-  animation: bt-fade 300ms ease-out 600ms both;
 }
 
 .skeleton {
@@ -358,4 +302,29 @@
   body {
     background: white;
   }
+}
+
+progress::-webkit-progress-value { background: var(--color-ink); }
+progress::-webkit-progress-bar { background: var(--color-rule); }
+
+/* Reflow conversation metadata, keeping selection and menus in reach. */
+.triage-table { background: white; }
+.triage-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--color-ink); }
+@media (max-width: 820px), (min-width: 1024px) and (max-width: 1080px) {
+  .triage-table { min-width: 0; display: block; }
+  .triage-table thead, .triage-table tbody { display: block; }
+  .triage-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
+  .triage-table td, .triage-table th { padding: 0; max-width: 100%; }
+  .triage-table td:has(a[target="_blank"]) { width: 100%; }
+  .triage-table td:last-child { margin-left: auto; }
+  .triage-table th:not(:has(input)) { position: absolute; clip-path: inset(50%); width: 1px; }
+}
+
+@media (max-width: 800px) {
+  .access-table, .access-table tbody { display: block; min-width: 0; }
+  .access-table thead { position: absolute; clip-path: inset(50%); width: 1px; }
+  .access-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; }
+  .access-table th, .access-table td { padding: 0; min-width: 0; }
+  .access-table th[scope="row"] { width: 100%; }
+  .access-table td:last-child { margin-left: auto; }
 }

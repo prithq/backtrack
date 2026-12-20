@@ -1,186 +1,33 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-
-import { AttentionList } from "@/components/repository/attention-list";
-import { MetaItem, PageHeader } from "@/components/shell/page-header";
+import { PageHeader } from "@/components/shell/page-header";
+import { ContributionFindings } from "@/components/inbox/contribution-findings";
 import { ButtonLink } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { SectionHeading } from "@/components/ui/section-heading";
-import { Tag } from "@/components/ui/tag";
-import { getWorkspaceDashboard } from "@/lib/dashboard";
-import { formatRelativeTime } from "@/lib/dates";
+import { getWorkspaceInsights, listRepositories } from "@/lib/api/queries";
 import { route } from "@/lib/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 
-type Params = { workspace: string };
+export const metadata = { title: "Contributions" };
 
-export const metadata: Metadata = { title: "Maintenance insights" };
-
-export default async function InsightsPage({ params }: { params: Promise<Params> }) {
-  const { workspace: slug } = await params;
-  const workspace = await resolveWorkspace(slug);
-  const dashboard = await getWorkspaceDashboard(workspace);
-  const counts = dashboard.attentionSummary;
-
-  return (
-    <>
-      <PageHeader
-        breadcrumbs={[
-          { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Maintenance insights" }
-        ]}
-        title="Maintenance insights"
-        description="A workspace-level reading of attention, backlog pressure, and portfolio condition. Everything here is derived from the same persisted records as the repository pages."
-        meta={
-          <>
-            <MetaItem>{dashboard.attentionSummary.total} attention items</MetaItem>
-            <MetaItem>
-              Last successful sync {formatRelativeTime(dashboard.lastSyncedAt)}
-            </MetaItem>
-          </>
-        }
-        actions={
-          <ButtonLink href={route.workspace(workspace.slug)} variant="secondary">
-            Back to overview
-          </ButtonLink>
-        }
-      />
-
-      <dl className="mt-6 grid grid-cols-2 overflow-hidden rounded-md border border-rule bg-paper lg:grid-cols-4">
-        <div className="border-b border-rule px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
-          <dt className="text-2xs text-ink-muted">Act now</dt>
-          <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">{counts.now}</dd>
-          <p className="mt-2 text-2xs text-ink-muted">Security or unowned for 30+ days</p>
-        </div>
-        <div className="border-b border-rule px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
-          <dt className="text-2xs text-ink-muted">This week</dt>
-          <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">{counts.soon}</dd>
-          <p className="mt-2 text-2xs text-ink-muted">Unowned for 14+ days or waiting 7+</p>
-        </div>
-        <div className="px-4 py-4 sm:px-5 lg:border-r">
-          <dt className="text-2xs text-ink-muted">Watch</dt>
-          <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">{counts.watch}</dd>
-          <p className="mt-2 text-2xs text-ink-muted">Idle 60+ days or stale drafts</p>
-        </div>
-        <div className="px-4 py-4 sm:px-5">
-          <dt className="text-2xs text-ink-muted">Scored repositories</dt>
-          <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">
-            {dashboard.scores.length}
-          </dd>
-          <p className="mt-2 text-2xs text-ink-muted">Have at least one metric snapshot</p>
-        </div>
-      </dl>
-
-      <section aria-labelledby="portfolio-heading" className="mt-12">
-        <SectionHeading
-          id="portfolio-heading"
-          title="Portfolio comparison"
-          description="Repository size is not normalised away; read the counts beside the index rather than ranking on a single number."
-        />
-        {dashboard.views.length === 0 ? (
-          <p className="mt-5 text-sm text-ink-muted">No repositories are connected yet.</p>
-        ) : (
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
-              <caption className="sr-only">
-                Repository condition, open work, stale work, and attention count.
-              </caption>
-              <thead>
-                <tr className="border-b border-rule text-2xs text-ink-muted">
-                  <th scope="col" className="py-2 pr-4 font-medium">Repository</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-medium">Index</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">State</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-medium">Open issues</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-medium">Open PRs</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-medium">Stale issues</th>
-                  <th scope="col" className="py-2 text-right font-medium">Attention</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dashboard.views.map((view) => (
-                  <tr key={view.repository.id} className="border-b border-rule/70">
-                    <th scope="row" className="py-3 pr-4 text-left font-normal">
-                      <Link
-                        href={route.repository(workspace.slug, view.repository.name)}
-                        className="font-medium text-ink underline-offset-2 hover:text-blue hover:underline"
-                      >
-                        {view.repository.name}
-                      </Link>
-                      <span className="mt-0.5 block font-mono text-2xs text-ink-muted">
-                        {view.repository.fullName}
-                      </span>
-                    </th>
-                    <td className="py-3 pr-4 text-right text-ink tabular">
-                      {view.health?.score ?? "—"}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <Tag
-                        tone={
-                          view.health?.score === null || view.health?.score === undefined
-                            ? "neutral"
-                            : view.health.score >= 60
-                              ? "green"
-                              : view.health.score >= 40
-                                ? "amber"
-                                : "rust"
-                        }
-                      >
-                        {view.health?.label ?? "No snapshot"}
-                      </Tag>
-                    </td>
-                    <td className="py-3 pr-4 text-right text-ink tabular">
-                      {view.openIssues}
-                    </td>
-                    <td className="py-3 pr-4 text-right text-ink tabular">
-                      {view.openPullRequests}
-                    </td>
-                    <td className="py-3 pr-4 text-right text-ink tabular">
-                      {view.staleOpenIssues}
-                    </td>
-                    <td className="py-3 text-right text-ink tabular">{view.attention}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="ledger-heading" className="mt-12">
-        <SectionHeading
-          id="ledger-heading"
-          title="Attention ledger"
-          aside={`${dashboard.attentionSummary.total} items · ${dashboard.attentionSummary.returned} shown`}
-          description="Every item that currently matches a printed attention rule, strongest first."
-        />
-        <div className="mt-2">
-          <AttentionList
-            items={dashboard.attention}
-            workspaceSlug={workspace.slug}
-            showRepository
-            showSeverity
-          />
-        </div>
-      </section>
-
-      <section aria-labelledby="planned-heading" className="mt-12">
-        <SectionHeading
-          id="planned-heading"
-          title="Planned intelligence"
-          description="What this surface deliberately does not do yet."
-        />
-        <div className="mt-5 grid gap-5 lg:grid-cols-2">
-          <Notice tone="info" title="No AI summary is generated">
-            There is no AI endpoint in the backend. The attention ledger and index are
-            deterministic. Any future generated commentary must cite the persisted rows
-            it reads and be labelled as generated.
-          </Notice>
-          <Notice tone="info" title="No saved views or notifications">
-            These need a transport and a persistence contract that do not exist yet.
-            The interface does not present them as available.
-          </Notice>
-        </div>
-      </section>
-    </>
-  );
+export default async function ContributionsPage({params,searchParams}:{
+  params: Promise<{workspace:string}>;
+  searchParams: Promise<{project?:string}>;
+}) {
+  const workspace=await resolveWorkspace((await params).workspace);
+  const {project}=await searchParams;
+  const repositories=await listRepositories(workspace.id);
+  const selected=repositories.find(repo=>repo.id===project);
+  const reading=await getWorkspaceInsights(workspace.id,selected?.id);
+  return <>
+    <PageHeader title="Contributions" breadcrumbs={[]} description="Where a response, clarification or review could help."
+      actions={<ButtonLink href={route.contributors(workspace.slug)}>Contributor activity</ButtonLink>}/>
+    <form action={route.insights(workspace.slug)} className="mt-6 flex items-center gap-2">
+      <select key={selected?.id} aria-label="Project" className="field min-w-0 max-w-xs" name="project" defaultValue={selected?.id}>
+        <option value="">All projects</option>
+        {repositories.map(repo=><option key={repo.id} value={repo.id}>{repo.fullName}</option>)}
+      </select>
+      <button className="shrink-0 min-h-10 rounded-sm border border-rule bg-paper px-4 text-sm">Apply</button>
+    </form>
+    <p className="my-4 text-sm text-ink-muted">{reading.scanned.truncated?"Partial scan":"Scanned"} · {reading.scanned.openIssues} open issues and {reading.scanned.openPullRequests} open pull requests</p>
+    {repositories.length ? <ContributionFindings key={selected?.id} reading={reading}/> : <ButtonLink href={route.settings(workspace.slug)}>Connect a project</ButtonLink>}
+    {reading.limitations.length>0 && <details className="mt-6 text-sm text-ink-muted"><summary>About this scan ↓</summary>{reading.limitations.map(note=><p key={note} className="mt-2">{note}</p>)}</details>}
+  </>;
 }

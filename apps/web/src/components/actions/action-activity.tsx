@@ -62,7 +62,7 @@ export function ActionActivity({ userId }: { userId: string }) {
         <Icon name="sync" size={15} className={pending.length > 0 ? "animate-spin" : ""} />
         <span className="hidden sm:inline">Actions</span>
         {pending.length > 0 ? (
-          <span className="grid size-4 place-items-center rounded-full bg-amber-soft text-[10px] font-semibold text-amber">
+          <span className="grid size-4 place-items-center rounded-full bg-amber-soft text-xs font-semibold text-amber">
             {pending.length}
           </span>
         ) : null}

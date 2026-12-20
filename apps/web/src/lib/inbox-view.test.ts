@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import InboxError from "../app/(app)/[workspace]/inbox/error";
 import InboxLoading from "../app/(app)/[workspace]/inbox/loading";
+import { FocusedReview } from "../components/inbox/focused-review";
+import { InboxDetail } from "../components/inbox/inbox-detail";
 import { InboxItemRow } from "../components/inbox/inbox-item";
 import { EmptyInbox } from "../components/inbox/inbox-client";
 import type { InboxItem } from "./api/types";
@@ -72,6 +74,7 @@ describe("inbox view states", () => {
   it("renders a populated actionable row with one next step and a quiet menu", () => {
     const html = row(item());
 
+    assert.match(html, /aria-haspopup="dialog"/);
     assert.match(html, /Issue #118/);
     assert.match(html, /Rate limit resets on reconnect/);
     assert.match(html, /peerflow\/core/);
@@ -79,6 +82,29 @@ describe("inbox view states", () => {
     assert.match(html, /Review security issue on GitHub/);
     assert.match(html, /More actions for issue 118/);
     assert.match(html, /Defer until tomorrow/);
+  });
+
+  it("keeps failed personal actions inside the named modal with a labelled note", () => {
+    const html = renderToStaticMarkup(
+      createElement(InboxDetail, {
+        item: item(),
+        organizationId: "org",
+        workspaceSlug: "peerflow",
+        capabilities: undefined,
+        busy: false,
+        error: "Unable to defer",
+        onClose: noop,
+        onDefer: noop,
+        onDismiss: noop,
+        onRestore: noop
+      })
+    );
+    assert.match(html, /<dialog aria-labelledby="inbox-detail-issue-118"/);
+    assert.match(html, /id="inbox-detail-issue-118"/);
+    assert.match(html, /aria-label="Close detail panel"/);
+    assert.match(html, /role="alert"[^>]*>Unable to defer/);
+    assert.match(html, /for="dismiss-reason-issue-118"/);
+    assert.match(html, /id="dismiss-reason-issue-118"/);
   });
 
   it("renders quiet contextual signals without turning them into badges", () => {
@@ -183,15 +209,76 @@ describe("inbox view states", () => {
     assert.match(deferred, /Nothing deferred/);
   });
 
+  it("keeps inventory, synchronization and end-of-page messages distinct", () => {
+    const props = {
+      state: "active" as const,
+      hasFilters: false,
+      slug: "peerflow",
+      repositoryName: null
+    };
+    const disconnected = renderToStaticMarkup(
+      createElement(EmptyInbox, { ...props, noRepositories: true })
+    );
+    assert.match(disconnected, /No repositories connected/);
+    assert.match(disconnected, /href="\/peerflow\/settings"/);
+    const syncing = renderToStaticMarkup(
+      createElement(EmptyInbox, { ...props, syncing: true, hasFilters: true })
+    );
+    assert.match(syncing, /Repository sync in progress/);
+    assert.doesNotMatch(syncing, /No items match/);
+    const end = renderToStaticMarkup(
+      createElement(EmptyInbox, { ...props, startHref: "/peerflow/inbox?kind=pull" })
+    );
+    assert.match(end, /No more items/);
+    assert.match(end, /href="\/peerflow\/inbox\?kind=pull"/);
+  });
+
   it("renders loading and error states", () => {
     const loading = renderToStaticMarkup(createElement(InboxLoading));
     assert.match(loading, /aria-busy="true"/);
+    assert.match(loading, /role="status"/);
     assert.match(loading, /Loading inbox/);
 
     const error = renderToStaticMarkup(
-      createElement(InboxError, { error: new Error("failed"), reset: noop })
+      createElement(InboxError, { error: new Error("failed"), retry: noop })
     );
     assert.match(error, /The inbox could not be read/);
+    assert.match(error, /role="alert"/);
     assert.match(error, /Try again/);
   });
+});
+
+it("does not announce a clear queue with incomplete coverage", () => {
+  const html = renderToStaticMarkup(createElement(EmptyInbox, {
+    state: "active", slug: "orbit", incomplete: true, hasFilters: false, repositoryName: null
+  }));
+  assert.match(html, /available data/);
+  assert.doesNotMatch(html, /Nothing needs you/);
+});
+
+it("does not confuse a missing connection with a clear queue", () => {
+  const html = renderToStaticMarkup(createElement(EmptyInbox, {
+    state: "active", slug: "orbit", incomplete: true, noRepositories: true, hasFilters: false, repositoryName: null
+  }));
+  assert.match(html, /No repositories connected/);
+  assert.match(html, /orbit\/settings/);
+  assert.doesNotMatch(html, /Nothing needs you/);
+});
+
+it("keeps GitHub handoff separate from decisions and limits completion to the review", () => {
+  const noop = () => undefined;
+  const props = {
+    total: 2, busy: false, onNext: noop, onExit: noop, onInspect: noop,
+    onDefer: noop, onDismiss: noop
+  };
+  const first = renderToStaticMarkup(createElement(FocusedReview, { ...props, position: 0, item: item() }));
+  assert.match(first, /Item 1 of 2/);
+  assert.match(first, /href="https:\/\/github.com\/peerflow\/core\/issues\/118" target="_blank"/);
+  assert.match(first, /View evidence/);
+  const missing = renderToStaticMarkup(createElement(FocusedReview, { ...props, position: 1 }));
+  assert.match(missing, /left the current view/);
+  assert.match(missing, /Next item/);
+  const end = renderToStaticMarkup(createElement(FocusedReview, { ...props, position: 2 }));
+  assert.match(end, /End of this review/);
+  assert.doesNotMatch(end, /Nothing needs you|Open in GitHub|Dismiss/);
 });

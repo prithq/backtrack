@@ -44,21 +44,10 @@ function HealthCell({ view }: { view: RepositoryView }) {
 
   const score = view.health.score;
   const label = view.health.label ?? "Unknown";
-  const tone = score >= 80 ? "bg-green" : score >= 60 ? "bg-green" : score >= 40 ? "bg-amber" : "bg-rust";
-
-  return (
-    <div className="flex items-center justify-end gap-2 sm:justify-start">
-      <span className="w-6 text-right text-xs font-medium text-ink tabular">{score}</span>
-      <span
-        className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-paper-inset sm:block"
-        role="img"
-        aria-label={`Health ${score} of 100, ${label}`}
-      >
-        <span className={`block h-full rounded-full ${tone}`} style={{ width: `${score}%` }} />
-      </span>
-      <span className="hidden w-[58px] text-2xs text-ink-muted lg:block">{label}</span>
-    </div>
-  );
+  return <div className="text-right text-sm sm:text-left">
+    <span className="font-semibold">{score} / 100</span>
+    <span className="block text-xs text-ink-muted">{view.warnings.length ? "Check coverage" : label}</span>
+  </div>;
 }
 
 export function PortfolioList({
@@ -77,8 +66,8 @@ export function PortfolioList({
   }
 
   return (
-    <div>
-      <div className="hidden border-b border-rule pb-2 text-2xs font-medium text-ink-muted sm:grid sm:grid-cols-[minmax(0,2.4fr)_140px_70px_70px_120px] sm:gap-4">
+    <div className="rounded-lg border border-rule bg-paper">
+      <div className="hidden border-b border-rule px-4 py-3 text-2xs font-medium text-ink-muted sm:grid sm:grid-cols-[minmax(0,2.4fr)_140px_70px_70px_120px] sm:gap-4">
         <span>Repository</span>
         <span>Health</span>
         <span className="text-right">Issues</span>
@@ -93,15 +82,12 @@ export function PortfolioList({
             <li key={repository.id} className="border-b border-rule last:border-b-0">
               <Link
                 href={route.repository(workspaceSlug, repository.name)}
-                className="row-link group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3.5 pl-3 pr-2 sm:grid-cols-[minmax(0,2.4fr)_140px_70px_70px_120px]"
+                className="row-link group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-4 sm:grid-cols-[minmax(0,2.4fr)_140px_70px_70px_120px]"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-sm font-semibold text-ink decoration-rule-strong underline-offset-2 group-hover:text-blue group-hover:underline">
-                      {repository.name}
-                    </span>
-                    <span className="font-mono text-2xs text-ink-muted">
-                      {repository.ownerLogin}
+                    <span className="text-base font-semibold text-ink decoration-rule-strong underline-offset-2 group-hover:text-blue group-hover:underline">
+                      {repository.fullName}
                     </span>
                     {repository.isPrivate ? (
                       <Tag>
@@ -115,9 +101,6 @@ export function PortfolioList({
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 truncate font-mono text-2xs text-ink-muted">
-                    {repository.fullName}
-                  </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden">
                     <StateLabel view={view} />
                     <span className="text-2xs text-ink-muted">

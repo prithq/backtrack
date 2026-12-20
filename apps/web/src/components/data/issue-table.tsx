@@ -188,7 +188,7 @@ export function IssueTable({
 
   return (
     <>
-      {actionContext ? (
+      {actionContext && selectedCount > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-sm border border-rule bg-paper-sunk px-3 py-2">
           <span className="text-2xs font-medium text-ink">
             {selectedCount} selected
@@ -242,7 +242,7 @@ export function IssueTable({
       ) : null}
 
       <div className="min-w-0 overflow-x-auto">
-        <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+        <table className="triage-table w-full min-w-[760px] border-collapse text-left text-xs">
           <caption className="sr-only">
             Issues with state, labels, assignee, and last update.
           </caption>
@@ -297,7 +297,7 @@ export function IssueTable({
                         href={issue.htmlUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-medium text-ink underline-offset-2 hover:text-blue hover:underline"
+                        className="text-sm font-medium text-ink underline-offset-2 hover:text-blue hover:underline"
                       >
                         {issue.title}
                       </a>
@@ -313,7 +313,7 @@ export function IssueTable({
                     {issue.labels.slice(0, 3).map((entry) => (
                       <span
                         key={entry.label.name}
-                        className="inline-flex items-center gap-1 rounded-full border border-rule bg-paper-sunk px-1.5 py-0.5 text-[10px] text-ink-muted"
+                        className="inline-flex items-center gap-1 rounded-full border border-rule bg-paper-sunk px-1.5 py-0.5 text-xs text-ink-muted"
                       >
                         {entry.label.color ? (
                           <span
@@ -326,7 +326,7 @@ export function IssueTable({
                       </span>
                     ))}
                     {issue.labels.length > 3 ? (
-                      <span className="text-[10px] text-ink-muted">
+                      <span className="text-xs text-ink-muted">
                         +{issue.labels.length - 3}
                       </span>
                     ) : null}

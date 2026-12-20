@@ -4,10 +4,9 @@ import { notFound } from "next/navigation";
 import { FilterBar, FilterField } from "@/components/data/filter-bar";
 import { Pagination } from "@/components/data/pagination";
 import { PullTable } from "@/components/data/pull-table";
-import { MetaItem, PageHeader } from "@/components/shell/page-header";
+import { PageHeader } from "@/components/shell/page-header";
 import { Tabs } from "@/components/shell/tabs";
 import { SavedViewsBar } from "@/components/views/saved-views-bar";
-import { ButtonLink } from "@/components/ui/button";
 import {
   findRepositoryByName,
   getActionCapabilities,
@@ -90,18 +89,12 @@ export default async function RepositoryPullsPage({
       <PageHeader
         breadcrumbs={[
           { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Repositories", href: route.repositories(workspace.slug) },
+          { label: "Projects", href: route.repositories(workspace.slug) },
           { label: repository.name, href: route.repository(workspace.slug, repository.name) },
           { label: "Pull requests" }
         ]}
-        title="Pull requests"
-        description={`Review load for ${repository.fullName}. Draft state and review activity are shown, not inferred.`}
-        meta={<MetaItem>{page.total} matching pull requests</MetaItem>}
-        actions={
-          <ButtonLink href={route.repository(workspace.slug, repository.name)} variant="secondary">
-            Repository overview
-          </ButtonLink>
-        }
+        title={repository.fullName}
+        description={`${page.total} matching pull requests`}
       >
         <div className="mt-6">
           <Tabs

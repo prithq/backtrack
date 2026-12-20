@@ -98,7 +98,7 @@ export function RepositoryAccess({
       ) : null}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+        <table className="access-table w-full min-w-[720px] border-collapse text-left text-xs">
           <caption className="sr-only">
             Repository activation and synchronization controls.
           </caption>
@@ -148,7 +148,7 @@ export function RepositoryAccess({
                         type="button"
                         disabled={!canManage || pending}
                         onClick={() => toggle(repository)}
-                        className="inline-flex h-7 items-center rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
+                        className="inline-flex min-h-10 items-center rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
                       >
                         {repository.isActive ? "Pause" : "Activate"}
                       </button>
@@ -160,7 +160,7 @@ export function RepositoryAccess({
                           repository.availability === "REMOVED"
                         }
                         onClick={() => sync(repository)}
-                        className="inline-flex h-7 items-center gap-1 rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
+                        className="inline-flex min-h-10 items-center gap-1 rounded-sm border border-rule bg-paper px-2 text-2xs text-ink-soft hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
                       >
                         <Icon name="sync" size={12} />
                         {pending ? "Working…" : "Sync"}

@@ -1,15 +1,10 @@
 "use client";
 
+import { useDisclosureMenu, closeMenu } from "@/components/ui/use-disclosure-menu";
 import { Icon } from "@/components/icons";
 import type { InboxItem } from "@/lib/api/types";
 import { formatShortDate } from "@/lib/dates";
-import { severityLabel } from "@/lib/inbox";
 
-const dotTone: Record<InboxItem["severity"], string> = {
-  now: "bg-amber",
-  soon: "bg-ink-muted",
-  watch: "bg-rule-strong"
-};
 
 export function InboxItemRow({
   item,
@@ -26,8 +21,9 @@ export function InboxItemRow({
   onDismiss: () => void;
   onRestore: () => void;
 }) {
-  const closeMenu = (event: React.MouseEvent<HTMLElement>) => {
-    event.currentTarget.closest("details")?.removeAttribute("open");
+  const { menuProps } = useDisclosureMenu();
+  const closeRowMenu = (event: React.MouseEvent<HTMLElement>) => {
+    closeMenu(event.currentTarget.closest("details"));
   };
 
   // When the context-aware reading knows who is waiting, let that lead the row.
@@ -61,33 +57,24 @@ export function InboxItemRow({
 
   return (
     <li className="group relative border-b border-rule last:border-b-0">
-      <div className="flex items-start gap-3 py-4 pl-1 pr-1 transition-colors group-hover:bg-paper-sunk/45 sm:gap-4 sm:pl-2">
-        <span
-          className={`mt-2 size-1.5 shrink-0 rounded-full ${dotTone[item.severity]}`}
-          aria-hidden="true"
-        />
-
+      <div className="flex items-start gap-2 py-4 px-3 transition-colors group-hover:bg-paper-sunk/45 sm:gap-3 sm:px-5">
+        <Icon name={item.kind === "pull" ? "pulls" : "issues"} size={19} className="mt-1 shrink-0 text-ink-soft"/>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-mono text-2xs text-ink-muted">
+            <span className="sr-only">
               {item.kind === "pull" ? "PR" : "Issue"} #{item.number}
             </span>
             <button
               type="button"
+              aria-haspopup="dialog"
               onClick={onOpen}
-              className="max-w-full rounded-xs text-left text-[15px] font-medium leading-6 text-ink decoration-rule-strong underline-offset-2 hover:underline focus-visible:underline"
+              className="max-w-full rounded-xs text-left text-base font-semibold leading-6 text-ink decoration-rule-strong underline-offset-2 hover:underline focus-visible:underline"
             >
               {item.title}
             </button>
           </div>
 
           <p className="mt-1 text-xs leading-5 text-ink-soft">
-            <span className={item.severity === "now" ? "font-medium text-amber" : ""}>
-              {severityLabel(item.severity)}
-            </span>
-            <span className="text-ink-faint" aria-hidden="true">
-              {" · "}
-            </span>
             <span className="font-mono text-2xs text-ink-muted">{item.repository.fullName}</span>
             <span className="text-ink-faint" aria-hidden="true">
               {" · "}
@@ -106,7 +93,7 @@ export function InboxItemRow({
           </p>
 
           {otherSignals.length > 0 ? (
-            <p className="mt-0.5 text-2xs leading-5 text-ink-muted">
+            <p className="sr-only">
               {otherSignals.map((signal, index) => (
                 <span key={signal.kind}>
                   {index > 0 ? (
@@ -128,7 +115,7 @@ export function InboxItemRow({
                 href={item.suggestedAction.href}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-7 items-center gap-1 rounded-sm border border-rule bg-paper px-1.5 text-2xs font-medium text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk hover:text-ink sm:px-2"
+                className="inline-flex min-h-9 items-center gap-1 rounded-sm border border-rule bg-paper px-1.5 text-2xs font-medium text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk hover:text-ink sm:px-2"
               >
                 <span className="hidden sm:inline">{item.kind === "pull" ? "Review" : "Open"}</span>
                 <span className="sm:hidden">
@@ -145,15 +132,18 @@ export function InboxItemRow({
               type="button"
               onClick={onRestore}
               disabled={busy}
-              className="inline-flex h-7 items-center rounded-sm border border-rule bg-paper px-2 text-2xs font-medium text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
+              className="inline-flex min-h-9 items-center rounded-sm border border-rule bg-paper px-2 text-2xs font-medium text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk disabled:opacity-50"
             >
               Restore
             </button>
           )}
 
-          <details className="relative">
+          <details
+            {...menuProps}
+            className="relative"
+          >
             <summary
-              className="grid size-7 place-items-center rounded-sm text-ink-muted transition-colors hover:bg-paper-inset hover:text-ink"
+              className="grid size-9 place-items-center rounded-sm text-ink-muted transition-colors hover:bg-paper-inset hover:text-ink"
               aria-label={`More actions for ${item.kind} ${item.number}`}
             >
               <Icon name="more" size={15} />
@@ -164,7 +154,7 @@ export function InboxItemRow({
                 type="button"
                 className="menu-item"
                 onClick={(event) => {
-                  closeMenu(event);
+                  closeRowMenu(event);
                   onOpen();
                 }}
               >
@@ -178,7 +168,7 @@ export function InboxItemRow({
                     className="menu-item"
                     disabled={busy}
                     onClick={(event) => {
-                      closeMenu(event);
+                      closeRowMenu(event);
                       onDefer("tomorrow");
                     }}
                   >
@@ -190,7 +180,7 @@ export function InboxItemRow({
                     className="menu-item"
                     disabled={busy}
                     onClick={(event) => {
-                      closeMenu(event);
+                      closeRowMenu(event);
                       onDefer("next_week");
                     }}
                   >
@@ -202,7 +192,7 @@ export function InboxItemRow({
                     className="menu-item"
                     disabled={busy}
                     onClick={(event) => {
-                      closeMenu(event);
+                      closeRowMenu(event);
                       onDismiss();
                     }}
                   >
@@ -216,7 +206,7 @@ export function InboxItemRow({
                   className="menu-item"
                   disabled={busy}
                   onClick={(event) => {
-                    closeMenu(event);
+                    closeRowMenu(event);
                     onRestore();
                   }}
                 >
@@ -229,7 +219,7 @@ export function InboxItemRow({
                 target="_blank"
                 rel="noreferrer"
                 className="menu-item"
-                onClick={closeMenu}
+                onClick={closeRowMenu}
               >
                 <Icon name="external" size={13} className="text-ink-muted" />
                 Open on GitHub

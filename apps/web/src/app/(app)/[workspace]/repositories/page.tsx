@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 
 import { PortfolioList } from "@/components/repository/portfolio-list";
@@ -10,7 +11,7 @@ import { resolveWorkspace } from "@/lib/workspace";
 
 type Params = { workspace: string };
 
-export const metadata: Metadata = { title: "Repositories" };
+export const metadata: Metadata = { title: "Projects" };
 
 export default async function RepositoriesPage({ params }: { params: Promise<Params> }) {
   const { workspace: slug } = await params;
@@ -23,14 +24,9 @@ export default async function RepositoriesPage({ params }: { params: Promise<Par
       <PageHeader
         breadcrumbs={[
           { label: workspace.name, href: route.workspace(workspace.slug) },
-          { label: "Repositories" }
+          { label: "Projects" }
         ]}
-        title="Repositories"
-        description={
-          inventory.repositories.length === 0
-            ? "No repositories are connected to this workspace yet."
-            : "Every repository the GitHub App can see, including the ones that are paused or have never synchronized."
-        }
+        title="Projects"
         meta={
           <MetaItem>
             {inventory.repositories.length}{" "}
@@ -39,9 +35,11 @@ export default async function RepositoriesPage({ params }: { params: Promise<Par
           </MetaItem>
         }
         actions={
-          <ButtonLink href={route.settings(workspace.slug)} variant="secondary">
-            Manage access
-          </ButtonLink>
+          <>
+            <ButtonLink href={route.issues(slug)}>Issue triage</ButtonLink>
+            <ButtonLink href={route.pulls(slug)}>Pull requests</ButtonLink>
+            <ButtonLink href={route.settings(slug)}>Manage sync</ButtonLink>
+          </>
         }
       />
 
@@ -61,6 +59,11 @@ export default async function RepositoriesPage({ params }: { params: Promise<Par
       ) : (
         <div className="mt-8">
           <PortfolioList repositories={inventory.views} workspaceSlug={workspace.slug} />
+          <div className="mt-5 flex flex-wrap gap-5 text-sm underline underline-offset-4">
+            <Link href={route.comparison(slug)}>Compare projects</Link>
+            <Link href={route.contributors(slug)}>All contributors</Link>
+            <Link href={route.overview(slug)}>Workspace overview</Link>
+          </div>
         </div>
       )}
     </>

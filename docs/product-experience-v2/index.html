@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backtrack · Production V2 review</title>
+<style>
+body{margin:auto;padding:4vw;max-width:1480px;background:#fafafa;color:#171717;font:16px/1.5 system-ui}
+a{color:inherit;text-underline-offset:4px}nav{display:flex;gap:.5rem 1.2rem;flex-wrap:wrap}
+section{padding-top:1rem;margin-top:2rem;border-top:1px solid #ddd}div{display:grid;grid-template-columns:3fr 1fr;gap:2vw}
+img{height:auto;width:100%;display:block;margin-top:.6rem;border:1px solid #ddd}footer{margin-top:1rem}
+@media(max-width:740px){div{grid-template-columns:1fr;gap:1rem}}
+</style>
+<main id="top"><h1>Backtrack · Production V2</h1>
+<p>Chromium captures of the local production build using synthetic records. Select an image for full resolution.</p>
+<nav><a href="#today">Today</a>
+<a href="#review">Focused review</a>
+<a href="#filter">Queue filters</a>
+<a href="#filtered">Filtered queue</a>
+<a href="#nested">Triage from the detail drawer</a>
+<a href="#deferred">Deferred</a>
+<a href="#dismissed">Dismissed</a>
+<a href="#projects">Project directory</a>
+<a href="#project">Project overview</a>
+<a href="#health">Health history</a>
+<a href="#issues">Issue triage</a>
+<a href="#bulk">Selection</a>
+<a href="#bulk-preview">Eligibility preview</a>
+<a href="#pulls">Pull requests</a>
+<a href="#contributors">Project contributors</a>
+<a href="#views">Saved views</a>
+<a href="#cross">Workspace issues</a>
+<a href="#compare">Project comparison</a>
+<a href="#contributions">Contribution evidence</a>
+<a href="#autopilot">Shadow results</a>
+<a href="#activity">Maintenance actions</a>
+<a href="#undo">Reversal eligibility</a>
+<a href="#audit">Execution record</a>
+<a href="#github">GitHub events</a>
+<a href="#notifications">Notifications</a>
+<a href="#settings">Settings</a>
+<a href="#menu">Mobile navigation</a>
+<a href="#signin">Sign in</a>
+<a href="#onboard">Workspace creation</a>
+<a href="#connect">Connection settings</a>
+<a href="#setup">No connection</a>
+<a href="#sync">Pending synchronization</a>
+<a href="#partial">Incomplete coverage</a>
+<a href="#empty">Empty reading</a>
+<a href="#loading">Loading</a>
+<a href="#error">Failed request</a>
+<a href="#long">Long titles</a>
+<a href="#longProject">Long project name</a>
+<a href="#stressSettings">Long names in Settings</a>
+</nav>
+<section id="today"><h2>Today</h2><div>
+<a href="screens/today-1440.png">1440px<img loading="lazy" alt="Today at 1440 pixels" src="screens/today-1440.png" width="1440" height="1086"></a>
+<a href="screens/today-390.png">390px<img loading="lazy" alt="Today at 390 pixels" src="screens/today-390.png" width="390" height="1838"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="review"><h2>Focused review</h2><div>
+<a href="screens/review-1440.png">1440px<img loading="lazy" alt="Focused review at 1440 pixels" src="screens/review-1440.png" width="1440" height="950"></a>
+<a href="screens/review-390.png">390px<img loading="lazy" alt="Focused review at 390 pixels" src="screens/review-390.png" width="390" height="849"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="filter"><h2>Queue filters</h2><div>
+<a href="screens/filter-1440.png">1440px<img loading="lazy" alt="Queue filters at 1440 pixels" src="screens/filter-1440.png" width="1440" height="1086"></a>
+<a href="screens/filter-390.png">390px<img loading="lazy" alt="Queue filters at 390 pixels" src="screens/filter-390.png" width="390" height="1838"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="filtered"><h2>Filtered queue</h2><div>
+<a href="screens/filtered-390.png">390px<img loading="lazy" alt="Filtered queue at 390 pixels" src="screens/filtered-390.png" width="390" height="1419"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="nested"><h2>Triage from the detail drawer</h2><div>
+<a href="screens/nested-390.png">390px<img loading="lazy" alt="Triage from the detail drawer at 390 pixels" src="screens/nested-390.png" width="390" height="1838"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="deferred"><h2>Deferred</h2><div>
+<a href="screens/deferred-390.png">390px<img loading="lazy" alt="Deferred at 390 pixels" src="screens/deferred-390.png" width="390" height="1215"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="dismissed"><h2>Dismissed</h2><div>
+<a href="screens/dismissed-390.png">390px<img loading="lazy" alt="Dismissed at 390 pixels" src="screens/dismissed-390.png" width="390" height="1219"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="projects"><h2>Project directory</h2><div>
+<a href="screens/projects-1440.png">1440px<img loading="lazy" alt="Project directory at 1440 pixels" src="screens/projects-1440.png" width="1440" height="950"></a>
+<a href="screens/projects-390.png">390px<img loading="lazy" alt="Project directory at 390 pixels" src="screens/projects-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="project"><h2>Project overview</h2><div>
+<a href="screens/project-1440.png">1440px<img loading="lazy" alt="Project overview at 1440 pixels" src="screens/project-1440.png" width="1440" height="2214"></a>
+<a href="screens/project-390.png">390px<img loading="lazy" alt="Project overview at 390 pixels" src="screens/project-390.png" width="390" height="3821"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="health"><h2>Health history</h2><div>
+<a href="screens/health-1440.png">1440px<img loading="lazy" alt="Health history at 1440 pixels" src="screens/health-1440.png" width="1440" height="2052"></a>
+<a href="screens/health-390.png">390px<img loading="lazy" alt="Health history at 390 pixels" src="screens/health-390.png" width="390" height="3348"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="issues"><h2>Issue triage</h2><div>
+<a href="screens/issues-1440.png">1440px<img loading="lazy" alt="Issue triage at 1440 pixels" src="screens/issues-1440.png" width="1440" height="950"></a>
+<a href="screens/issues-390.png">390px<img loading="lazy" alt="Issue triage at 390 pixels" src="screens/issues-390.png" width="390" height="1061"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="bulk"><h2>Selection</h2><div>
+<a href="screens/bulk-1440.png">1440px<img loading="lazy" alt="Selection at 1440 pixels" src="screens/bulk-1440.png" width="1440" height="950"></a>
+<a href="screens/bulk-390.png">390px<img loading="lazy" alt="Selection at 390 pixels" src="screens/bulk-390.png" width="390" height="1204"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="bulk-preview"><h2>Eligibility preview</h2><div>
+<a href="screens/bulk-preview-1440.png">1440px<img loading="lazy" alt="Eligibility preview at 1440 pixels" src="screens/bulk-preview-1440.png" width="1440" height="950"></a>
+<a href="screens/bulk-preview-390.png">390px<img loading="lazy" alt="Eligibility preview at 390 pixels" src="screens/bulk-preview-390.png" width="390" height="1204"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="pulls"><h2>Pull requests</h2><div>
+<a href="screens/pulls-1440.png">1440px<img loading="lazy" alt="Pull requests at 1440 pixels" src="screens/pulls-1440.png" width="1440" height="950"></a>
+<a href="screens/pulls-390.png">390px<img loading="lazy" alt="Pull requests at 390 pixels" src="screens/pulls-390.png" width="390" height="958"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="contributors"><h2>Project contributors</h2><div>
+<a href="screens/contributors-1440.png">1440px<img loading="lazy" alt="Project contributors at 1440 pixels" src="screens/contributors-1440.png" width="1440" height="1160"></a>
+<a href="screens/contributors-390.png">390px<img loading="lazy" alt="Project contributors at 390 pixels" src="screens/contributors-390.png" width="390" height="1428"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="views"><h2>Saved views</h2><div>
+<a href="screens/views-1440.png">1440px<img loading="lazy" alt="Saved views at 1440 pixels" src="screens/views-1440.png" width="1440" height="950"></a>
+<a href="screens/views-390.png">390px<img loading="lazy" alt="Saved views at 390 pixels" src="screens/views-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="cross"><h2>Workspace issues</h2><div>
+<a href="screens/cross-1440.png">1440px<img loading="lazy" alt="Workspace issues at 1440 pixels" src="screens/cross-1440.png" width="1440" height="950"></a>
+<a href="screens/cross-390.png">390px<img loading="lazy" alt="Workspace issues at 390 pixels" src="screens/cross-390.png" width="390" height="1264"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="compare"><h2>Project comparison</h2><div>
+<a href="screens/compare-1440.png">1440px<img loading="lazy" alt="Project comparison at 1440 pixels" src="screens/compare-1440.png" width="1440" height="1405"></a>
+<a href="screens/compare-390.png">390px<img loading="lazy" alt="Project comparison at 390 pixels" src="screens/compare-390.png" width="390" height="1874"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="contributions"><h2>Contribution evidence</h2><div>
+<a href="screens/contributions-1440.png">1440px<img loading="lazy" alt="Contribution evidence at 1440 pixels" src="screens/contributions-1440.png" width="1440" height="2605"></a>
+<a href="screens/contributions-390.png">390px<img loading="lazy" alt="Contribution evidence at 390 pixels" src="screens/contributions-390.png" width="390" height="3516"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="autopilot"><h2>Shadow results</h2><div>
+<a href="screens/autopilot-1440.png">1440px<img loading="lazy" alt="Shadow results at 1440 pixels" src="screens/autopilot-1440.png" width="1440" height="2284"></a>
+<a href="screens/autopilot-390.png">390px<img loading="lazy" alt="Shadow results at 390 pixels" src="screens/autopilot-390.png" width="390" height="2927"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="activity"><h2>Maintenance actions</h2><div>
+<a href="screens/activity-1440.png">1440px<img loading="lazy" alt="Maintenance actions at 1440 pixels" src="screens/activity-1440.png" width="1440" height="950"></a>
+<a href="screens/activity-390.png">390px<img loading="lazy" alt="Maintenance actions at 390 pixels" src="screens/activity-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="undo"><h2>Reversal eligibility</h2><div>
+<a href="screens/undo-390.png">390px<img loading="lazy" alt="Reversal eligibility at 390 pixels" src="screens/undo-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="audit"><h2>Execution record</h2><div>
+<a href="screens/audit-390.png">390px<img loading="lazy" alt="Execution record at 390 pixels" src="screens/audit-390.png" width="390" height="1231"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="github"><h2>GitHub events</h2><div>
+<a href="screens/github-1440.png">1440px<img loading="lazy" alt="GitHub events at 1440 pixels" src="screens/github-1440.png" width="1440" height="950"></a>
+<a href="screens/github-390.png">390px<img loading="lazy" alt="GitHub events at 390 pixels" src="screens/github-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="notifications"><h2>Notifications</h2><div>
+<a href="screens/notifications-1440.png">1440px<img loading="lazy" alt="Notifications at 1440 pixels" src="screens/notifications-1440.png" width="1440" height="950"></a>
+<a href="screens/notifications-390.png">390px<img loading="lazy" alt="Notifications at 390 pixels" src="screens/notifications-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="settings"><h2>Settings</h2><div>
+<a href="screens/settings-1440.png">1440px<img loading="lazy" alt="Settings at 1440 pixels" src="screens/settings-1440.png" width="1440" height="1577"></a>
+<a href="screens/settings-390.png">390px<img loading="lazy" alt="Settings at 390 pixels" src="screens/settings-390.png" width="390" height="2117"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="menu"><h2>Mobile navigation</h2><div>
+<a href="screens/menu-390.png">390px<img loading="lazy" alt="Mobile navigation at 390 pixels" src="screens/menu-390.png" width="390" height="1838"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="signin"><h2>Sign in</h2><div>
+<a href="screens/signin-1440.png">1440px<img loading="lazy" alt="Sign in at 1440 pixels" src="screens/signin-1440.png" width="1440" height="950"></a>
+<a href="screens/signin-390.png">390px<img loading="lazy" alt="Sign in at 390 pixels" src="screens/signin-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="onboard"><h2>Workspace creation</h2><div>
+<a href="screens/onboard-1440.png">1440px<img loading="lazy" alt="Workspace creation at 1440 pixels" src="screens/onboard-1440.png" width="1440" height="950"></a>
+<a href="screens/onboard-390.png">390px<img loading="lazy" alt="Workspace creation at 390 pixels" src="screens/onboard-390.png" width="390" height="896"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="connect"><h2>Connection settings</h2><div>
+<a href="screens/connect-1440.png">1440px<img loading="lazy" alt="Connection settings at 1440 pixels" src="screens/connect-1440.png" width="1440" height="1486"></a>
+<a href="screens/connect-390.png">390px<img loading="lazy" alt="Connection settings at 390 pixels" src="screens/connect-390.png" width="390" height="2001"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="setup"><h2>No connection</h2><div>
+<a href="screens/setup-1440.png">1440px<img loading="lazy" alt="No connection at 1440 pixels" src="screens/setup-1440.png" width="1440" height="950"></a>
+<a href="screens/setup-390.png">390px<img loading="lazy" alt="No connection at 390 pixels" src="screens/setup-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="sync"><h2>Pending synchronization</h2><div>
+<a href="screens/sync-1440.png">1440px<img loading="lazy" alt="Pending synchronization at 1440 pixels" src="screens/sync-1440.png" width="1440" height="950"></a>
+<a href="screens/sync-390.png">390px<img loading="lazy" alt="Pending synchronization at 390 pixels" src="screens/sync-390.png" width="390" height="1002"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="partial"><h2>Incomplete coverage</h2><div>
+<a href="screens/partial-1440.png">1440px<img loading="lazy" alt="Incomplete coverage at 1440 pixels" src="screens/partial-1440.png" width="1440" height="950"></a>
+<a href="screens/partial-390.png">390px<img loading="lazy" alt="Incomplete coverage at 390 pixels" src="screens/partial-390.png" width="390" height="1078"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="empty"><h2>Empty reading</h2><div>
+<a href="screens/empty-1440.png">1440px<img loading="lazy" alt="Empty reading at 1440 pixels" src="screens/empty-1440.png" width="1440" height="950"></a>
+<a href="screens/empty-390.png">390px<img loading="lazy" alt="Empty reading at 390 pixels" src="screens/empty-390.png" width="390" height="1002"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="loading"><h2>Loading</h2><div>
+<a href="screens/loading-390.png">390px<img loading="lazy" alt="Loading at 390 pixels" src="screens/loading-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="error"><h2>Failed request</h2><div>
+<a href="screens/error-1440.png">1440px<img loading="lazy" alt="Failed request at 1440 pixels" src="screens/error-1440.png" width="1440" height="950"></a>
+<a href="screens/error-390.png">390px<img loading="lazy" alt="Failed request at 390 pixels" src="screens/error-390.png" width="390" height="844"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="long"><h2>Long titles</h2><div>
+<a href="screens/long-1440.png">1440px<img loading="lazy" alt="Long titles at 1440 pixels" src="screens/long-1440.png" width="1440" height="1119"></a>
+<a href="screens/long-390.png">390px<img loading="lazy" alt="Long titles at 390 pixels" src="screens/long-390.png" width="390" height="2231"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="longProject"><h2>Long project name</h2><div>
+<a href="screens/longProject-1440.png">1440px<img loading="lazy" alt="Long project name at 1440 pixels" src="screens/longProject-1440.png" width="1440" height="2403"></a>
+<a href="screens/longProject-390.png">390px<img loading="lazy" alt="Long project name at 390 pixels" src="screens/longProject-390.png" width="390" height="4388"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+<section id="stressSettings"><h2>Long names in Settings</h2><div>
+<a href="screens/stressSettings-1440.png">1440px<img loading="lazy" alt="Long names in Settings at 1440 pixels" src="screens/stressSettings-1440.png" width="1440" height="1447"></a>
+<a href="screens/stressSettings-390.png">390px<img loading="lazy" alt="Long names in Settings at 390 pixels" src="screens/stressSettings-390.png" width="390" height="1918"></a>
+</div><footer><a href="#top">Back to index</a></footer></section>
+</main></html>

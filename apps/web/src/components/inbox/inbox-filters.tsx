@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 
+import { useDisclosureMenu, closeMenu } from "@/components/ui/use-disclosure-menu";
 import { Icon } from "@/components/icons";
 import type { InboxSummary, InboxWorkflowState } from "@/lib/api/types";
 import { inboxHref, viewLabel, type InboxFilterState } from "@/lib/inbox";
@@ -24,7 +24,7 @@ export function InboxViewTabs({
   ];
 
   return (
-    <nav aria-label="Inbox views" className="flex items-center gap-5">
+    <nav aria-label="Inbox views" className="flex flex-wrap items-center gap-x-3 sm:gap-x-5">
       {views.map((view) => {
         const current = filters.state === view.state;
         return (
@@ -61,34 +61,10 @@ export function InboxFilters({
   repositories: { id: string; fullName: string; isActive: boolean }[];
 }) {
   const router = useRouter();
-  const detailsRef = useRef<HTMLDetailsElement>(null);
-  const [open, setOpen] = useState(false);
+  const { menuProps } = useDisclosureMenu();
   const activeCount = [filters.kind, filters.severity, filters.repositoryId].filter(
     Boolean
   ).length;
-
-  useEffect(() => {
-    if (!open) return;
-
-    const close = (event: MouseEvent) => {
-      if (!detailsRef.current?.contains(event.target as Node)) {
-        detailsRef.current?.removeAttribute("open");
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        detailsRef.current?.removeAttribute("open");
-        detailsRef.current?.querySelector("summary")?.focus();
-      }
-    };
-
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   const apply = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,7 +74,7 @@ export function InboxFilters({
       return typeof entry === "string" && entry.length > 0 ? entry : undefined;
     };
 
-    detailsRef.current?.removeAttribute("open");
+    closeMenu(event.currentTarget.closest("details"));
     router.push(
       inboxHref(slug, {
         state: filters.state,
@@ -111,15 +87,14 @@ export function InboxFilters({
 
   return (
     <details
-      ref={detailsRef}
+      {...menuProps}
       className="group relative"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-rule bg-paper px-2.5 text-xs text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk">
+      <summary className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-rule bg-paper px-2.5 text-xs text-ink-soft transition-colors hover:border-rule-strong hover:bg-paper-sunk">
         <Icon name="filter" size={13} className="text-ink-muted" />
         Filter
         {activeCount > 0 ? (
-          <span className="grid size-4 place-items-center rounded-full bg-ink text-[10px] font-medium text-paper">
+          <span className="grid size-5 place-items-center rounded-full bg-ink text-xs font-medium text-paper">
             {activeCount}
           </span>
         ) : null}
@@ -127,7 +102,7 @@ export function InboxFilters({
 
       <form
         onSubmit={apply}
-        className="menu-panel right-0 w-[min(88vw,300px)] p-3"
+        className="menu-panel left-0 w-[min(88vw,300px)] max-h-[65dvh] overflow-y-auto p-3"
         aria-label="Filter the inbox"
       >
         <div className="space-y-3">
