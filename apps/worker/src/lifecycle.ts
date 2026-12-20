@@ -67,7 +67,11 @@ const createWorker = (queueName: string, concurrency: number): Worker => {
     async (job) => {
       if (queueName === QUEUE_NAMES.analysis) {
         if (job.name !== JOB_NAMES.analyze) throw new Error("Invalid analysis job");
-        await processAnalysis(parseJobPayload(JOB_NAMES.analyze, job.data));
+        // Provider retries get fresh outbox jobs. A BullMQ retry here
+        // follows a processor error and may already have spent the reservation.
+        await processAnalysis(parseJobPayload(JOB_NAMES.analyze, job.data), {
+          transportRetry: job.attemptsMade > 0
+        });
         return;
       }
       const processor = processors[job.name];

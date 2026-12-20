@@ -107,13 +107,13 @@ integration("synthetic analysis", () => {
     const a = await ai.requestSynthetic(fixture, 1, "generate");
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const pending = ai.processAnalysis({ analysisId: a.id, attempt: 1 }, {
+    const pending = ai.processAnalysis({ analysisId: a.id, attempt: 1 }, { provider: {
       ...sdk.fake, async invoke(request, signal) {
         entered.resolve();
         await release.promise;
         return { ...await sdk.fake.invoke(request, signal), usage: { input: 8, output: 4 } };
       }
-    });
+    }});
     await entered.promise;
     const b = await ai.requestSynthetic(fixture, 2, "generate");
     release.resolve();
@@ -128,17 +128,52 @@ integration("synthetic analysis", () => {
     assert.equal((await get(b.id)).status, "CANCELLED");
   });
 
+  it("cancels a running call without losing the reservation", async () => {
+    const a = await ai.requestSynthetic(fixture, 1, "generate");
+    const entered = Promise.withResolvers<void>();
+    const pending = ai.processAnalysis({ analysisId: a.id, attempt: 1 }, { provider: {
+      ...sdk.fake, async invoke(request, signal) {
+        entered.resolve();
+        await delay(2000, null, { signal });
+        return sdk.fake.invoke(request, signal);
+      }
+    }});
+    await entered.promise;
+    await ai.cancelSynthetic(fixture, a.id);
+    await pending;
+    assert.equal((await get(a.id)).status, "CANCELLED");
+    const usage = await db.analysisUsage.findFirstOrThrow({ where: { analysisId: a.id } });
+    assert.equal(usage.outcome, "cancelled");
+    assert.ok(usage.chargedTokens > 0);
+  });
+
+  it("keeps unknown spend when transport retries an interrupted settlement", async () => {
+    const a = await ai.requestSynthetic(fixture, 1, "generate");
+    const payload = { analysisId: a.id, attempt: 1 };
+    await run(a.id);
+    // Recreate the committed reservation before settlement.
+    await db.analysis.update({ where: { id: a.id }, data: {
+      status: "RUNNING", completedAt: null, finding: (await import("@backtrack/database")).Prisma.DbNull
+    } });
+    await db.analysisUsage.updateMany({ where: { analysisId: a.id }, data: { outcome: "reserved" } });
+    await ai.processAnalysis(payload, { transportRetry: true });
+    assert.equal((await get(a.id)).failure, "unknown");
+    const usage = await db.analysisUsage.findMany({ where: { analysisId: a.id } });
+    assert.equal(usage.length, 1);
+    assert.equal(usage[0].outcome, "unknown");
+  });
+
   it("bounds transient retries and records malformed provider usage", async () => {
     const a = await ai.requestSynthetic(fixture, 1, "generate");
     const provider = { ...sdk.fake, async invoke() { throw new sdk.Failure("transient"); } };
     for (const attempt of [1, 1, 2, 3])
-      await ai.processAnalysis({ analysisId: a.id, attempt }, provider);
+      await ai.processAnalysis({ analysisId: a.id, attempt }, { provider });
     assert.equal((await get(a.id)).attempts, 2);
     assert.equal((await get(a.id)).status, "FAILED");
     const b = await ai.requestSynthetic(fixture, 2, "generate");
-    await ai.processAnalysis({ analysisId: b.id, attempt: 1 }, {
+    await ai.processAnalysis({ analysisId: b.id, attempt: 1 }, { provider: {
       ...sdk.fake, async invoke() { return { value: {}, usage: { input: 9 } }; }
-    });
+    }});
     assert.equal((await get(b.id)).failure, "invalid");
     const usage = await db.analysisUsage.findFirstOrThrow({ where: { analysisId: b.id } });
     assert.equal(usage.inputTokens, 9);

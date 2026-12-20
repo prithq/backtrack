@@ -75,15 +75,23 @@ export function readSynthetic(scope: Scope, revision: Revision, operation: Opera
   }});
 }
 
-export function cancelSynthetic(scope: Scope, id: string) {
-  return prisma.analysis.updateMany({
+const active = new Map<string, AbortController>();
+
+export async function cancelSynthetic(scope: Scope, id: string) {
+  const cancelled = await prisma.analysis.updateMany({
     where: { id, organizationId: scope.organizationId, repositoryId: scope.repositoryId,
       source, status: { in: ["PENDING", "RUNNING"] } },
     data: { status: "CANCELLED", completedAt: new Date() }
   });
+  if (cancelled.count) active.get(id)?.abort();
+  return cancelled;
 }
 
-async function reserve({ analysisId: id, attempt }: JobPayloadMap["analyze"], provider?: Provider) {
+async function reserve(
+  { analysisId: id, attempt }: JobPayloadMap["analyze"],
+  provider: Provider | undefined,
+  transportRetry: boolean
+) {
   return prisma.$transaction(async tx => {
     const owner = await tx.analysis.findUnique({ where: { id }, select: { organizationId: true } });
     if (!owner) return;
@@ -93,7 +101,7 @@ async function reserve({ analysisId: id, attempt }: JobPayloadMap["analyze"], pr
     const { organizationId, repositoryId, operation, model } = row;
     // A stalled delivery may have reached the provider. Keep its reservation.
     if (row.status === "RUNNING" && row.attempts === attempt &&
-        Date.now() - row.updatedAt.getTime() > 30000) {
+        (transportRetry || Date.now() - row.updatedAt.getTime() > 30000)) {
       const changed = await tx.analysis.updateMany({
         where: { id, status: "RUNNING", attempts: attempt },
         data: { status: "FAILED", failure: "unknown", completedAt: new Date() }
@@ -143,18 +151,31 @@ async function reserve({ analysisId: id, attempt }: JobPayloadMap["analyze"], pr
   });
 }
 
-export async function processAnalysis(payload: JobPayloadMap["analyze"], provider = configured(),
-  signal?: AbortSignal) {
-  const admission = await reserve(payload, provider);
+interface ProcessingOptions {
+  provider?: Provider;
+  signal?: AbortSignal;
+  transportRetry?: boolean;
+}
+
+export async function processAnalysis(
+  payload: JobPayloadMap["analyze"],
+  { provider = configured(), signal, transportRetry = false }: ProcessingOptions = {}
+) {
+  const admission = await reserve(payload, provider, transportRetry);
   if (!admission) return;
   const { usage, request } = admission;
   const { analysisId: id, attempt } = payload;
+  const controller = new AbortController();
+  active.set(id, controller);
+  const abort = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
   let result: Awaited<ReturnType<typeof infer>> | undefined;
   let failure: Failure | undefined;
   try {
-    result = await infer(admission.provider, request, env.AI_TIMEOUT_MS, env.AI_MAX_INPUT_BYTES, signal);
+    result = await infer(admission.provider, request, env.AI_TIMEOUT_MS, env.AI_MAX_INPUT_BYTES, abort);
   } catch (error) {
     failure = error instanceof Failure ? error : new Failure("provider");
+  } finally {
+    active.delete(id);
   }
   const { input, output } = result?.usage ?? failure?.usage ?? {};
   const category = failure?.category;
