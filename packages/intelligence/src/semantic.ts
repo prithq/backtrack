@@ -120,3 +120,34 @@ export function resolveJob(scope: Scope, revision: string, source: string) {
   const [left, right] = parts.slice(2).map(n => docs.find(j => j.item.number === Number(n))?.item);
   return left && right && left.number < right.number ? comparison(scope, revision, left, right) : undefined;
 }
+
+type Edge = Pair & { outcome: string; id: string };
+export function clusters(edges: Edge[]) {
+  const ordered = edges.slice(0, 12).sort((a,b) => a.left.number - b.left.number || a.right.number - b.right.number);
+  const reports = Array.from(new Map(ordered.flatMap(e => [e.left, e.right]).map(r => [r.number, r])).values())
+    .sort((a,b) => a.created.localeCompare(b.created) || a.number - b.number);
+  const groups = [];
+  const used = new Set<string>();
+  for (const edge of ordered) {
+    const { outcome } = edge;
+    if (used.has(edge.id) || !["duplicate","related"].includes(outcome)) continue;
+    const members = [edge.left, edge.right];
+    // Every additional member must have the same classified edge to every member.
+    for (const candidate of reports) {
+      if (members.every(m => ordered.some(e => e.outcome === outcome &&
+        e.left.number === Math.min(m.number,candidate.number) &&
+        e.right.number === Math.max(m.number,candidate.number)))) members.push(candidate);
+    }
+    const evidence = ordered.filter(e => members.some(m => m.number === e.left.number) && members.some(m => m.number === e.right.number) && e.outcome === outcome);
+    for (const e of evidence) used.add(e.id);
+    const sorted = reports.filter(r => members.some(m => m.number === r.number));
+    const primary = outcome === "duplicate" ? sorted.find(r => r.kind === "issue" && r.state !== "closed") : undefined;
+    const representative = primary ?? sorted[0];
+    const theme = outcome === "duplicate" ? "Potential duplicates"
+      : sorted.every(m => m.label === "feature") ? "Related requests"
+      : sorted.every(m => m.label === "bug") ? "Related symptoms" : "Shared maintenance theme";
+    groups.push({ id: fingerprint(JSON.stringify([outcome, sorted.map(r => r.number)])), theme,
+      representative, primary: primary?.number, members: sorted.map(r => r.number), evidence: evidence.map(e => e.id) });
+  }
+  return groups;
+}

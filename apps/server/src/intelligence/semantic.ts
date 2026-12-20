@@ -1,6 +1,6 @@
 import { env } from "@backtrack/config";
 import { lockWorkspace, prisma, type Prisma } from "@backtrack/database";
-import { documents, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
+import { documents, clusters, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
 
 type Tx = Prisma.TransactionClient;
 type Job = ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
@@ -55,7 +55,7 @@ export function maintenance({ organizationId, repositoryId }: Scope, admit = fal
       : all.some(e => ["PENDING", "RUNNING"].includes(e.row?.status ?? "")) ? "pending"
       : ready.length === entries.length ? "ready" : ready.length ? "partial" : "idle";
     return { state, total: entries.length, covered: ready.length, decisions,
-      space: jobs[0].data.embeddingSpace, pairs: findings,
+      space: jobs[0].data.embeddingSpace, pairs: findings, groups: clusters(findings),
       needsDecision: decisions && assessments.some(a => !a.row && !a.stale) };
   });
 }
