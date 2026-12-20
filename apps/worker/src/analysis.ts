@@ -2,7 +2,7 @@ import { env } from "@backtrack/config";
 import { lockWorkspace, resolveAI, prisma, type Prisma } from "@backtrack/database";
 import {
   analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, hosted, previewTask,
-  infer, promptVersion, type Operation, type Provider
+  infer, settleUsage, promptVersion, type Operation, type Provider
 } from "@backtrack/intelligence";
 import type { JobPayloadMap } from "@backtrack/queue";
 
@@ -183,7 +183,7 @@ export async function processAnalysis(
   } finally {
     active.delete(id);
   }
-  const { input, output } = result?.usage ?? failure?.usage ?? {};
+  const settlement = settleUsage(usage.chargedTokens, result?.usage ?? failure?.usage);
   const category = failure?.category;
   const retry = category === "transient" && attempt <= env.AI_MAX_RETRIES;
   await prisma.$transaction(async tx => {
@@ -197,9 +197,7 @@ export async function processAnalysis(
     });
     await tx.analysisUsage.update({
       where: { id: usage.id },
-      data: { inputTokens: input, outputTokens: output, outcome: category ?? "success",
-        chargedTokens: input != null && output != null ? input + output :
-          Math.max(usage.chargedTokens, (input ?? 0) + (output ?? 0)) }
+      data: { ...settlement, outcome: category ?? "success" }
     });
     if (retry && changed.count) await schedule(tx, id, attempt + 1);
   });

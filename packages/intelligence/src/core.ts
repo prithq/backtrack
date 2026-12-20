@@ -35,6 +35,27 @@ export const finding = interpretation.extend({
 
 
 export type Usage = { input?: number; output?: number };
+// Two fields at this bound fit a PostgreSQL Int charge. Daily sums across
+// 10,000 attempts also remain exact JS integers. Never coerce wire values.
+const tokenCount = z.number().int().min(0).max(100_000_000);
+function normalizeUsage(raw?: Usage): Usage {
+  const measured: Usage = {};
+  for (const key of ["input", "output"] as const) {
+    const count = tokenCount.safeParse(raw?.[key]);
+    if (count.success) measured[key] = count.data;
+  }
+  return measured;
+}
+
+export function settleUsage(reservation: number, raw?: Usage) {
+  const { input, output } = normalizeUsage(raw);
+  const measured = (input ?? 0) + (output ?? 0);
+  return {
+    inputTokens: input ?? null, outputTokens: output ?? null,
+    chargedTokens: input != null && output != null ? measured : Math.max(reservation, measured)
+  };
+}
+
 export type Request = {
   operation: Operation;
   task?: DecisionTask;
@@ -50,9 +71,11 @@ export interface Provider {
 }
 
 export class Failure extends Error {
+  readonly usage: Usage;
   constructor(readonly category: "timeout" | "cancelled" | "invalid" | "transient" | "provider" | "input",
-    readonly usage: Usage = {}, message: string = category) {
+    usage: Usage = {}, message: string = category) {
     super(message);
+    this.usage = normalizeUsage(usage);
   }
 }
 
@@ -77,7 +100,8 @@ export async function infer(provider: Provider, request: Request, timeoutMs: num
     signal.throwIfAborted();
     const result = await provider.invoke(request, signal);
     signal.throwIfAborted();
-    const { usage, value } = result;
+    const { value } = result;
+    const usage = normalizeUsage(result.usage);
     if (operation === "decide" && request.task) {
       try {
         return { usage, decision: decisionResult(request.task, value, provider.name, model) };

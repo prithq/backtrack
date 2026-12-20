@@ -1,5 +1,4 @@
 import { Failure, type Provider } from "./core.js";
-import { jevUsage } from "./decision.js";
 
 export function jev(key: string, model: string): Provider {
   return {
@@ -26,9 +25,7 @@ export function jev(key: string, model: string): Provider {
       });
       if (!response.ok) throw new Failure(response.status === 429 || response.status >= 500 ? "transient" : "provider");
       const value = await response.json().catch(() => null);
-      const usage = jevUsage.safeParse(value?.usage);
-      if (!usage.success) throw new Failure("invalid");
-      return { value, usage: { input: usage.data.input_tokens, output: usage.data.output_tokens } };
+      return { value, usage: { input: value?.usage?.input_tokens, output: value?.usage?.output_tokens } };
     }
   };
 }

@@ -143,3 +143,12 @@ test("Choice requires a maximum, including abstention, and allows numerical ties
   choice.probabilities = { o0: 0.3, o1: 0.2, abstain: 0.5 };
   await assert.rejects(decide(provider("jev"), task), { category: "invalid" });
 });
+
+test("Jev keeps valid answers and only usable measured counts", async t => {
+  const raw = structuredClone(jevResponse);
+  t.mock.method(globalThis, "fetch", async () => Response.json(raw));
+  raw.usage.output_tokens = -1;
+  assert.deepEqual((await decide(provider("jev"), task)).usage, { input: 44 });
+  delete raw.usage;
+  assert.deepEqual((await decide(provider("jev"), task)).usage, {});
+});

@@ -26,9 +26,7 @@ const jevAnswer = z.discriminatedUnion("type", [
   z.object({ type: z.literal("score"), score: z.number(), probabilities: distribution,
     confidence: probability.nullable(), legend: z.record(z.string(), z.string()) })
 ]);
-const tokens = z.number().int().min(0).max(100000000);
-export const jevUsage = z.object({ input_tokens: tokens, output_tokens: tokens });
-const response = z.object({ model: text, answers: z.record(z.string(), jevAnswer), usage: jevUsage });
+const response = z.object({ model: text, answers: z.record(z.string(), jevAnswer) });
 const check = (condition: boolean) => { if (!condition) throw Error("Invalid assessment"); };
 
 export function decisionResult(task: DecisionTask, raw: unknown, provider: string, model: string) {

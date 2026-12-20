@@ -174,6 +174,18 @@ integration("synthetic analysis", () => {
     assert.equal(usage[0].outcome, "unknown");
   });
 
+  it("settles unusable measurements without reducing the reservation", async () => {
+    const a = await ai.requestSynthetic(fixture, 1, "embed");
+    await ai.processAnalysis({ analysisId: a.id, attempt: 1 }, { provider: {
+      ...sdk.fake, async invoke() { return { value: Array(768).fill(1), usage: { input: -50, output: 0 } }; }
+    }});
+    assert.equal((await get(a.id)).status, "SUCCEEDED");
+    const usage = await db.analysisUsage.findFirstOrThrow({ where: { analysisId: a.id } });
+    assert.equal(usage.inputTokens, null);
+    assert.equal(usage.outputTokens, 0);
+    assert.equal(usage.chargedTokens, config.env.AI_MAX_INPUT_BYTES);
+  });
+
   it("bounds transient retries and records malformed provider usage", async () => {
     const a = await ai.requestSynthetic(fixture, 1, "generate");
     const provider = { ...sdk.fake, async invoke() { throw new sdk.Failure("transient"); } };

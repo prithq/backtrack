@@ -62,3 +62,19 @@ test("Google SDK uses configured models, bounded generation and no hidden retrie
   await assert.rejects(run(provider), { category: "transient" });
   assert.equal(calls.length, 3);
 });
+
+test("usage settlement trusts only complete bounded counts and preserves partial measurements", async () => {
+  const { settleUsage, Failure } = await import("../dist/index.js");
+  assert.deepEqual(settleUsage(100, { input: 5, output: 0 }), { inputTokens: 5, outputTokens: 0, chargedTokens: 5 });
+  assert.deepEqual(settleUsage(100), { inputTokens: null, outputTokens: null, chargedTokens: 100 });
+  assert.equal(settleUsage(100, { output: 110 }).chargedTokens, 110);
+  assert.equal(settleUsage(100, { input: 100000000, output: 100000000 }).chargedTokens, 200000000);
+  for (const input of [-1, 0.1, Infinity, NaN, 100000001, 2 ** 31, "1", null]) {
+    const usage = { input, output: 5 };
+    assert.deepEqual(settleUsage(100, usage), { inputTokens: null, outputTokens: 5, chargedTokens: 100 });
+    assert.deepEqual(new Failure("invalid", usage).usage, { output: 5 });
+    const provider = { ...fake, invoke: async (...args) => ({ ...await fake.invoke(...args), usage }) };
+    assert.deepEqual((await run(provider)).usage, { output: 5 });
+    assert.deepEqual((await run(provider, { operation: "embed" })).usage, { output: 5 });
+  }
+});

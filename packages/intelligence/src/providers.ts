@@ -42,7 +42,7 @@ export function hosted(name: Hosted, apiKey: string, models: Provider["models"])
           });
           const tokens = result.usage.tokens;
           return { value: result.embedding, usage: {
-            input: Number.isFinite(tokens) ? tokens : undefined, output: 0
+            input: tokens, output: 0
           }};
         }
         const model = google ? google(id) : anthropic ? anthropic(id) : openai!.chat(id);
