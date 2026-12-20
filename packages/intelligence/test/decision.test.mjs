@@ -67,6 +67,7 @@ for (const name of ["openai", "gemini", "openrouter", "anthropic"]) {
       : { choices: [{ message: { role: "assistant", content: text }, finish_reason: "stop", index: 0 }],
           usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } }));
     const result = await decide(provider(name), task);
+    assert.equal(result.resolvedModel, name === "anthropic" ? catalog[name].decide : null);
     assert.deepEqual(result.answers.map(a => a.answer), ["yes", null, "partial"]);
     assert.equal(result.answers[1].status, "abstained");
     assert.ok(result.answers.every(a => a.probabilities === null));
@@ -93,12 +94,13 @@ test("rejects invented confidence and labels and handles synthetic abstention", 
 });
 test("OpenAI embedding requests explicitly limit dimensions", async t => {
   const mock = t.mock.method(globalThis, "fetch", async () => Response.json({
-    data: [{ embedding: Array(768).fill(1), index: 0 }], usage: { prompt_tokens: 3, total_tokens: 3 }
+    model: "embedding-snapshot", data: [{ embedding: Array(768).fill(1), index: 0 }], usage: { prompt_tokens: 3, total_tokens: 3 }
   }));
   const result = await infer(hosted("openai", "fixture", { embed: catalog.openai.embed }),
     { operation: "embed", source: "test", text: "preview", maxOutput: 1 }, 1000, 4096);
   assert.equal(JSON.parse(mock.mock.calls[0].arguments[1].body).dimensions, 768);
   assert.equal(result.usage.input, 3);
+  assert.equal(result.resolvedModel, "embedding-snapshot");
 });
 
 test("Jev Choice supports abstention and keeps provider probability metadata", async t => {
@@ -151,4 +153,20 @@ test("Jev keeps valid answers and only usable measured counts", async t => {
   assert.deepEqual((await decide(provider("jev"), task)).usage, { input: 44 });
   delete raw.usage;
   assert.deepEqual((await decide(provider("jev"), task)).usage, {});
+});
+
+test("structured decisions preserve reported snapshots without trusting aliases or echoed keys", async t => {
+  let model = "gpt-4o-mini-2024-07-18";
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    model, choices: [{ message: { role: "assistant", content: '{"answers":[{"answer":"yes"}]}' },
+      finish_reason: "stop", index: 0 }]
+  }));
+  const run = () => decide(provider("openai"), previewTask("fixture", "1"));
+  const result = await run();
+  assert.equal(result.model, "gpt-4o-mini");
+  assert.equal(result.resolvedModel, model);
+  model = "synthetic";
+  assert.equal((await run()).resolvedModel, null);
+  model = undefined;
+  assert.equal((await run()).resolvedModel, null);
 });

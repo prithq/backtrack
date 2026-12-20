@@ -48,7 +48,7 @@ test("Google SDK uses configured models, bounded generation and no hidden retrie
     return Response.json(calls.length === 1 ? {
       embedding: { values: Array(dimensions).fill(1) }
     } : {
-      candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(value) }] }, finishReason: "STOP" }],
+      modelVersion: "gemini-snapshot", candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(value) }] }, finishReason: "STOP" }],
       usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 8, totalTokenCount: 18 }
     });
   });
@@ -56,7 +56,9 @@ test("Google SDK uses configured models, bounded generation and no hidden retrie
   assert.equal(vector.usage.input, undefined);
   assert.match(calls[0][0], /gemini-embedding-2:embedContent/);
   assert.equal(calls[0][1].outputDimensionality, dimensions);
-  assert.deepEqual((await run(provider)).usage, { input: 10, output: 8 });
+  const generation = await run(provider);
+  assert.deepEqual(generation.usage, { input: 10, output: 8 });
+  assert.equal(generation.resolvedModel, "gemini-snapshot");
   assert.match(calls[1][0], /gemini-3.5-flash-lite:generateContent/);
   assert.equal(calls[1][1].generationConfig.maxOutputTokens, 512);
   await assert.rejects(run(provider), { category: "transient" });

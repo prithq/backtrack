@@ -63,7 +63,16 @@ export type Request = {
   source: string;
   maxOutput: number;
 };
-export type Result = { value: unknown; usage: Usage };
+// SDK response.modelId may fall back to the requested alias. Read only
+// allowlisted identifiers from the actual wire response, never its body.
+export function reportedModel(body: unknown, key: string): string | null {
+  if (!body || typeof body !== "object") return null;
+  const id = "modelVersion" in body ? body.modelVersion : "model" in body ? body.model : null;
+  return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,199}$/.test(id) &&
+    !id.includes(key) ? id : null;
+}
+
+export type Result = { value: unknown; usage: Usage; resolvedModel?: string | null };
 export interface Provider {
   name: "fake" | Hosted;
   models: Partial<Record<Operation, string>>;
@@ -73,7 +82,7 @@ export interface Provider {
 export class Failure extends Error {
   readonly usage: Usage;
   constructor(readonly category: "timeout" | "cancelled" | "invalid" | "transient" | "provider" | "input",
-    usage: Usage = {}, message: string = category) {
+    usage: Usage = {}, message: string = category, readonly resolvedModel: string | null = null) {
     super(message);
     this.usage = normalizeUsage(usage);
   }
@@ -100,30 +109,30 @@ export async function infer(provider: Provider, request: Request, timeoutMs: num
     signal.throwIfAborted();
     const result = await provider.invoke(request, signal);
     signal.throwIfAborted();
-    const { value } = result;
+    const { value, resolvedModel = null } = result;
     const usage = normalizeUsage(result.usage);
     if (operation === "decide" && request.task) {
       try {
-        return { usage, decision: decisionResult(request.task, value, provider.name, model) };
+        return { usage, resolvedModel, decision: decisionResult(request.task, value, provider.name, model, resolvedModel) };
       } catch {
-        throw new Failure("invalid", usage);
+        throw new Failure("invalid", usage, "invalid", resolvedModel);
       }
     }
     if (operation === "embed") {
       const vector = z.array(z.number()).length(dimensions).safeParse(value);
-      if (!vector.success) throw new Failure("invalid", usage);
-      return { usage, embedding: vector.data };
+      if (!vector.success) throw new Failure("invalid", usage, "invalid", resolvedModel);
+      return { usage, resolvedModel, embedding: vector.data };
     }
     const body = syntheticInterpretation.safeParse(value);
-    if (!body.success) throw new Failure("invalid", usage);
+    if (!body.success) throw new Failure("invalid", usage, "invalid", resolvedModel);
     const parsed = finding.safeParse({
       ...body.data,
       provider: provider.name, model: provider.models.generate,
       analyzerVersion, promptVersion, certainty: "inferred"
     });
     if (!parsed.success || parsed.data.sources[0] !== source ||
-        parsed.data.evidence[0] !== source + "#text") throw new Failure("invalid", usage);
-    return { usage, finding: parsed.data };
+        parsed.data.evidence[0] !== source + "#text") throw new Failure("invalid", usage, "invalid", resolvedModel);
+    return { usage, resolvedModel, finding: parsed.data };
   } catch (error) {
     if (signal.aborted) throw new Failure(cancel?.aborted ? "cancelled" : "timeout");
     if (error instanceof Failure) throw error;

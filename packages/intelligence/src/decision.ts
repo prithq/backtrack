@@ -29,7 +29,7 @@ const jevAnswer = z.discriminatedUnion("type", [
 const response = z.object({ model: text, answers: z.record(z.string(), jevAnswer) });
 const check = (condition: boolean) => { if (!condition) throw Error("Invalid assessment"); };
 
-export function decisionResult(task: DecisionTask, raw: unknown, provider: string, model: string) {
+export function decisionResult(task: DecisionTask, raw: unknown, provider: string, model: string, resolvedModel: string | null) {
   const dedicated = provider === "jev" ? response.parse(raw) : null;
   const structured = dedicated ? null : structuredAnswers.parse(raw);
   const count = task.questions.length;
@@ -69,7 +69,7 @@ export function decisionResult(task: DecisionTask, raw: unknown, provider: strin
   });
   return {
     task: task.task, version: task.version, evaluationVersion: task.evaluationVersion ?? null,
-    sources: task.sources, provider, model, resolvedModel: dedicated?.model ?? model,
+    sources: task.sources, provider, model, resolvedModel,
     answers, limitations: dedicated
       ? "Provider estimates only. Binary and rubric assessments have no abstention label."
       : "Structured interpretation without probability estimates."

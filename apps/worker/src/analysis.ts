@@ -34,7 +34,8 @@ async function configured(tx: Tx, scope: Scope, operation: Operation, revision: 
     configurationRevision: settings?.revision ?? 0, operatingMode: settings?.mode ?? "fake"
   };
   const dedupeKey = fingerprint(JSON.stringify([data, settings?.managedRevision ?? 0]));
-  return { data, dedupeKey, provider, requests: settings?.requests ?? env.AI_DAILY_REQUESTS,
+  const managedRevision = settings?.managedRevision || null;
+  return { data, managedRevision, dedupeKey, provider, requests: settings?.requests ?? env.AI_DAILY_REQUESTS,
     tokens: settings?.tokens ?? env.AI_DAILY_TOKENS };
 }
 
@@ -62,7 +63,7 @@ export async function requestSynthetic(scope: Scope, revision: Revision, operati
       where: { ...target, revision: { lt: revision }, status: { in: ["PENDING", "RUNNING", "SUCCEEDED"] } },
       data: { status: "STALE" }
     });
-    const row = await tx.analysis.create({ data: { ...data, dedupeKey } });
+    const row = await tx.analysis.create({ data: { ...data, dedupeKey, managedRevision: config.managedRevision } });
     await schedule(tx, row.id, 1);
     return row;
   });
@@ -168,7 +169,8 @@ async function reserve(
     if (!claim.count) return;
     const usage = await tx.analysisUsage.create({ data: {
       analysisId: id, organizationId, repositoryId, provider: provider.name,
-      configurationRevision: row.configurationRevision, operatingMode: row.operatingMode,
+      configurationRevision: row.configurationRevision, managedRevision: config.managedRevision,
+      operatingMode: row.operatingMode,
       model, operation, attempt, chargedTokens, outcome: "reserved"
     }});
     return { usage, provider, request: {
@@ -206,6 +208,7 @@ export async function processAnalysis(
     active.delete(id);
   }
   const settlement = settleUsage(usage.chargedTokens, result?.usage ?? failure?.usage);
+  const resolvedModel = result?.resolvedModel ?? failure?.resolvedModel ?? null;
   const category = failure?.category;
   const retry = category === "transient" && attempt <= env.AI_MAX_RETRIES;
   await prisma.$transaction(async tx => {
@@ -213,13 +216,13 @@ export async function processAnalysis(
       where: { id, status: "RUNNING", attempts: attempt },
       data: {
         status: retry ? "PENDING" : category === "cancelled" ? "CANCELLED" : category ? "FAILED" : "SUCCEEDED",
-        failure: category, completedAt: retry ? null : new Date(),
+        resolvedModel, failure: category, completedAt: retry ? null : new Date(),
         decision: result?.decision, embedding: result?.embedding, finding: result?.finding
       }
     });
     await tx.analysisUsage.update({
       where: { id: usage.id },
-      data: { ...settlement, outcome: category ?? "success" }
+      data: { ...settlement, resolvedModel, outcome: category ?? "success" }
     });
     if (retry && changed.count) await schedule(tx, id, attempt + 1);
   });

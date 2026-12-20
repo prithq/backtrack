@@ -163,6 +163,36 @@ integration("workspace intelligence", () => {
     assert.equal((await db.prisma.analysis.findUniqueOrThrow({ where: { id: b.id } })).failure, "budget");
   });
 
+  it("keeps managed revisions and reported identities separate from requested aliases", async t => {
+    env.AI_MANAGED_DECIDE = "jev:jev-latest";
+    env.AI_JEV_API_KEY = "synthetic-managed";
+    await save({ ...setting(), mode: "managed", keys: {},
+      capabilities: { decide: { provider: "jev", model: "jev-latest", credential: null } } });
+    t.mock.method(globalThis, "fetch", async () => Response.json({
+      model: "jev-1.16.0", answers: { q0: { type: "noul", noul: 0.4 } },
+      usage: { input_tokens: 12, output_tokens: 1 }
+    }));
+    const a = await worker.requestSynthetic(fixture, 1, "decide");
+    await run(a.id);
+    env.AI_MANAGED_REVISION = 2;
+    assert.equal(await worker.readSynthetic(fixture, 1, "decide"), null);
+    const b = await worker.requestSynthetic(fixture, 1, "decide");
+    assert.notEqual(a.id, b.id);
+    assert.equal(b.managedRevision, 2);
+    assert.equal(b.resolvedModel, null);
+    for (const record of [
+      await db.prisma.analysis.findUniqueOrThrow({ where: { id: a.id } }),
+      await db.prisma.analysisUsage.findFirstOrThrow({ where: { analysisId: a.id } })
+    ]) {
+      assert.equal(record.provider, "jev");
+      assert.equal(record.model, "jev-latest");
+      assert.equal(record.resolvedModel, "jev-1.16.0");
+      assert.equal(record.managedRevision, 1);
+      assert.equal(record.configurationRevision, 1);
+      assert.ok(!JSON.stringify(record).includes(env.AI_JEV_API_KEY));
+    }
+  });
+
   it("fences consent withdrawal during a BYOK decision while retaining usage", async t => {
     await save(setting());
     const a = await worker.requestSynthetic(fixture, 1, "decide");

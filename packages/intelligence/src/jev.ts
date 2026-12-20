@@ -1,4 +1,4 @@
-import { Failure, type Provider } from "./core.js";
+import { reportedModel, Failure, type Provider } from "./core.js";
 
 export function jev(key: string, model: string): Provider {
   return {
@@ -25,7 +25,7 @@ export function jev(key: string, model: string): Provider {
       });
       if (!response.ok) throw new Failure(response.status === 429 || response.status >= 500 ? "transient" : "provider");
       const value = await response.json().catch(() => null);
-      return { value, usage: { input: value?.usage?.input_tokens, output: value?.usage?.output_tokens } };
+      return { value, resolvedModel: reportedModel(value, key), usage: { input: value?.usage?.input_tokens, output: value?.usage?.output_tokens } };
     }
   };
 }

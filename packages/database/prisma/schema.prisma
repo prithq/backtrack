@@ -1473,6 +1473,8 @@ enum AnalysisStatus {
 }
 
 model Analysis {
+  managedRevision       Int?
+  resolvedModel         String?
   configurationRevision Int    @default(0)
   operatingMode         String?
   embeddingSpace        String?
@@ -1506,6 +1508,8 @@ model Analysis {
 
 /// Independent ledger keeps spent budget even after a repository is deleted.
 model AnalysisUsage {
+  managedRevision       Int?
+  resolvedModel         String?
   configurationRevision Int    @default(0)
   operatingMode         String?
   id             String   @id @default(cuid())
