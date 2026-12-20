@@ -15,12 +15,14 @@ export const QUEUE_NAMES = {
   /** Deterministic maintenance metrics. */
   repositoryMetrics: "repository-metrics",
   /** Durable notification fan-out and deterministic attention scans. */
+  analysis: "analysis",
   notifications: "notifications"
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
 export const JOB_NAMES = {
+  analyze: "analyze",
   dispatchOutbox: "dispatch-outbox",
   processWebhookDelivery: "process-webhook-delivery",
   initialRepositorySync: "initial-repository-sync",
@@ -51,6 +53,7 @@ export const buildJobId = (...parts: (string | number)[]): string =>
 
 /** Which queue each job type belongs to. */
 export const JOB_QUEUE: Record<JobName, QueueName> = {
+  [JOB_NAMES.analyze]: QUEUE_NAMES.analysis,
   [JOB_NAMES.dispatchOutbox]: QUEUE_NAMES.githubWebhooks,
   [JOB_NAMES.processWebhookDelivery]: QUEUE_NAMES.githubWebhooks,
   [JOB_NAMES.initialRepositorySync]: QUEUE_NAMES.githubSync,

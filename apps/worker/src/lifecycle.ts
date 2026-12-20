@@ -1,5 +1,7 @@
 import { logger } from "@backtrack/logger";
-import { JOB_NAMES, QUEUE_NAMES } from "@backtrack/queue";
+import { env } from "@backtrack/config";
+import { processAnalysis } from "./analysis.js";
+import { JOB_NAMES, QUEUE_NAMES, parseJobPayload } from "@backtrack/queue";
 import { Worker, type Job } from "bullmq";
 
 import { createRedisConnection } from "@backtrack/queue";
@@ -59,9 +61,19 @@ const queueConcurrency: Record<string, number> = {
 };
 
 const createWorker = (queueName: string, concurrency: number): Worker => {
+  const connection = createRedisConnection(`worker:${queueName}`);
   const worker = new Worker(
     queueName,
     async (job) => {
+      if (queueName === QUEUE_NAMES.analysis) {
+        if (job.name !== JOB_NAMES.analyze) throw new Error("Invalid analysis job");
+        // Provider retries get fresh outbox jobs. A BullMQ retry here
+        // follows a processor error and may already have spent the reservation.
+        await processAnalysis(parseJobPayload(JOB_NAMES.analyze, job.data), {
+          transportRetry: job.attemptsMade > 0
+        });
+        return;
+      }
       const processor = processors[job.name];
 
       if (!processor) {
@@ -73,13 +85,15 @@ const createWorker = (queueName: string, concurrency: number): Worker => {
       await processor(job);
     },
     {
-      connection: createRedisConnection(`worker:${queueName}`),
+      connection,
       concurrency,
       // Long GitHub synchronizations need a longer lock than the default.
       lockDuration: 120_000,
       stalledInterval: 30_000
     }
   );
+
+  if (queueName === QUEUE_NAMES.analysis) worker.once("closed", () => connection.disconnect());
 
   worker.on("failed", (job, error) => {
     logger.error(
@@ -102,8 +116,12 @@ const createWorker = (queueName: string, concurrency: number): Worker => {
   return worker;
 };
 
+export const startAnalysisWorker = () =>
+  createWorker(QUEUE_NAMES.analysis, env.AI_CONCURRENCY);
+
 export const startWorkers = (): WorkerRuntime => {
   const workers = [
+    ...(env.AI_PROVIDER === "disabled" ? [] : [startAnalysisWorker()]),
     createWorker(QUEUE_NAMES.githubWebhooks, queueConcurrency[QUEUE_NAMES.githubWebhooks]),
     createWorker(QUEUE_NAMES.githubSync, queueConcurrency[QUEUE_NAMES.githubSync]),
     createWorker(

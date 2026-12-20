@@ -14,6 +14,7 @@
     "@backtrack/config": "workspace:*",
     "@backtrack/database": "workspace:*",
     "@backtrack/github": "workspace:*",
+    "@backtrack/intelligence": "workspace:*",
     "@backtrack/logger": "workspace:*",
     "@backtrack/queue": "workspace:*",
     "@backtrack/shared": "workspace:*",

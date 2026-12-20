@@ -12,6 +12,7 @@
     "clean": "rm -rf .next"
   },
   "dependencies": {
+    "@backtrack/shared": "workspace:*",
     "better-auth": "^1.7.23",
     "next": "^16.4.6",
     "react": "^19.2.0",

@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, before, beforeEach, afterEach, describe, it } from "node:test";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { catalog, type ChangeAI } from "@backtrack/shared";
+import {
+  assertIntegrationPrerequisites, createFixture, destroyFixture, integrationGate,
+  loadModules, uniqueEmail, uniqueId, type Fixture
+} from "./helpers.js";
+
+const integration = integrationGate({ describe, describeSkip: describe.skip });
+integration("workspace intelligence", () => {
+  let fixture: Fixture;
+  let db: typeof import("@backtrack/database");
+  let worker: typeof import("../../worker/src/analysis.ts");
+  let env: typeof import("@backtrack/config").env;
+  let server: Server, base: string;
+  let session: { cookie: string; id: string };
+  const secret = "synthetic-fixture-only";
+  const setting = (revision = 0): ChangeAI => ({
+    mode: "byok", consent: true, requests: 2, tokens: 20000, revision,
+    capabilities: { decide: { provider: "jev", model: "jev-1.16.0", credential: "decide" } },
+    keys: { decide: { provider: "jev", secret } }
+  });
+  const http = (input?: unknown, id = fixture.organizationId, cookie = session.cookie) =>
+    fetch(base + "/api/v1/workspaces/" + id + "/ai", {
+      method: input ? "PUT" : "GET", headers: { cookie, "Content-Type": "application/json" },
+      body: input ? JSON.stringify(input) : undefined
+    });
+  const save = (input: ChangeAI) => db.prisma.$transaction(tx => db.saveAI(tx, fixture.organizationId, input));
+  const row = () => db.prisma.workspaceAI.findUniqueOrThrow({ where: { organizationId: fixture.organizationId } });
+  const run = (analysisId: string) => worker.processAnalysis({ analysisId, attempt: 1 });
+
+  before(async () => {
+    await assertIntegrationPrerequisites();
+    const { app } = await loadModules();
+    db = await import("@backtrack/database");
+    worker = await import("../../worker/src/analysis.ts");
+    env = (await import("@backtrack/config")).env;
+    server = app.listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+    const res = await fetch(base + "/api/auth/sign-up/email", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: uniqueEmail(), password: "Synthetic-password-2026", name: "Tester" })
+    });
+    session = { cookie: res.headers.getSetCookie().map(h => h.split(";")[0]).join("; "),
+      id: (await res.json()).user.id };
+  });
+  beforeEach(async () => {
+    const { aiSchema } = await import("@backtrack/config");
+    Object.assign(env, aiSchema.parse({ AI_PROVIDER: "workspace",
+      AI_ENCRYPTION_KEY: randomBytes(32).toString("base64") }));
+    fixture = await createFixture(db.prisma);
+    await db.prisma.member.create({ data: { id: uniqueId("member"), userId: session.id,
+      organizationId: fixture.organizationId, createdAt: new Date(), role: "member,admin" } });
+  });
+  afterEach(async () => {
+    const where = { organizationId: fixture.organizationId };
+    const jobs = await db.prisma.analysis.findMany({ where });
+    await db.prisma.outboxEvent.deleteMany({ where: { OR: jobs.map(j => ({
+      dedupeKey: { startsWith: "analysis-" + j.id + "-" }
+    })) } });
+    await db.prisma.analysisUsage.deleteMany({ where });
+    await destroyFixture(db.prisma, fixture);
+  });
+  after(async () => {
+    server.close();
+    await db.prisma.user.delete({ where: { id: session.id } });
+    await db.prisma.$disconnect();
+  });
+
+  it("requires membership for reads and admin or owner for writes", async () => {
+    assert.equal((await http(undefined, fixture.organizationId, "")).status, 401);
+    assert.equal((await http(undefined, "other")).status, 403);
+    assert.equal((await http(setting(), "other")).status, 403);
+    assert.equal((await (await http()).json()).data.mode, "disabled");
+    await db.prisma.member.updateMany({ where: { userId: session.id }, data: { role: "member" } });
+    assert.equal((await http()).status, 200);
+    assert.equal((await http(setting())).status, 403);
+  });
+
+  it("prevents plaintext, concurrent overwrites and cross-workspace reuse", async () => {
+    const results = await Promise.all([http(setting()), http(setting())]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    for (const response of [...results, await http()]) {
+      const text = await response.text();
+      assert.ok(!text.includes(secret) && !text.includes("sealed"));
+    }
+    const stored = await row();
+    assert.ok(!JSON.stringify(stored).includes(secret));
+    const other = await createFixture(db.prisma);
+    try {
+      await db.prisma.workspaceAI.create({ data: { ...stored, organizationId: other.organizationId } });
+      assert.equal(await db.resolveAI(db.prisma, other.organizationId, "decide"), undefined);
+    } finally { await destroyFixture(db.prisma, other); }
+    const replacement = setting(1);
+    replacement.keys.decide!.secret = "replacement";
+    assert.equal((await http(replacement)).status, 200);
+    assert.notDeepEqual((await row()).vault, stored.vault);
+    assert.equal((await db.resolveAI(db.prisma, fixture.organizationId, "decide"))?.key, "replacement");
+    await save({ ...setting(2), capabilities: {}, keys: { decide: null }, mode: "disabled", consent: false });
+    assert.deepEqual((await row()).vault, {});
+    await assert.rejects(worker.requestSynthetic(fixture, 1, "decide"));
+  });
+
+  it("fails closed without encryption, consent or valid provider capabilities", async () => {
+    for (const invalid of [{ consent: false }, { tokens: 100000 }, { keys: {} },
+      { capabilities: { embed: setting().capabilities.decide } }, { mode: "managed" },
+      { keys: { decide: { provider: "jev", secret: "bad secret" } } }]) {
+      assert.equal((await http({ ...setting(), ...invalid })).status, 400);
+    }
+    env.AI_ENCRYPTION_KEY = undefined;
+    assert.equal((await http(setting())).status, 400);
+    env.AI_PROVIDER = "disabled";
+    assert.equal((await http(setting())).status, 400);
+  });
+
+  it("reuses a key only within its provider and versions compatible embeddings", async () => {
+    const selection = { provider: "openai", model: "gpt-4o-mini", credential: "generate" } as const;
+    const input: ChangeAI = { ...setting(), capabilities: { generate: selection, decide: selection,
+      embed: { ...selection, model: catalog.openai.embed! } }, keys: { generate: { provider: "openai", secret } } };
+    await save(input);
+    const first = await worker.requestSynthetic(fixture, 1, "embed");
+    const other = await worker.requestSynthetic(fixture, 1, "generate");
+    assert.equal(other.embeddingSpace, null);
+    assert.equal((await worker.requestSynthetic(fixture, 1, "decide")).provider, "openai");
+    input.capabilities.embed!.model = "text-embedding-3-large";
+    await save({ ...input, revision: 1, keys: {} });
+    const second = await worker.requestSynthetic(fixture, 1, "embed");
+    assert.notEqual(first.embeddingSpace, second.embeddingSpace);
+    await run(first.id);
+    assert.equal((await db.prisma.analysis.findUniqueOrThrow({ where: { id: first.id } })).status, "STALE");
+    env.AI_PROVIDER = "disabled";
+    await run(second.id);
+    assert.equal(await db.prisma.analysisUsage.count({ where: { analysisId: second.id } }), 0);
+  });
+
+  it("requires explicit managed provisioning and enforces workspace ceilings", async t => {
+    const managed: ChangeAI = { ...setting(), mode: "managed", keys: {}, requests: 1,
+      capabilities: { decide: { provider: "jev", model: "jev-1.16.0", credential: null } } };
+    await assert.rejects(save(managed));
+    env.AI_MANAGED_DECIDE = "jev:jev-1.16.0";
+    env.AI_JEV_API_KEY = "synthetic-managed";
+    await assert.rejects(save({ ...setting(), keys: {} }));
+    await save(managed);
+    await assert.rejects(worker.requestSynthetic(fixture, 1, "generate"));
+    const mock = t.mock.method(globalThis, "fetch", async () => Response.json({
+      model: "jev-1.16.0", answers: { q0: { type: "noul", noul: 0.31 } },
+      usage: { input_tokens: 30, output_tokens: 5 }
+    }));
+    const a = await worker.requestSynthetic(fixture, 1, "decide");
+    await run(a.id);
+    const result = await worker.readSynthetic(fixture, 1, "decide");
+    assert.equal(result?.decision.answers[0].probabilityYes, 0.31);
+    assert.equal(result?.decision.sources[0].revision, "1");
+    assert.equal(result?.configurationRevision, 1);
+    assert.equal((await db.readAI(fixture.organizationId)).usage.measured, 35);
+    const b = await worker.requestSynthetic(fixture, 2, "decide");
+    await run(b.id);
+    assert.equal(mock.mock.callCount(), 1);
+    assert.equal((await db.prisma.analysis.findUniqueOrThrow({ where: { id: b.id } })).failure, "budget");
+  });
+
+  it("keeps managed revisions and reported identities separate from requested aliases", async t => {
+    env.AI_MANAGED_DECIDE = "jev:jev-latest";
+    env.AI_JEV_API_KEY = "synthetic-managed";
+    await save({ ...setting(), mode: "managed", keys: {},
+      capabilities: { decide: { provider: "jev", model: "jev-latest", credential: null } } });
+    t.mock.method(globalThis, "fetch", async () => Response.json({
+      model: "jev-1.16.0", answers: { q0: { type: "noul", noul: 0.4 } },
+      usage: { input_tokens: 12, output_tokens: 1 }
+    }));
+    const a = await worker.requestSynthetic(fixture, 1, "decide");
+    await run(a.id);
+    env.AI_MANAGED_REVISION = 2;
+    assert.equal(await worker.readSynthetic(fixture, 1, "decide"), null);
+    const b = await worker.requestSynthetic(fixture, 1, "decide");
+    assert.notEqual(a.id, b.id);
+    assert.equal(b.managedRevision, 2);
+    assert.equal(b.resolvedModel, null);
+    for (const record of [
+      await db.prisma.analysis.findUniqueOrThrow({ where: { id: a.id } }),
+      await db.prisma.analysisUsage.findFirstOrThrow({ where: { analysisId: a.id } })
+    ]) {
+      assert.equal(record.provider, "jev");
+      assert.equal(record.model, "jev-latest");
+      assert.equal(record.resolvedModel, "jev-1.16.0");
+      assert.equal(record.managedRevision, 1);
+      assert.equal(record.configurationRevision, 1);
+      assert.ok(!JSON.stringify(record).includes(env.AI_JEV_API_KEY));
+    }
+  });
+
+  it("fences consent withdrawal during a BYOK decision while retaining usage", async t => {
+    await save(setting());
+    const a = await worker.requestSynthetic(fixture, 1, "decide");
+    const mock = t.mock.method(globalThis, "fetch", async (_url, init) => {
+      assert.equal(init.headers.Authorization, "Bearer " + secret);
+      await save({ ...setting(1), mode: "disabled", consent: false, keys: {}, capabilities: {} });
+      await db.prisma.analysisUsage.updateMany({ where: { analysisId: a.id }, data: { recoverAfter: new Date(0) } });
+      await worker.reconcileAnalysisUsage();
+      return Response.json({ model: "jev-1.16.0", answers: { q0: { type: "noul", noul: 0.9 } },
+        usage: { input_tokens: 10, output_tokens: 2 } });
+    });
+    await run(a.id);
+    assert.equal(mock.mock.callCount(), 1);
+    assert.equal(await worker.readSynthetic(fixture, 1, "decide"), null);
+    const stale = await db.prisma.analysis.findUniqueOrThrow({ where: { id: a.id } });
+    assert.equal(stale.status, "STALE");
+    assert.equal(stale.decision, null);
+    assert.equal((await db.readAI(fixture.organizationId)).usage.measured, 12);
+  });
+});

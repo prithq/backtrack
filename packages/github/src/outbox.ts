@@ -305,7 +305,7 @@ export const markOutboxPublished = async (
  * newer claim nor increment its attempt counter.
  */
 export const failOutboxEvent = async (
-  client: PrismaClient,
+  client: Pick<PrismaClient, "outboxEvent">,
   input: { id: string; error: string; lockedBy: string; lockedAt: Date }
 ): Promise<boolean> => {
   const result = await client.outboxEvent.updateMany({
@@ -350,7 +350,7 @@ export type OutboxReleaseOutcome = "retry" | "failed" | "stale";
  * attempt counter; it receives `"stale"` and leaves the row untouched.
  */
 export const releaseOutboxForRetry = async (
-  client: PrismaClient,
+  client: Pick<PrismaClient, "outboxEvent">,
   input: {
     id: string;
     error: string;

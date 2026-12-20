@@ -25,6 +25,7 @@
     "clean": "rm -rf dist src/generated"
   },
   "dependencies": {
+    "@backtrack/shared": "workspace:*",
     "@backtrack/config": "workspace:*",
     "@prisma/adapter-neon": "^7.10.1",
     "@prisma/adapter-pg": "^7.10.1",

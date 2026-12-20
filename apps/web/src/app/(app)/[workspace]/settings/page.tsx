@@ -1,3 +1,4 @@
+import { IntelligenceSettings } from "@/components/settings/ai-settings";
 import type { Metadata } from "next";
 
 import { Icon } from "@/components/icons";
@@ -208,6 +209,8 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
           />
         </div>
       </section>
+
+      <IntelligenceSettings key={workspace.id} organizationId={workspace.id} canManage={canManage} />
 
       <section aria-labelledby="notifications-heading" id="notifications" className="mt-8 scroll-mt-20">
         <SectionHeading
