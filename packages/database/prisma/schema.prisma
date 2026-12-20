@@ -93,6 +93,7 @@ model Verification {
 }
 
 model Organization {
+  intelligence       WorkspaceAI?
   id          String   @id
   name        String
   slug        String
@@ -1472,6 +1473,10 @@ enum AnalysisStatus {
 }
 
 model Analysis {
+  configurationRevision Int    @default(0)
+  operatingMode         String?
+  embeddingSpace        String?
+  decision              Json?
   id              String         @id @default(cuid())
   organizationId  String
   repositoryId    String
@@ -1501,6 +1506,8 @@ model Analysis {
 
 /// Independent ledger keeps spent budget even after a repository is deleted.
 model AnalysisUsage {
+  configurationRevision Int    @default(0)
+  operatingMode         String?
   id             String   @id @default(cuid())
   organizationId String
   repositoryId   String
@@ -1518,4 +1525,19 @@ model AnalysisUsage {
   @@unique([analysisId, attempt])
   @@index([organizationId, createdAt])
   @@map("analysis_usage")
+}
+
+/// No row means disabled. Only encrypted credentials may enter the vault.
+model WorkspaceAI {
+  organizationId String       @id
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  revision       Int
+  configuration  Json
+  vault          Json
+  validation     String       @default("unverified")
+  consentAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@map("workspace_ai")
 }
