@@ -29,3 +29,15 @@ test("suggestions follow the capability matrix and reject endpoints", () => {
     false
   );
 });
+
+test("revocations survive capability edits, provider changes and mode switches", async () => {
+  const { keysAfterSelection, pendingRevocations } = await import("./ai-key-changes");
+  const keys = { decide: null, generate: { provider: "openai" as const, secret: "fixture" } };
+  const selection = { provider: "openai", model: "gpt-4o-mini", credential: "decide" } as const;
+  assert.deepEqual(keysAfterSelection(keys, "decide"), keys);
+  assert.deepEqual(keysAfterSelection(keys, "decide", selection), keys);
+  assert.deepEqual(keysAfterSelection(keys, "generate", selection), { decide: null });
+  assert.deepEqual(pendingRevocations(keys), { decide: null });
+  assert.deepEqual(pendingRevocations({}), {});
+  assert.equal(keys.generate.secret, "fixture");
+});

@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { apiFetch, ApiError } from "@/lib/api/client";
+import { keysAfterSelection, pendingRevocations } from "@/lib/ai-key-changes";
 import { workspacePath } from "@/lib/api/paths";
 
 const labels = { embed: "Embeddings", decide: "Decisions", generate: "Generation" };
@@ -89,15 +90,13 @@ export function IntelligenceSettings({
   function select(op: Operation, selection?: Selection) {
     if (!form) return;
     const capabilities = { ...form.capabilities };
-    const keys = { ...form.keys };
+    const keys = keysAfterSelection(form.keys, op, selection);
     if (selection) capabilities[op] = selection;
     else delete capabilities[op];
-    if (!selection || keys[op]?.provider !== selection.provider || selection.credential !== op)
-      delete keys[op];
     edit({ capabilities, keys, consent: false });
   }
 
-  async function save(input: ChangeAI) {
+  async function save(input: ChangeAI, pending: ChangeAI["keys"] = {}) {
     if (!data || busy) return;
     if (input.mode !== "disabled") {
       if (!Object.keys(input.capabilities).length) return feedback("Enable at least one capability.");
@@ -116,9 +115,9 @@ export function IntelligenceSettings({
     setBusy(true);
     try {
       const next = await apiFetch<AISettings>(path, { method: "PUT", body: input });
-      setDirty(false);
+      setDirty(Object.keys(pending).length > 0);
       setData(next);
-      setForm(draft(next));
+      setForm({ ...draft(next), keys: pending });
       feedback("");
     } catch (e) {
       feedback(
@@ -144,7 +143,10 @@ export function IntelligenceSettings({
     )
   ];
   const disable = () =>
-    data && save({ ...draft(data), mode: "disabled", capabilities: {}, consent: false });
+    data && form && save(
+      { ...draft(data), mode: "disabled", capabilities: {}, consent: false },
+      pendingRevocations(form.keys)
+    );
 
   return (
     <section
@@ -206,7 +208,7 @@ export function IntelligenceSettings({
                   edit({
                     mode: e.target.value as ChangeAI["mode"],
                     consent: false,
-                    keys: {},
+                    keys: pendingRevocations(form.keys),
                     capabilities: {}
                   })
                 }
@@ -322,8 +324,9 @@ export function IntelligenceSettings({
                                   type="password"
                                   autoComplete="new-password"
                                   maxLength={2048}
-                                  disabled={!data.storage}
+                                  disabled={!data.storage || form.keys[op] === null}
                                   placeholder={
+                                    form.keys[op] === null ? "Cancel revocation to replace" :
                                     own ? "Leave blank to keep saved key" : "Synthetic key only"
                                   }
                                   value={form.keys[op]?.secret ?? ""}
@@ -361,7 +364,8 @@ export function IntelligenceSettings({
                 </summary>
                 <p className="mt-2">
                   Revoking removes the key from Backtrack when you save. Disable or reconfigure
-                  capabilities using it first.
+                  capabilities using it first. Selecting Revoke clears any unsaved replacement.
+                  Disable AI keeps saved keys and leaves revocations pending.
                 </p>
                 {credentials.map((slot) => (
                   <label key={slot} className="mt-2 flex items-center gap-2">
@@ -380,6 +384,12 @@ export function IntelligenceSettings({
                   </label>
                 ))}
               </details>
+            )}
+            {operations.some((op) => form.keys[op] === null) && (
+              <p className="pt-2 text-rust">
+                Unsaved revocations: {operations.filter((op) => form.keys[op] === null).map((op) => labels[op]).join(", ")}.
+                Save AI settings to remove these keys or uncheck Revoke to cancel.
+              </p>
             )}
             <div className="border-b border-rule py-3">
               <p className="font-medium text-ink">Usage today (UTC)</p>
@@ -414,7 +424,7 @@ export function IntelligenceSettings({
                 <p className="font-medium text-ink">Data processing</p>
                 <p>
                   Use synthetic keys and examples only. Backtrack sends no repository content. Providers
-                  may retain inputs under different terms. Disable AI to withdraw consent.
+                  may retain inputs under different terms. Disable AI to withdraw consent and retain saved keys.
                 </p>
                 <label className="mt-2 flex items-start gap-2">
                   <input
