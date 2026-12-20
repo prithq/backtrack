@@ -1508,6 +1508,7 @@ model Analysis {
 
 /// Independent ledger keeps spent budget even after a repository is deleted.
 model AnalysisUsage {
+  recoverAfter          DateTime? @db.Timestamptz(3)
   managedRevision       Int?
   resolvedModel         String?
   configurationRevision Int    @default(0)

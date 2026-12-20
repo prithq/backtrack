@@ -91,9 +91,27 @@ export async function cancelSynthetic(scope: Scope, id: string) {
   return cancelled;
 }
 
-// Longer than the maximum provider deadline (25s). Use database creation
-// time of the reservation, unaffected by later cancellation or settings edits.
-const interruptedBefore = () => new Date(Date.now() - 30_000);
+// Budget the handoff from the last admission write to invocation separately
+// from the provider deadline and pool acquisition + settlement transaction.
+const handoffMs = 5_000;
+const settlementMs = 10_000;
+
+async function databaseTime(tx: Tx) {
+  const [row] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+  return row!.now;
+}
+
+// The lease is immutable while reserved. Only pre-upgrade reservations lack
+// one. A transport retry is never proof that a leased attempt has stopped.
+function expiredReservation(now: Date, transportRetry = false): Prisma.AnalysisUsageWhereInput {
+  return {
+    outcome: "reserved",
+    OR: [
+      { recoverAfter: { lte: now } },
+      { recoverAfter: null, ...(transportRetry ? {} : { createdAt: { lt: new Date(now.getTime() - 50_000) } }) }
+    ]
+  };
+}
 
 async function interruptAttempt(tx: Tx, analysisId: string, attempt: number) {
   // Take locks in completion order. Never overwrite cancelled or stale status.
@@ -110,7 +128,7 @@ async function interruptAttempt(tx: Tx, analysisId: string, attempt: number) {
 // usage, but cannot publish a result after the status fence.
 export async function reconcileAnalysisUsage() {
   const expired = await prisma.analysisUsage.findMany({
-    where: { outcome: "reserved", createdAt: { lt: interruptedBefore() } },
+    where: expiredReservation(await databaseTime(prisma)),
     select: { analysisId: true, attempt: true }, orderBy: { createdAt: "asc" }, take: 25
   });
   for (const { analysisId, attempt } of expired)
@@ -127,8 +145,7 @@ async function reserve(
     if (owner) await lockWorkspace(tx, owner.organizationId);
     // Reconcile interrupted attempts even if the repository was deleted.
     if (await tx.analysisUsage.findFirst({
-      where: { analysisId: id, attempt, outcome: "reserved",
-        ...(transportRetry ? {} : { createdAt: { lt: interruptedBefore() } }) }
+      where: { analysisId: id, attempt, ...expiredReservation(await databaseTime(tx), transportRetry) }
     })) {
       await interruptAttempt(tx, id, attempt);
       return;
@@ -173,7 +190,14 @@ async function reserve(
       operatingMode: row.operatingMode,
       model, operation, attempt, chargedTokens, outcome: "reserved"
     }});
-    return { usage, provider, request: {
+    // createdAt can precede an insert lock wait. Sample PostgreSQL wall time
+    // after the insert and publish the deadline atomically with the claim.
+    const timeoutMs = env.AI_TIMEOUT_MS;
+    const handoffStarted = performance.now();
+    const now = await databaseTime(tx);
+    const recoverAfter = new Date(now.getTime() + handoffMs + timeoutMs + settlementMs);
+    await tx.analysisUsage.update({ where: { id: usage.id }, data: { recoverAfter } });
+    return { usage, provider, timeoutMs, handoffStarted, request: {
       task: operation === "decide" ? previewTask(fixtures[revision], String(revision)) : undefined,
       operation: operation as Operation, text: fixtures[revision],
       source: source + "@" + revision, maxOutput: env.AI_MAX_OUTPUT_TOKENS
@@ -192,7 +216,9 @@ export async function processAnalysis(
   { provider, signal, transportRetry = false }: ProcessingOptions = {}
 ) {
   const admission = await reserve(payload, provider, transportRetry);
-  if (!admission) return;
+  // Do not start a call on a delayed commit acknowledgement. Leave uncertain
+  // admission to the same bounded recovery path as a lost worker.
+  if (!admission || performance.now() - admission.handoffStarted >= handoffMs) return;
   const { usage, request } = admission;
   const { analysisId: id, attempt } = payload;
   const controller = new AbortController();
@@ -201,7 +227,7 @@ export async function processAnalysis(
   let result: Awaited<ReturnType<typeof infer>> | undefined;
   let failure: Failure | undefined;
   try {
-    result = await infer(admission.provider, request, env.AI_TIMEOUT_MS, env.AI_MAX_INPUT_BYTES, abort);
+    result = await infer(admission.provider, request, admission.timeoutMs, env.AI_MAX_INPUT_BYTES, abort);
   } catch (error) {
     failure = error instanceof Failure ? error : new Failure("provider");
   } finally {
@@ -222,7 +248,7 @@ export async function processAnalysis(
     });
     await tx.analysisUsage.update({
       where: { id: usage.id },
-      data: { ...settlement, resolvedModel, outcome: category ?? "success" }
+      data: { ...settlement, recoverAfter: null, resolvedModel, outcome: category ?? "success" }
     });
     if (retry && changed.count) await schedule(tx, id, attempt + 1);
   });
