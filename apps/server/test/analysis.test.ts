@@ -57,7 +57,7 @@ integration("synthetic analysis", () => {
   it("publishes concurrent duplicate requests once and runs both operations through BullMQ", async t => {
     const fetch = t.mock.method(globalThis, "fetch", () => { throw Error("unexpected network"); });
     const { startAnalysisWorker } = await import("../../worker/src/lifecycle.ts");
-    const { dispatchDueOutboxEvents } = await import("../../worker/src/outbox-dispatch.ts");
+    const { dispatchOutboxEvent } = await import("../../worker/src/outbox-dispatch.ts");
     const worker = startAnalysisWorker();
     try {
       const [a,b,c] = await Promise.all([
@@ -67,7 +67,18 @@ integration("synthetic analysis", () => {
       ]);
       assert.equal(a.id, b.id);
       assert.equal(await db.outboxEvent.count({ where: { dedupeKey: "analysis-" + a.id + "-1" } }), 1);
-      await dispatchDueOutboxEvents();
+      // Claim only our two intents. The global sweep can publish unrelated
+      // maintenance actions left pending by other suites.
+      for (const { id } of [a, c]) {
+        const claim = { lockedBy: "fixture-" + id, lockedAt: new Date() };
+        const event = await db.outboxEvent.update({
+          where: { dedupeKey: "analysis-" + id + "-1", status: "PENDING", lockedAt: null },
+          data: claim
+        });
+        await dispatchOutboxEvent({ ...event, ...claim });
+        const published = await db.outboxEvent.findUniqueOrThrow({ where: { id: event.id } });
+        assert.equal(published.status, "PUBLISHED");
+      }
       for (let i = 0; i < 150; i++) {
         if ((await get(a.id)).status === "SUCCEEDED" && (await get(c.id)).status === "SUCCEEDED") break;
         await delay(50);
