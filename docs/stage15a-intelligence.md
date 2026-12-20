@@ -1,5 +1,7 @@
 # Stage 15A · synthetic intelligence
 
+This document describes the original foundation. [Stage 15A.1](stage15a1-workspace-intelligence.md) supersedes global provider selection and adds workspace configuration, BYOK and decisions. The synthetic-only release boundary remains in force.
+
 Only the internal worker can request a fixture analysis. The two checked-in reports in `packages/intelligence/src/fixtures.ts` represent successive revisions of one imaginary preview issue. No HTTP, UI, webhook, GitHub client, tool call or scheduled backfill submits work. Use disposable resources only. Installation authorization and reliability remain release blockers.
 
 ## Boundary
