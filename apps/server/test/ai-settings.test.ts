@@ -199,13 +199,17 @@ integration("workspace intelligence", () => {
     const mock = t.mock.method(globalThis, "fetch", async (_url, init) => {
       assert.equal(init.headers.Authorization, "Bearer " + secret);
       await save({ ...setting(1), mode: "disabled", consent: false, keys: {}, capabilities: {} });
+      await db.prisma.analysisUsage.updateMany({ where: { analysisId: a.id }, data: { recoverAfter: new Date(0) } });
+      await worker.reconcileAnalysisUsage();
       return Response.json({ model: "jev-1.16.0", answers: { q0: { type: "noul", noul: 0.9 } },
         usage: { input_tokens: 10, output_tokens: 2 } });
     });
     await run(a.id);
     assert.equal(mock.mock.callCount(), 1);
     assert.equal(await worker.readSynthetic(fixture, 1, "decide"), null);
-    assert.equal((await db.prisma.analysis.findUniqueOrThrow({ where: { id: a.id } })).decision, null);
+    const stale = await db.prisma.analysis.findUniqueOrThrow({ where: { id: a.id } });
+    assert.equal(stale.status, "STALE");
+    assert.equal(stale.decision, null);
     assert.equal((await db.readAI(fixture.organizationId)).usage.measured, 12);
   });
 });

@@ -150,8 +150,9 @@ integration("synthetic analysis", () => {
       }
     }});
     await entered.promise;
+    await db.analysisUsage.updateMany({ where: { analysisId: a.id }, data: { recoverAfter: new Date(0) } });
     await ai.cancelSynthetic(fixture, a.id);
-    await pending;
+    await Promise.all([pending, ai.reconcileAnalysisUsage()]);
     assert.equal((await get(a.id)).status, "CANCELLED");
     const usage = await db.analysisUsage.findFirstOrThrow({ where: { analysisId: a.id } });
     assert.equal(usage.outcome, "cancelled");
@@ -174,6 +175,157 @@ integration("synthetic analysis", () => {
     assert.equal((await get(a.id)).failure, "dispatch");
     assert.equal((await db.outboxEvent.findUniqueOrThrow({ where: { id: event.id } })).status, "FAILED");
     assert.equal(await db.analysisUsage.count({ where: { analysisId: a.id } }), 0);
+  });
+
+  // Synchronize on a real lock wait instead of sleeping through the provider timeout.
+  async function waitForBlock(tx: import("@backtrack/database").Prisma.TransactionClient, count = 1) {
+    for (let i = 0; i < 200; i++) {
+      const [row] = await tx.$queryRaw<{ blocked: number }[]>`
+        WITH RECURSIVE waiters(pid) AS (
+          SELECT pg_backend_pid()
+          UNION
+          SELECT l.pid FROM pg_locks l JOIN waiters w ON w.pid = ANY(pg_blocking_pids(l.pid))
+          WHERE NOT l.granted
+        )
+        SELECT (count(*) - 1)::int AS blocked FROM waiters`;
+      if (row && row.blocked >= count) return;
+      await delay(10);
+    }
+    assert.fail("Expected a blocked admission or settlement");
+  }
+
+  it("protects near-deadline inference and blocked settlement after a contended insert", async () => {
+    config.env.AI_TIMEOUT_MS = 25_000;
+    const { id } = await ai.requestSynthetic(fixture, 1, "embed");
+    const payload = { analysisId: id, attempt: 1 };
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let calls = 0;
+    const provider: typeof sdk.fake = {
+      ...sdk.fake, async invoke(request, signal) {
+        if (++calls > 1) throw Error("Duplicate inference");
+        entered.resolve();
+        await release.promise;
+        return { ...await sdk.fake.invoke(request, signal), usage: { input: 14, output: 0 } };
+      }
+    };
+    let processing!: Promise<void>;
+    const unlocked = await db.$transaction(async tx => {
+      await tx.$executeRawUnsafe("LOCK TABLE analysis_usage IN SHARE MODE");
+      processing = ai.processAnalysis(payload, { provider });
+      await waitForBlock(tx);
+      const [row] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+      return row!.now;
+    });
+    try {
+      await Promise.race([entered.promise, processing]);
+      const where = { analysisId: id };
+      const usage = await db.analysisUsage.findFirstOrThrow({ where });
+      assert.ok(usage.recoverAfter);
+      assert.ok(usage.recoverAfter.getTime() >= unlocked.getTime() + 40_000);
+      // Advance the persisted timeline to the review's 30.154s sweep:
+      // 4.630s before invocation, 24.635s inference, then waiting for a connection.
+      await db.$executeRaw`UPDATE analysis_usage SET
+        "createdAt" = (clock_timestamp() AT TIME ZONE 'UTC') - interval '30.154 seconds',
+        "recoverAfter" = clock_timestamp() + interval '14.476 seconds'
+        WHERE id = ${usage.id}`;
+      await Promise.all([
+        ai.processAnalysis(payload, { provider, transportRetry: true }),
+        ai.processAnalysis(payload, { provider })
+      ]);
+      await db.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM analysis WHERE id = ${id} FOR UPDATE`;
+        release.resolve();
+        await waitForBlock(tx);
+        await ai.reconcileAnalysisUsage();
+        assert.equal((await tx.analysisUsage.findUniqueOrThrow({ where: { id: usage.id } })).outcome, "reserved");
+      });
+    } finally {
+      release.resolve();
+      await processing;
+    }
+    assert.equal(calls, 1);
+    assert.equal((await get(id)).status, "SUCCEEDED");
+    const rows = await db.analysisUsage.findMany({ where: { analysisId: id } });
+    assert.deepEqual(rows.map(u => [u.outcome, u.chargedTokens]), [["success", 14]]);
+  });
+
+  it("keeps the winning settlement when recovery selected an expired reservation concurrently", async () => {
+    const { id } = await ai.requestSynthetic(fixture, 1, "embed");
+    const where = { analysisId: id };
+    // Hold the row until settlement queues first and the sweeper queues second.
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const processing = ai.processAnalysis({ analysisId: id, attempt: 1 }, { provider: {
+      ...sdk.fake, async invoke(request, signal) {
+        entered.resolve();
+        await release.promise;
+        return sdk.fake.invoke(request, signal);
+      }
+    }});
+    let sweep: Promise<void> | undefined;
+    try {
+      await Promise.race([entered.promise, processing]);
+      await db.analysisUsage.updateMany({ where, data: { recoverAfter: new Date(0) } });
+      await db.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM analysis WHERE id = ${id} FOR UPDATE`;
+        release.resolve();
+        await waitForBlock(tx);
+        sweep = ai.reconcileAnalysisUsage();
+        await waitForBlock(tx, 2);
+      });
+    } finally {
+      release.resolve();
+      await Promise.all([processing, sweep]);
+    }
+    assert.equal((await get(id)).status, "SUCCEEDED");
+    assert.equal((await db.analysisUsage.findFirstOrThrow({ where })).outcome, "success");
+  });
+
+  it("recovers a process exit after admission once without repeating the call", async () => {
+    const { id } = await ai.requestSynthetic(fixture, 1, "embed");
+    const { spawnSync } = await import("node:child_process");
+    const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+      import { processAnalysis } from "../worker/src/analysis.ts";
+      import { fake } from "../../packages/intelligence/dist/index.js";
+      await processAnalysis({ analysisId: process.argv[1], attempt: 1 }, {
+        provider: { ...fake, async invoke() { process.exit(42); } }
+      });
+    `, id], { cwd: new URL("../", import.meta.url), env: { ...process.env, AI_PROVIDER: "fake" },
+      timeout: 20000, encoding: "utf8" });
+    assert.equal(child.status, 42, child.stderr);
+    const where = { analysisId: id };
+    const usage = await db.analysisUsage.findFirstOrThrow({ where });
+    assert.ok(usage.recoverAfter);
+    await ai.reconcileAnalysisUsage();
+    assert.equal((await get(id)).status, "RUNNING");
+    await db.analysisUsage.updateMany({ where, data: { recoverAfter: new Date(0) } });
+    await Promise.all([ai.reconcileAnalysisUsage(), ai.reconcileAnalysisUsage(), run(id)]);
+    await ai.reconcileAnalysisUsage();
+    await run(id);
+    assert.equal((await get(id)).failure, "unknown");
+    const rows = await db.analysisUsage.findMany({ where });
+    assert.deepEqual(rows.map(u => [u.outcome, u.chargedTokens]), [["unknown", config.env.AI_MAX_INPUT_BYTES]]);
+  });
+
+  it("accepts late measurements after expiry without publishing the recovered result", async () => {
+    const { id } = await ai.requestSynthetic(fixture, 1, "embed");
+    const where = { analysisId: id };
+    await ai.processAnalysis({ analysisId: id, attempt: 1 }, { provider: {
+      ...sdk.fake, async invoke(request, signal) {
+        await db.analysisUsage.updateMany({ where, data: { recoverAfter: new Date(0) } });
+        await ai.reconcileAnalysisUsage();
+        return { ...await sdk.fake.invoke(request, signal), usage: { input: 14, output: 0 } };
+      }
+    }});
+    await ai.reconcileAnalysisUsage();
+    const row = await get(id);
+    assert.equal(row.status, "FAILED");
+    assert.equal(row.failure, "unknown");
+    assert.equal(await ai.readSynthetic(fixture, 1, "embed"), null);
+    const ledger = await db.analysisUsage.findFirstOrThrow({ where });
+    assert.equal(ledger.outcome, "success");
+    assert.equal(ledger.chargedTokens, 14);
   });
 
   it("reconciles abandoned reservations once while preserving stale and cancelled states", async () => {
