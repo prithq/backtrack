@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { decisionResult, decisionTask, type DecisionTask } from "./decision.js";
+import type { Hosted, Operation } from "@backtrack/shared";
+export type { Operation } from "@backtrack/shared";
 import { z } from "zod";
 
 export const dimensions = 768;
@@ -30,18 +33,19 @@ export const finding = interpretation.extend({
   promptVersion: sentence
 });
 
-export type Operation = "embed" | "generate";
+
 export type Usage = { input?: number; output?: number };
 export type Request = {
   operation: Operation;
+  task?: DecisionTask;
   text: string;
   source: string;
   maxOutput: number;
 };
 export type Result = { value: unknown; usage: Usage };
 export interface Provider {
-  name: "fake" | "gemini";
-  models: Record<Operation, string>;
+  name: "fake" | Hosted;
+  models: Partial<Record<Operation, string>>;
   invoke(request: Request, signal: AbortSignal): Promise<Result>;
 }
 
@@ -59,7 +63,13 @@ export const prompt = ({ source, text }: Request) => JSON.stringify({
 export async function infer(provider: Provider, request: Request, timeoutMs: number,
   maxBytes: number, cancel?: AbortSignal) {
   const { operation, source } = request;
-  if (Buffer.byteLength(operation === "embed" ? request.text : prompt(request)) > maxBytes)
+  const model = provider.models[operation];
+  const task = operation === "decide" ? decisionTask.safeParse(request.task) : null;
+  if (!model || (task && !task.success)) throw new Failure("input");
+  if (task?.success) request = { ...request, task: task.data };
+  const input = operation === "decide" ? JSON.stringify(request.task)
+    : operation === "embed" ? request.text : prompt(request);
+  if (Buffer.byteLength(input) > maxBytes)
     throw new Failure("input");
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = cancel ? AbortSignal.any([deadline, cancel]) : deadline;
@@ -68,6 +78,13 @@ export async function infer(provider: Provider, request: Request, timeoutMs: num
     const result = await provider.invoke(request, signal);
     signal.throwIfAborted();
     const { usage, value } = result;
+    if (operation === "decide" && request.task) {
+      try {
+        return { usage, decision: decisionResult(request.task, value, provider.name, model) };
+      } catch {
+        throw new Failure("invalid", usage);
+      }
+    }
     if (operation === "embed") {
       const vector = z.array(z.number()).length(dimensions).safeParse(value);
       if (!vector.success) throw new Failure("invalid", usage);
@@ -88,4 +105,14 @@ export async function infer(provider: Provider, request: Request, timeoutMs: num
     if (error instanceof Failure) throw error;
     throw new Failure(error instanceof z.ZodError ? "invalid" : "provider");
   }
+}
+
+
+export async function decide(provider: Provider, task: DecisionTask, signal?: AbortSignal) {
+  const result = await infer(provider, {
+    operation: "decide", task, text: task.context, source: task.sources[0]?.reference,
+    maxOutput: 512
+  }, 15000, 32000, signal);
+  if (!result.decision) throw new Failure("invalid");
+  return { ...result.decision, usage: result.usage };
 }

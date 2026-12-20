@@ -2,9 +2,10 @@ import { dimensions, fingerprint, type Provider } from "./core.js";
 
 export const fake: Provider = {
   name: "fake",
-  models: { generate: "fake-summary-v1", embed: "fake-vector-v1" },
-  async invoke({ operation, source, text }, signal) {
+  models: { decide: "fake-decision-v1", generate: "fake-summary-v1", embed: "fake-vector-v1" },
+  async invoke({ operation, source, text, task }, signal) {
     signal.throwIfAborted();
+    if (operation === "decide") return { value: { answers: task?.questions.map(() => ({ answer: null })) }, usage: {} };
     const bytes = Buffer.from(fingerprint(text), "hex");
     return {
       usage: {},
