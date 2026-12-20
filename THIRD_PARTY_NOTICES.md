@@ -5,7 +5,13 @@ This source inventory is a starting point for release review.
 
 ## Assets
 
-The six [self-hosted WOFF2 files](apps/web/src/app/fonts) share the
+The [font directory](apps/web/src/app/fonts) contains seven WOFF2 files.
+The production UI uses [Geist Variable](apps/web/src/app/fonts/Geist-Variable.woff2)
+(1.10.0 per the [font configuration](apps/web/src/lib/fonts.ts)).
+Copyright (c) 2023 Vercel, in collaboration with basement.studio.
+Include its [SIL Open Font License 1.1 and copyright notice](apps/web/src/app/fonts/Geist-LICENSE.txt).
+
+The six earlier font files share the
 [SIL Open Font License 1.1 and copyright notices](apps/web/src/app/fonts/OFL.txt).
 See the upstream notices for [IBM Plex Mono](https://github.com/google/fonts/blob/main/ofl/ibmplexmono/OFL.txt),
 [Instrument Sans](https://github.com/google/fonts/blob/main/ofl/instrumentsans/OFL.txt)

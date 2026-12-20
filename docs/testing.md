@@ -44,10 +44,23 @@ pnpm --filter @backtrack/database exec prisma migrate diff --from-config-datasou
 ```
 
 Prisma returns 0 for agreement and 2 for differences. pnpm may wrap the latter
-as exit 1. At `c3dd8cd` the comparison proposes renaming one index on
-`intelligence_decision` and removing one on `maintenance_action` and two on
-`outbox_event`. Report changes from this baseline. Never apply diff output
-blindly. Validation alone checks schema validity.
+as exit 1. Validation alone checks schema validity.
+
+### Known index drift
+
+A fresh deployment at the V2.1 integration merge (`306e1f3`) reproduced the
+Stage 11 (`c3dd8cd`) differences. Prisma proposes these changes from the
+migrated database to the schema.
+
+| Table | Proposed change |
+| --- | --- |
+| `intelligence_decision` | Rename `intelligence_decision_organizationId_issueId_kind_key_createdAt` to `intelligence_decision_organizationId_issueId_kind_key_creat_idx` |
+| `maintenance_action` | Drop index on `(organizationId, status, updatedAt)` |
+| `outbox_event` | Drop index on `(organizationId, eventType, status)` |
+| `outbox_event` | Drop index on `(status, updatedAt)` |
+
+Report changes from this baseline. Never apply diff output blindly or edit
+historical migrations.
 
 ## Built routes
 

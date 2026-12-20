@@ -22,6 +22,9 @@ Backtrack is under development. Graduated Autopilot is outside this baseline.
 Automated execution, merging and AI summaries are unavailable. See the
 [roadmap](docs/roadmap.md) and [product principles](PRODUCT.md).
 
+See the [V2.1 walkthrough and screenshot gallery](docs/product-experience-v2/README.md)
+for Today, Projects, Contributions and shadow policy review.
+
 ## How it works
 
 A Next.js and React frontend calls an Express API with Better Auth. The API
