@@ -17,6 +17,7 @@ The pnpm workspace uses TypeScript and Turborepo. Follow the links to source.
 | [packages/config](../packages/config/src) | Root dotenv loading and Zod validation |
 | [packages/database](../packages/database) | Prisma schema, migrations, client and PostgreSQL adapters |
 | [packages/github](../packages/github/src) | Octokit, installation access, sync, persistence and action implementation |
+| [packages/intelligence](../packages/intelligence/src) | Inference contracts, synthetic relationship evidence, retrieval and clustering |
 | [packages/logger](../packages/logger/src) | Shared Pino logging |
 | [packages/queue](../packages/queue/src) | Redis connections, queues and job contracts |
 | [packages/shared](../packages/shared/src) | Shared schemas and types |
@@ -53,6 +54,10 @@ See [actions and undo](part7-safe-triage.md), [bulk preview and saved views](par
 For visual work use [DESIGN.md](../DESIGN.md). The [foundation](part4-design-foundation.md),
 [direction](part5-design-direction.md) and [frontend audit](FRONTEND_IMPLEMENTATION_AUDIT.md)
 record earlier iterations.
+
+## Offline semantic maintenance
+
+[Stage 15B](stage15b-semantic-maintenance.md) adds two explicit admission steps for fixed synthetic reports. PostgreSQL Analysis rows and the existing worker outbox carry embeddings and decisions. The API recomputes bounded groups from current evidence and persists administrator feedback separately. Reads never enqueue inference. The path does not join live issue content or enqueue GitHub actions.
 
 ## Selected workspace endpoints
 
@@ -109,6 +114,9 @@ POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/sync
 POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/validate
 GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/evaluations
 POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/evaluate
+
+GET  /api/v1/workspaces/:organizationId/repositories/:repositoryId/relationships
+POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/relationships
 
 GET  /api/v1/workspaces/:organizationId/operations/status
 POST /api/v1/workspaces/:organizationId/operations/actions/:actionId/recover

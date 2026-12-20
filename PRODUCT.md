@@ -127,6 +127,10 @@ Settings lets workspace owners and administrators choose independent providers f
 
 Use synthetic credentials and examples only. Workspace consent covers synthetic processing and grants no repository access. No real issue, pull request or comment is sent to a model. Deterministic rules remain authoritative for permissions and actions. See [Stage 15A.1](docs/stage15a1-workspace-intelligence.md) for provider support, privacy and limits.
 
+### Related contributions
+
+[Stage 15B](docs/stage15b-semantic-maintenance.md) lets maintainers inspect possible duplicate issues, related work and repeated requests in an offline sample project. Choose the project in Contributions, analyze the sample, refresh and classify the retrieved pairs. Today and project details link to outstanding comparisons. Each comparison shows source revisions and evidence. Administrators and owners can confirm, reject or dismiss locally. Similarity alone never proves duplication. No GitHub action follows a review. Real repository processing remains unavailable.
+
 Stage 11 adds repository policy-as-code and a safety layer. `.backtrack.yml`
 declares shadow-mode rules over the existing intelligence findings. Four trust
 levels are modeled, but Stage 11 caps every action at `suggest` and never writes
@@ -160,4 +164,4 @@ See [DESIGN.md](DESIGN.md) and the [production review](docs/product-experience-v
 
 ## Future work
 
-Semantic duplicate detection, intent clustering, AI assistance, clarification requests, expertise matching, contribution gates, digests, graduated execution, release preparation and specialized agents remain future directions. Any generated findings must be identified and grounded in evidence. Preserve explicit authorization and accountability for actions.
+Real-repository semantic duplicate detection and intent clustering, AI assistance, clarification requests, expertise matching, contribution gates, digests, graduated execution, release preparation and specialized agents remain future directions. Any generated findings must be identified and grounded in evidence. Preserve explicit authorization and accountability for actions.
