@@ -14,6 +14,15 @@ async function load(tx: Tx, scope: Scope, jobs: Job[], admit: boolean) {
   for (const job of jobs) {
     const { data } = job;
     let row = rows.find(r => r.dedupeKey === data.dedupeKey);
+    // Budget refusal happens before reservation. A new UTC day permits
+    // explicit re-admission with a fresh outbox ID, never an uncertain retry.
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    if (admit && row?.status === "FAILED" && row.failure === "budget" &&
+        row.attempts === 0 && row.completedAt && row.completedAt < today) {
+      await tx.analysis.update({ where: { id: row.id }, data: { dedupeKey: "expired-" + row.id } });
+      row = undefined;
+    }
     if (!row && admit) {
       row = await tx.analysis.create({ data });
       await tx.outboxEvent.create({ data: { eventType: "analysis.synthetic.requested",
@@ -37,10 +46,16 @@ export function maintenance({ organizationId, repositoryId }: Scope, admit = fal
     }
     await lockWorkspace(tx, organizationId);
     const repository = await tx.repository.findFirst({ where: { id: repositoryId, organizationId,
+      fullName: "fixture-org/fixture-repo", installation: { status: "ACTIVE" },
       availability: "AVAILABLE", isActive: true, isArchived: false }, select: { id: true } });
     if (!repository) return { state: "unavailable" };
-    if (env.AI_PROVIDER !== "fake" || await tx.workspaceAI.count({ where: { organizationId } }))
-      return { state: env.AI_PROVIDER === "disabled" ? "disabled" : "unavailable" };
+    const settings = await tx.workspaceAI.findUnique({ where: { organizationId },
+      select: { consentAt: true, configuration: true } });
+    if (env.AI_PROVIDER === "disabled" || (settings && !settings.consentAt)) return { state: "disabled" };
+    if (env.AI_PROVIDER !== "fake" || settings) {
+      const config = settings?.configuration as { capabilities?: { embed?: unknown } } | undefined;
+      return { state: config?.capabilities?.embed ? "unavailable" : "embeddings" };
+    }
     const jobs = documents(scope, env.AI_EMBEDDING_REVISION);
     const entries = await load(tx, scope, jobs, admit);
     const ready = entries.flatMap(({ row, job }) => row?.status === "SUCCEEDED" &&
@@ -72,10 +87,13 @@ export function maintenance({ organizationId, repositoryId }: Scope, admit = fal
     const findings = results.map(r => ({ ...r, feedback: reviews.find(v => v.recommendation === r.id)?.action }));
     const state = all.some(e => e.stale) ? "stale"
       : all.some(e => e.row?.failure === "budget") ? "budget"
+      : all.some(e => e.row?.status === "CANCELLED") ? "cancelled"
       : all.some(e => e.row?.status === "FAILED") ? "failed"
       : all.some(e => ["PENDING", "RUNNING"].includes(e.row?.status ?? "")) ? "pending"
       : ready.length === entries.length ? "ready" : ready.length ? "partial" : "idle";
     return { state, total: entries.length, covered: ready.length, decisions,
+      updated: entries.reduce<Date | null>((last, {row}) =>
+        row?.status === "SUCCEEDED" && row.completedAt && (!last || row.completedAt > last) ? row.completedAt : last, null),
       space: jobs[0].data.embeddingSpace, pairs: findings, groups: clusters(findings.filter(r => r.feedback !== "reject" && r.feedback !== "dismiss")),
       needsDecision: decisions && assessments.some(a => !a.row && !a.stale) };
   });

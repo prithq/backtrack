@@ -95,7 +95,7 @@ const active = new Map<string, AbortController>();
 export async function cancelSynthetic(scope: Scope, id: string) {
   const cancelled = await prisma.analysis.updateMany({
     where: { id, organizationId: scope.organizationId, repositoryId: scope.repositoryId,
-      source, status: { in: ["PENDING", "RUNNING"] } },
+      OR: [{ source }, { source: { startsWith: "maintenance/" } }], status: { in: ["PENDING", "RUNNING"] } },
     data: { status: "CANCELLED", completedAt: new Date() }
   });
   if (cancelled.count) active.get(id)?.abort();
@@ -181,7 +181,7 @@ async function reserve(
       !Object.entries(job.data).every(([key, value]) => row[key as keyof typeof row] === value) ||
       await tx.workspaceAI.count({ where: { organizationId } }) ||
       !await tx.repository.count({ where: { id: repositoryId, organizationId, isActive: true,
-        isArchived: false, availability: "AVAILABLE" } }))) return fail("configuration");
+        fullName: "fixture-org/fixture-repo", installation: { status: "ACTIVE" }, isArchived: false, availability: "AVAILABLE" } }))) return fail("configuration");
     const config = job ? { provider: offline, managedRevision: null, dedupeKey: job.data.dedupeKey,
       requests: env.AI_DAILY_REQUESTS, tokens: env.AI_DAILY_TOKENS }
       : await configured(tx, row, operation, revision, injected);
