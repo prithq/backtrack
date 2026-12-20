@@ -22,25 +22,43 @@ async function load(tx: Tx, scope: Scope, jobs: Job[], admit: boolean) {
   today.setUTCHours(0, 0, 0, 0);
   const rows = await tx.analysis.findMany({ where: { ...scope,
     dedupeKey: { in: jobs.map(job => job.data.dedupeKey) } }, take: jobs.length });
+  // The worker claims the attempt and inserts its reservation in one
+  // transaction before calling the provider. Check the entire retained ledger,
+  // including interrupted attempts and reservations from previous UTC days.
+  const refused = rows.filter(row => row.status === "FAILED" && row.completedAt !== null &&
+    row.attempts === 0 && row.managedRevision === null && row.resolvedModel === null &&
+    !row.embedding.length && row.decision === null && row.finding === null &&
+    (row.failure === "configuration" || (row.failure === "budget" && row.completedAt < today)));
+  const reservations = refused.length ? await tx.analysisUsage.groupBy({
+    by: ["analysisId"], where: { analysisId: { in: refused.map(row => row.id) } }
+  }) : [];
+  const reserved = new Set(reservations.map(r => r.analysisId));
   const results = [];
   for (const job of jobs) {
     const { data } = job;
-    let row = rows.find(r => r.dedupeKey === data.dedupeKey);
-    // Budget refusal happens before reservation. A new UTC day permits
-    // explicit re-admission with a fresh outbox ID, never an uncertain retry.
-    const retryBudget = row?.status === "FAILED" && row.failure === "budget" &&
-        row.attempts === 0 && row.completedAt !== null && row.completedAt < today;
-    if (admit && retryBudget && row) {
-      await tx.analysis.update({ where: { id: row.id }, data: { dedupeKey: "expired-" + row.id } });
-      row = undefined;
-    }
-    if (!row && admit) {
+    const existing = rows.find(r => r.dedupeKey === data.dedupeKey);
+    const matches = existing && Object.entries(data).every(([key, value]) =>
+      existing[key as keyof typeof existing] === value);
+    const stale = !!existing && (!matches || existing.status === "STALE");
+    const recoverable = !!existing && !stale && refused.includes(existing) && !reserved.has(existing.id);
+    const eligible = !existing || recoverable;
+    let row = stale ? undefined : existing;
+    if (admit && eligible) {
+      if (existing) {
+        // Under the workspace lock, retire only the identity of this refusal.
+        // Old deliveries still target its terminal ID. Keep all provenance.
+        await tx.analysis.update({
+          where: { ...scope, id: existing.id, dedupeKey: data.dedupeKey, status: "FAILED",
+            failure: existing.failure, attempts: 0, completedAt: existing.completedAt },
+          data: { dedupeKey: "retired-" + existing.id + "-" + existing.dedupeKey }
+        });
+      }
       row = await tx.analysis.create({ data });
       await tx.outboxEvent.create({ data: { eventType: "analysis.synthetic.requested",
         dedupeKey: "analysis-" + row.id + "-1", payload: { analysisId: row.id, attempt: 1 } } });
     }
-    const valid = row && Object.entries(data).every(([key, value]) => row![key as keyof typeof row] === value);
-    results.push({ job, eligible: !row || (!admit && retryBudget), row: valid ? row : undefined, stale: !!row && (!valid || row.status === "STALE") });
+    results.push({ job, row, stale, eligible: !admit && eligible,
+      retryConfiguration: !admit && recoverable && existing?.failure === "configuration" });
   }
   return results;
 }
@@ -111,6 +129,8 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
       space: jobs[0].data.embeddingSpace, pairs: findings, groups: clusters(findings.filter(r => r.feedback !== "reject" && r.feedback !== "dismiss")),
       budget: intent === "budget" ? await budgetSnapshot(tx, organizationId) : undefined,
       embeddingPending: entries.some(pending), decisionPending: assessments.some(pending),
+      retryEmbedding: entries.some(e => e.retryConfiguration),
+      retryDecision: assessments.some(e => e.retryConfiguration),
       needsEmbedding: entries.some(e => e.eligible),
       needsDecision: decisions && assessments.some(a => a.eligible) };
   });

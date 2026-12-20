@@ -14,7 +14,7 @@ type Group = { id:string; theme:string; representative:Report; members:number[];
 type Budget = { requests:number; tokens:number; requestLimit:number; tokenLimit:number;
   embeddingAvailable:boolean; decisionAvailable:boolean };
 type Reading = { state:string; updated?:string; total?:number; covered:number; decisions:boolean; needsDecision:boolean; canReview:boolean;
-  needsEmbedding:boolean; embeddingPending:boolean; decisionPending:boolean; budget?:Budget;
+  retryEmbedding:boolean; retryDecision:boolean; needsEmbedding:boolean; embeddingPending:boolean; decisionPending:boolean; budget?:Budget;
   pairs?:Pair[]; groups?:Group[] };
 type Props = { workspace:string; repository:string; slug:string; name:string; compact?:boolean };
 const labels:Record<string,string> = { duplicate:"Potential duplicate", related:"Related but distinct",
@@ -28,7 +28,7 @@ const messages:Record<string,string> = {
 
   partial:"Partial results. Some contributions haven’t been analyzed.",
   stale:"Outdated results were excluded. Review the current source revisions.",
-  failed:"Analysis failed. Check provider availability before trying again.",
+  failed:"Some analysis failed. Completed results remain available.",
   budget:"Some work was refused by the daily budget. Those requests can be resubmitted after UTC rollover."
 };
 const actions:Record<string,string> = { confirm:"Confirmed", reject:"Rejected", dismiss:"Dismissed" };
@@ -105,13 +105,16 @@ export function Relationships({ workspace,repository,slug,name,compact }:Props) 
     {data?.total && <>
       <p className="mt-2 text-xs text-ink-muted">{data.updated && <>Last indexed {new Date(data.updated).toLocaleString()} · </>}Offline examples only. GitHub links use sample addresses. Reviews stay in Backtrack.</p>
       {!data.decisions && <p className="mt-2">Classification unavailable. Only similarity is shown.</p>}
+      {(data.retryEmbedding || data.retryDecision) && <p className="mt-2">
+        Some work was blocked before processing. {data.canReview ? "Retry to request it again." : "An administrator can retry it."}
+      </p>}
       <div className="my-3 flex flex-wrap gap-2">
         {data.canReview && data.needsEmbedding &&
           <Button variant="primary" disabled={busy || data.embeddingPending || !(budget?.embeddingAvailable ?? data.state !== "budget")}
-            onClick={()=>update("analyze")}>Analyze sample</Button>}
+            onClick={()=>update("analyze")}>{data.retryEmbedding ? "Retry sample analysis" : "Analyze sample"}</Button>}
         {data.canReview && data.needsDecision &&
           <Button variant="primary" disabled={busy || data.decisionPending || !(budget?.decisionAvailable ?? data.state !== "budget")}
-            onClick={()=>update("classify")}>Classify pairs</Button>}
+            onClick={()=>update("classify")}>{data.retryDecision ? "Retry classification" : "Classify pairs"}</Button>}
         <Button aria-disabled={busy} onClick={()=>update("budget")}>Check budget</Button>
         <Button aria-disabled={busy} onClick={()=>update()}>Refresh</Button>
       </div>
