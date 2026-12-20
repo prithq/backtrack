@@ -1,7 +1,7 @@
 import { env } from "@backtrack/config";
-import { prisma, type Prisma } from "@backtrack/database";
+import { lockWorkspace, resolveAI, prisma, type Prisma } from "@backtrack/database";
 import {
-  analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, gemini,
+  analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, hosted, previewTask,
   infer, promptVersion, type Operation, type Provider
 } from "@backtrack/intelligence";
 import type { JobPayloadMap } from "@backtrack/queue";
@@ -12,26 +12,30 @@ type Revision = keyof typeof fixtures;
 type Tx = Prisma.TransactionClient;
 const source = "synthetic-preview";
 
-function configured(): Provider | undefined {
-  if (env.AI_PROVIDER === "fake") return fake;
-  if (env.AI_PROVIDER === "gemini" && env.AI_GOOGLE_API_KEY)
-    return gemini(env.AI_GOOGLE_API_KEY, {
-      embed: env.AI_EMBEDDING_MODEL, generate: env.AI_GENERATION_MODEL
-    });
-}
-
-function identity(provider: Provider, operation: Operation, revision: Revision) {
-  return {
-    source, revision, operation, analyzerVersion, promptVersion,
-    fingerprint: fingerprint(fixtures[revision]),
-    provider: provider.name, model: provider.models[operation],
-    dimensions: operation === "embed" ? dimensions : null
+async function configured(tx: Tx, scope: Scope, operation: Operation, revision: Revision, injected?: Provider) {
+  const { organizationId, repositoryId } = scope;
+  const synthetic = env.AI_PROVIDER === "fake";
+  const settings = synthetic ? null : await resolveAI(tx, organizationId, operation);
+  if (!synthetic && !settings) return;
+  if (synthetic && await tx.workspaceAI.count({ where: { organizationId } })) return;
+  const provider = settings
+    ? hosted(settings.selection.provider, settings.key, { [operation]: settings.selection.model })
+    : injected ?? fake;
+  const model = provider.models[operation];
+  if (!model || (synthetic && provider.name !== "fake")) return;
+  const embeddingSpace = operation === "embed" ? JSON.stringify({
+    provider: provider.name, model, modelRevision: env.AI_EMBEDDING_REVISION,
+    dimensions, task: "default", representation: "preview-text/v1"
+  }) : null;
+  const data = {
+    organizationId, repositoryId, source, revision, operation, analyzerVersion, promptVersion,
+    fingerprint: fingerprint(fixtures[revision]), provider: provider.name, model,
+    dimensions: operation === "embed" ? dimensions : null, embeddingSpace,
+    configurationRevision: settings?.revision ?? 0, operatingMode: settings?.mode ?? "fake"
   };
-}
-
-// Serialize admission only. Never hold a database connection during inference.
-async function lockWorkspace(tx: Tx, id: string) {
-  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${id}, 15))`;
+  const dedupeKey = fingerprint(JSON.stringify([data, settings?.managedRevision ?? 0]));
+  return { data, dedupeKey, provider, requests: settings?.requests ?? env.AI_DAILY_REQUESTS,
+    tokens: settings?.tokens ?? env.AI_DAILY_TOKENS };
 }
 
 function schedule(tx: Tx, analysisId: string, attempt: number) {
@@ -44,13 +48,11 @@ function schedule(tx: Tx, analysisId: string, attempt: number) {
 
 // Internal fixture entry point only. No caller-provided text crosses this boundary.
 export async function requestSynthetic(scope: Scope, revision: Revision, operation: Operation) {
-  const provider = configured();
-  if (!provider) throw new Error("AI disabled");
-  const data = { organizationId: scope.organizationId, repositoryId: scope.repositoryId,
-    ...identity(provider, operation, revision) };
-  const dedupeKey = fingerprint(JSON.stringify(data));
   return prisma.$transaction(async tx => {
-    await lockWorkspace(tx, data.organizationId);
+    await lockWorkspace(tx, scope.organizationId);
+    const config = await configured(tx, scope, operation, revision);
+    if (!config) throw new Error("AI disabled or capability unavailable");
+    const { data, dedupeKey } = config;
     const target = { organizationId: data.organizationId, repositoryId: data.repositoryId, source };
     const newer = await tx.analysis.findFirst({ where: { ...target, revision: { gt: revision } } });
     if (newer) throw new Error("Superseded revision");
@@ -67,12 +69,13 @@ export async function requestSynthetic(scope: Scope, revision: Revision, operati
 }
 
 export function readSynthetic(scope: Scope, revision: Revision, operation: Operation) {
-  const provider = configured();
-  if (!provider) return null;
-  return prisma.analysis.findFirst({ where: {
-    organizationId: scope.organizationId, repositoryId: scope.repositoryId,
-    ...identity(provider, operation, revision), status: "SUCCEEDED"
-  }});
+  return prisma.$transaction(async tx => {
+    const config = await configured(tx, scope, operation, revision);
+    if (!config) return null;
+    return tx.analysis.findFirst({ where: {
+      ...config.data, dedupeKey: config.dedupeKey, status: "SUCCEEDED"
+    }});
+  });
 }
 
 const active = new Map<string, AbortController>();
@@ -89,7 +92,7 @@ export async function cancelSynthetic(scope: Scope, id: string) {
 
 async function reserve(
   { analysisId: id, attempt }: JobPayloadMap["analyze"],
-  provider: Provider | undefined,
+  injected: Provider | undefined,
   transportRetry: boolean
 ) {
   return prisma.$transaction(async tx => {
@@ -118,11 +121,12 @@ async function reserve(
         data: { status: "FAILED", failure, completedAt: new Date() } });
     };
     const revision = row.revision;
-    if (!provider || (revision !== 1 && revision !== 2) ||
-        (operation !== "embed" && operation !== "generate") ||
-        row.dedupeKey !== fingerprint(JSON.stringify({
-          organizationId, repositoryId, ...identity(provider, operation, revision)
-        }))) return fail("configuration");
+    if ((revision !== 1 && revision !== 2) ||
+        (operation !== "embed" && operation !== "generate" && operation !== "decide"))
+      return fail("configuration");
+    const config = await configured(tx, row, operation, revision, injected);
+    if (!config || config.dedupeKey !== row.dedupeKey) return fail("configuration");
+    const { provider } = config;
 
     const day = new Date();
     day.setUTCHours(0, 0, 0, 0);
@@ -132,9 +136,9 @@ async function reserve(
     });
     // Byte allowance plus schema/system overhead and the full output cap.
     const chargedTokens = env.AI_MAX_INPUT_BYTES +
-      (operation === "generate" ? 2048 + env.AI_MAX_OUTPUT_TOKENS : 0);
-    if (spent._count >= env.AI_DAILY_REQUESTS ||
-        (spent._sum.chargedTokens ?? 0) + chargedTokens > env.AI_DAILY_TOKENS)
+      (operation !== "embed" ? 2048 + env.AI_MAX_OUTPUT_TOKENS : 0);
+    if (spent._count >= config.requests ||
+        (spent._sum.chargedTokens ?? 0) + chargedTokens > config.tokens)
       return fail("budget");
 
     const claim = await tx.analysis.updateMany({ where: pending,
@@ -142,9 +146,11 @@ async function reserve(
     if (!claim.count) return;
     const usage = await tx.analysisUsage.create({ data: {
       analysisId: id, organizationId, repositoryId, provider: provider.name,
+      configurationRevision: row.configurationRevision, operatingMode: row.operatingMode,
       model, operation, attempt, chargedTokens, outcome: "reserved"
     }});
     return { usage, provider, request: {
+      task: operation === "decide" ? previewTask(fixtures[revision], String(revision)) : undefined,
       operation: operation as Operation, text: fixtures[revision],
       source: source + "@" + revision, maxOutput: env.AI_MAX_OUTPUT_TOKENS
     }};
@@ -159,7 +165,7 @@ interface ProcessingOptions {
 
 export async function processAnalysis(
   payload: JobPayloadMap["analyze"],
-  { provider = configured(), signal, transportRetry = false }: ProcessingOptions = {}
+  { provider, signal, transportRetry = false }: ProcessingOptions = {}
 ) {
   const admission = await reserve(payload, provider, transportRetry);
   if (!admission) return;
@@ -186,7 +192,7 @@ export async function processAnalysis(
       data: {
         status: retry ? "PENDING" : category === "cancelled" ? "CANCELLED" : category ? "FAILED" : "SUCCEEDED",
         failure: category, completedAt: retry ? null : new Date(),
-        embedding: result?.embedding, finding: result?.finding
+        decision: result?.decision, embedding: result?.embedding, finding: result?.finding
       }
     });
     await tx.analysisUsage.update({
