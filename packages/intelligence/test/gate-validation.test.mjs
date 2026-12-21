@@ -129,3 +129,12 @@ test("multiple missing markers cannot stand in for an argument and HTTP queries 
   await check(["Repro: Run [TODO] / [TBD]"], []);
   await check(["## Repro", "GET /?foo=:"], [4]);
 });
+
+test("populated fields with action-like labels still interrupt reproduction", async () => {
+  for (const field of [
+    "Build & test: pending",
+    "Run checks (optional): skipped",
+    "Build & test:pending"
+  ])
+    await check(["Steps: TODO", field, "1. Run unit tests"], []);
+});

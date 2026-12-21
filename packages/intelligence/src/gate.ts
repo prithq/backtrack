@@ -87,7 +87,15 @@ function sectionField(line: string) {
       (/^[a-z]$/i.test(name) && /^[\\/]/.test(value)) ||
       /^(?:localhost|[\w-]+(?:\.[\w-]+)+):\d+(?:\/|$)/i.test(text) ||
       httpRequest.test(instructionText(text)) ||
-      (value && procedure(text))
+      // An imperative-looking field label is still a boundary. Protect
+      // embedded tokens and explicit string/structured input instead of
+      // letting an action verb alone override a colon followed by space.
+      (value &&
+        procedure(text) &&
+        !/\s&\s|\s\([^)]*\)$/.test(name) &&
+        (/^\S/.test(text.slice(colon + 1)) ||
+          /^(?:type|enter|set|send|paste)\s/i.test(instructionText(text)) ||
+          /["'\x60]/.test(name)))
     )
       return;
   }
