@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { development } from "./semantic.js";
+import { development, canonical, type Report } from "./semantic.js";
 import { fingerprint, type Provider } from "./core.js";
 import { decisionResult, type DecisionTask } from "./decision.js";
 import { prepareGate, gateVersion, type Assessment, type Contribution } from "./gate.js";
@@ -176,4 +176,40 @@ export function gateSamples(
   return items.map((item) =>
     gateJob(scope, { ...item, kind: item.kind === "pull" ? "pull" : "issue" }, requireEnvironment)
   );
+}
+
+// Only the server resolves current embedding identities against the usage workspace.
+export type GateEmbedding = { item: Report; current: boolean; outdated: boolean };
+export type GatePair = { left: Report; right: Report; outcome: string; feedback?: string };
+export function gateRelationships(
+  source: Contribution,
+  coverage: GateEmbedding[],
+  findings: GatePair[]
+) {
+  const entry = coverage.find(({ item }) => item.number === source.number && item.kind === source.kind);
+  const current =
+    entry?.current &&
+    entry.item.revision === source.revision &&
+    entry.item.body === source.body &&
+    entry.item.title === source.title &&
+    entry.item.label === source.label;
+  const relationshipCoverage = current
+    ? "embedded"
+    : entry?.outdated || entry?.current
+      ? "stale"
+      : "unavailable";
+  const available = new Set(coverage.filter((e) => e.current).map((e) => canonical(e.item)));
+  const relationships = current
+    ? findings.flatMap(({ left, right, outcome, feedback }) => {
+        if (!available.has(canonical(left)) || !available.has(canonical(right))) return [];
+        const other =
+          canonical(left) === canonical(entry.item)
+            ? right
+            : canonical(right) === canonical(entry.item)
+              ? left
+              : null;
+        return other ? [{ other: other.number, outcome, feedback }] : [];
+      })
+    : [];
+  return { relationshipCoverage, relationships };
 }

@@ -2,7 +2,7 @@ import { ApiError } from "../errors.js";
 import { parseMemberRoles } from "../auth/workspace.js";
 import { env } from "@backtrack/config";
 import { dailyAnalysisUsage, reservationTokens, lockWorkspace, prisma, type Prisma } from "@backtrack/database";
-import { gateSamples, applyGateDecision, documents, fingerprint, clusters, comparison, candidates, cosine, type Scope, type Report } from "@backtrack/intelligence";
+import { gateSamples, applyGateDecision, documents, fingerprint, clusters, comparison, candidates, cosine, type Scope, gateRelationships, type GateEmbedding, type GatePair } from "@backtrack/intelligence";
 
 type Tx = Prisma.TransactionClient;
 type Job = ReturnType<typeof gateSamples>[number] | ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
@@ -159,20 +159,13 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
 }
 
 
-type Signal = {
-  left: { kind: string; number: number; revision: number };
-  right: { kind: string; number: number; revision: number };
-  outcome: string;
-  feedback?: string;
-};
-
 async function readGate(
   tx: Tx,
   scope: Scope,
   gate: Gate,
   currentProfile: boolean,
-  coverage: {item:Report;current:boolean;outdated:boolean}[],
-  findings: Signal[]
+  coverage: GateEmbedding[],
+  findings: GatePair[]
 ) {
   const { organizationId, repositoryId } = scope;
   const requireEnvironment = gate.gate === "profile" ? gate.requireEnvironment : currentProfile;
@@ -215,24 +208,11 @@ async function readGate(
         stale = true;
       }
     }
-    const source = job.item;
-    const entry = coverage.find(({item})=>item.number===source.number && item.kind===source.kind);
-    const current = entry?.current && entry.item.revision===source.revision &&
-      entry.item.body===source.body && entry.item.title===source.title && entry.item.label===source.label;
-    const relationships = current ? findings
-      .filter(f=>f.left===entry.item || f.right===entry.item)
-      .map(f=>({
-        other:f.left===entry.item ? f.right.number : f.left.number,
-        outcome:f.outcome,
-        feedback:f.feedback
-      })) : [];
-    const relationshipCoverage = current ? "embedded" :
-      entry?.outdated || entry?.current ? "stale" : "unavailable";
     const review = assessment ? reviews.find((r) => r.id === row?.id)?.gateReviews[0] : undefined;
     return {
       source: job.item,
       assessment,
-      relationships, relationshipCoverage,
+      ...gateRelationships(job.item,coverage,findings),
       feedback: review?.action,
       reviewedAt: review?.createdAt,
       id: assessment ? job.data.dedupeKey : null,

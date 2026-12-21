@@ -156,3 +156,31 @@ test("F3 invented support fails even at valid line numbers and in replay", async
     gateTask(prepareGate({ ...source, body: "\x01".repeat(8000) }, job.assessment.profile))
   );
 });
+
+import { regressions, supportCheck } from "./gate-regression-evaluation.mjs";
+import { cases } from "./gate-regressions.mjs";
+test("Independent line annotations flag placeholder-only and unrelated evidence", () => {
+  const sample = cases.find((c) => c.title === "Late procedure");
+  const check = (n) => supportCheck({ criterion: "steps", references: ["body:" + n] }, sample);
+  assert.deepEqual(check(3), { supported: false, placeholders: true });
+  assert.deepEqual(check(1), { supported: false, placeholders: false });
+  assert.deepEqual(check(7), { supported: true, placeholders: false });
+});
+test("F1–F5 annotated corrective corpus passes in both modes", async () => {
+  for (const mode of [false, true]) assert.deepEqual((await regressions(mode)).failures, []);
+});
+
+import { development, gateRelationships } from "../dist/index.js";
+test("F5 negative evidence requires exact content, revision and both compatible endpoints", () => {
+  const [left, right] = development;
+  const coverage = [left, right].map((item) => ({ item, current: true, outdated: false }));
+  const pair = { left, right, outcome: "distinct" };
+  const read = (source, p = pair) => gateRelationships(source, coverage, [p]);
+  assert.equal(read(left).relationships[0].outcome, "distinct");
+  assert.equal(read({ ...left, revision: 2 }).relationshipCoverage, "stale");
+  assert.equal(read({ ...left, body: "changed" }).relationshipCoverage, "stale");
+  assert.deepEqual(read(left, { ...pair, right: { ...right, revision: 9 } }).relationships, []);
+  assert.deepEqual(read(left, { ...pair, left: { ...left, body: "changed" } }).relationships, []);
+  coverage[1].current = false;
+  assert.deepEqual(read(left).relationships, []);
+});
