@@ -24,3 +24,17 @@ test("F1 equivalent titles and procedure wording preserve both outcomes",async()
   await both(facts,clarify);
   await both(facts+"Always reproduces\nNever reproduces",judge);
 });
+
+test("F4 normalized logical lines preserve raw identity and revision fences",async()=>{
+  const lines=["## Observed","","500","Expected:","200","","## Steps","", "Click Export","then Save"];
+  const keys=new Set();
+  for(const sep of ["\n","\r\n","\r","mixed"]){
+    const body=lines.map((line,i)=>line+(sep==="mixed"?["\n","\r\n","\r"][i%3]:sep)).join("");
+    const job=await both(body,ready);
+    assert.deepEqual(job.assessment.criteria.map(c=>c.references),[["body:3"],["body:5"],["body:9"]]);
+    keys.add(job.data.dedupeKey);
+    assert.notEqual(job.data.dedupeKey,gateJob(scope,{...source,body,revision:2},false).data.dedupeKey);
+    await both((facts+"Steps: GET /index").replaceAll("\n",sep==="mixed"?"\r":sep),ready);
+  }
+  assert.equal(keys.size,4);
+});

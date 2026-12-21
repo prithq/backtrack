@@ -67,11 +67,16 @@ const headings: Record<Criterion, RegExp> = {
   context: /^(context|linked issue)$/i
 };
 
+// Normalize only the analysis view. Keep the original source for identity and display.
+export function logicalLines(body:string) {
+  return body.replace(/\r\n?/g,"\n");
+}
+
 export function prepareGate(source: Contribution, settings: GateProfile): Assessment {
   const profile = gateProfile.parse(settings);
   const { kind, title, label, body } = source;
   const limited = body === null || body.length > 8000 || title.length > 512 || label.length > 64;
-  const text = limited ? "" : (body ?? "");
+  const text = limited ? "" : logicalLines(body ?? "");
   const input = {
     kind,
     title: title.slice(0, 512),
@@ -94,6 +99,13 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
   const cleaned = text.replace(/<!--[\s\S]*?-->/g, (match) => match.replace(/[^\n]/g, " "));
   const numberedSteps = hasNumberedSteps(cleaned);
   const lines = cleaned.split("\n");
+  // Index the next nonblank line once, keeping original logical line numbers.
+  const following:number[] = [];
+  let nextLine = lines.length;
+  for (let i=lines.length-1;i>=0;i--) {
+    following[i] = nextLine;
+    if (lines[i].trim()) nextLine=i;
+  }
   const criteria = [...required, ...(kind === "pull" ? ["context" as const] : [])].map(
     (criterion): Finding => {
       const values: string[] = [],
@@ -109,10 +121,10 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
         const next =
           heading &&
           !match[3]?.trim() &&
-          lines[i + 1]?.trim() &&
-          !/^\s*(#|[^:]{1,30}:)/.test(lines[i + 1]);
-        const value = (next ? lines[i + 1] : heading ? (match[3] ?? "") : line).trim();
-        references.push("body:" + (i + (next ? 2 : 1)));
+          lines[following[i]]?.trim() &&
+          !/^\s*(#|[^:]{1,30}:)/.test(lines[following[i]]);
+        const value = (next ? lines[following[i]] : heading ? (match[3] ?? "") : line).trim();
+        references.push("body:" + ((next ? following[i] : i) + 1));
         if (
           criterion === "testing" &&
           /^(?:all )?tests? (?:passed|pass|green)|^tested locally|^ci passed/i.test(value)
