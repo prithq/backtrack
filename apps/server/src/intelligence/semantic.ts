@@ -64,7 +64,7 @@ async function load<T extends Job>(tx: Tx, scope: Scope, jobs: T[], admit: boole
 }
 
 type Review = { id: string; action: "confirm" | "reject" | "dismiss"; reviewerId: string };
-type Gate = { gate:"inspect" | "assess" } | { gate:"profile"; requireEnvironment:boolean };
+type Gate = {gate:"review"; id:string; feedback:"accept"|"disagree"|"dismiss"; reviewerId:string} | { gate:"inspect" | "assess" } | { gate:"profile"; requireEnvironment:boolean };
 type Intent = Gate | "read" | "budget" | "analyze" | "classify" | Review;
 export function maintenance({ organizationId, repositoryId }: Scope, intent: Intent = "read", memberId?: string) {
   const scope = { organizationId, repositoryId };
@@ -126,13 +126,32 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
       const budget = await budgetSnapshot(tx, organizationId);
       const samples = gateSamples(scope,requireEnvironment);
       const loaded = await load(tx,scope,samples,gate.gate==="assess" && budget.decisionAvailable);
+      if (gate.gate==="review") {
+        const target = loaded.find(e=>e.job.data.dedupeKey===gate.id);
+        if (!target?.row || target.row.status!=="SUCCEEDED")
+          throw new ApiError(409,"STALE_STATE","Refresh the assessment before reviewing.");
+        applyGateDecision(target.job.assessment,target.row.decision);
+        await tx.gateReview.create({data:{analysisId:target.row.id, reviewerId:gate.reviewerId,action:gate.feedback}});
+      }
+      const reviews = await tx.gateReview.findMany({
+        where:{analysisId:{in:loaded.flatMap(e=>e.row ? [e.row.id] : [])}},
+        orderBy:{id:"desc"}, distinct:["analysisId"], take:samples.length
+      });
+      const previous = await tx.analysis.groupBy({by:["source"],where:{...scope,status:"SUCCEEDED",
+        source:{in:samples.map(s=>s.data.source)},dedupeKey:{notIn:samples.map(s=>s.data.dedupeKey)}}});
       const rows = loaded.map(({job,row,stale,eligible})=>{
         const assessment = row?.status==="SUCCEEDED" ? applyGateDecision(job.assessment,row.decision) : null;
-        return {source:job.item, assessment, id:assessment ? job.data.dedupeKey : null,
-          completed:row?.completedAt, status:stale ? "STALE" : row?.status ?? "idle",
+        const relationships = findings.filter(f=>[f.left,f.right].some(r=>r.number===job.item.number &&
+          r.kind===job.item.kind && r.revision===job.item.revision)).map(f=>({
+            other:f.left.number===job.item.number ? f.right.number : f.left.number,
+            outcome:f.outcome,feedback:f.feedback
+          }));
+        const review = reviews.find(r=>r.analysisId===row?.id);
+        return {source:job.item, assessment, relationships, feedback:review?.action, reviewedAt:review?.createdAt, id:assessment ? job.data.dedupeKey : null,
+          completed:row?.completedAt, status:stale || (!row && previous.some(p=>p.source===job.data.source)) ? "STALE" : row?.status ?? "idle",
           failure:row?.failure, eligible };
       });
-      return {state:"samples", requireEnvironment, budget, rows};
+      return {state:"samples", semanticCoverage:ready.length, requireEnvironment, budget, rows};
     }
     const pending = (e: (typeof all)[number]) => e.row?.status === "PENDING" || e.row?.status === "RUNNING";
     const state = all.some(e => e.stale) ? "stale"

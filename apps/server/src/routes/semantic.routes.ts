@@ -34,6 +34,7 @@ semantic.post(path, requireAuth, async (req,res) => {
 
 const gatePath = "/:organizationId/repositories/:repositoryId/gate";
 const gateCommand = z.union([
+  z.strictObject({gate:z.literal("review"),id:z.string().regex(/^[a-f0-9]{64}$/),feedback:z.enum(["accept","disagree","dismiss"])}),
   z.strictObject({gate:z.literal("assess")}),
   z.strictObject({gate:z.literal("profile"),requireEnvironment:z.boolean()})
 ]);
@@ -49,7 +50,9 @@ semantic.post(gatePath,requireAuth,async(req,res)=>{
     throw new ApiError(403,"FORBIDDEN","Unexpected request origin.");
   const target = parseInput(scope,req.params);
   const member = await requireRole(getAuthContext(req).user.id,target.organizationId,["owner","admin"]);
-  const data = await maintenance(target,parseInput(gateCommand,req.body),member.memberId);
+  const command = parseInput(gateCommand,req.body);
+  const data = await maintenance(target,command.gate==="review" ?
+    {...command,reviewerId:getAuthContext(req).user.id} : command,member.memberId);
   if (!data.rows) throw new ApiError(409,"TARGET_UNAVAILABLE","Assessment unavailable.");
   res.set("Cache-Control","no-store").json({success:true,data:{...data,canReview:true}});
 });

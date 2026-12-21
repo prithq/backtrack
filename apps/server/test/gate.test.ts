@@ -36,6 +36,13 @@ integration("contribution gate",()=>{
       assert.equal(await prisma.analysis.count({where}),9);
       assert.equal(await prisma.analysisUsage.count({where}),1);
       assert.ok((await inspect()).rows?.[0].assessment);
+      const review = {gate:"review",id:(await inspect()).rows![0].id!,reviewerId:a.userId,feedback:"accept"} as const;
+      await maintenance(a,review);
+      await maintenance(a,{...review,feedback:"disagree"});
+      assert.equal((await inspect()).rows?.[0].feedback,"disagree");
+      assert.equal(await prisma.gateReview.count({where:{analysisId:jobs[0].id}}),2);
+      await assert.rejects(maintenance(b,review));
+      assert.equal(await prisma.analysisUsage.count({where}),1);
       env.SEMANTIC_DECISIONS = "off";
       await deliver(jobs[1].id);
       assert.equal((await inspect()).state,"decisions");
@@ -54,12 +61,14 @@ integration("contribution gate",()=>{
       await prisma.analysis.update({where:{id:jobs[0].id},data:{revision:9}});
       assert.equal((await inspect()).rows?.[0].status,"STALE");
       await maintenance(a,{gate:"profile",requireEnvironment:true});
+      await assert.rejects(maintenance(a,review));
       await deliver(jobs[3].id);
       assert.equal(await prisma.analysisUsage.count({where}),1);
       assert.ok((await inspect()).rows?.every(r=>!r.assessment));
       for (const row of await prisma.analysis.findMany({where})) issued.add("analysis-"+row.id+"-1");
       await prisma.repository.delete({where:{id:a.repositoryId}});
       assert.equal(await prisma.analysis.count({where}),0);
+      assert.equal(await prisma.gateReview.count({where:{analysisId:jobs[0].id}}),0);
     } finally {
       Object.assign(env,initial);
       await prisma.outboxEvent.deleteMany({where:{dedupeKey:{in:[...issued]}}});
