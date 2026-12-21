@@ -124,3 +124,8 @@ test("argument eligibility and section ownership precede the four-reference cap"
       "\r"
     );
 });
+
+test("multiple missing markers cannot stand in for an argument and HTTP queries retain colons", async () => {
+  await check(["Repro: Run [TODO] / [TBD]"], []);
+  await check(["## Repro", "GET /?foo=:"], [4]);
+});

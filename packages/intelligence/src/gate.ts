@@ -86,6 +86,7 @@ function sectionField(line: string) {
       /^[a-z][a-z\d+.-]*:\/\//i.test(text) ||
       (/^[a-z]$/i.test(name) && /^[\\/]/.test(value)) ||
       /^(?:localhost|[\w-]+(?:\.[\w-]+)+):\d+(?:\/|$)/i.test(text) ||
+      httpRequest.test(instructionText(text)) ||
       (value && procedure(text))
     )
       return;
@@ -134,15 +135,20 @@ function substantiveOperand(value: string) {
   const literal = /^(["'\x60])(.+)\1[.!?]?$/.exec(value);
   const operand = (literal?.[2] ?? value).trim();
   if (!/[\p{L}\p{N}]/u.test(operand)) return !!literal && !!operand;
-  const words = operand.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-  return !/^(?:todo|tbd|n\/a|unknown|none|unavailable|not available|not tested)$/i.test(words);
+  const remaining = operand.replace(
+    /(?<![\p{L}\p{N}])(?:todo|tbd|n\/a|unknown|none|unavailable|not\s+available|not\s+tested)(?![\p{L}\p{N}])/giu,
+    ""
+  );
+  return /[\p{L}\p{N}]/u.test(remaining);
 }
+
+const httpRequest = /^(?:get|post|put|patch|delete|head)\s+(?:\/|https?:\/\/[^\s/]+)/i;
 
 // A frequency claim describes the result of an attempt, not how to make it.
 function procedure(value: string) {
   const instruction = instructionText(value);
   if (/^(?:refresh|reload|restart|save|submit|log in|sign in|reboot)\b/i.test(instruction)) return true;
-  if (/^(?:get|post|put|patch|delete|head)\s+(?:\/|https?:\/\/[^\s/]+)/i.test(instruction)) return true;
+  if (httpRequest.test(instruction)) return true;
   if (instruction.startsWith("./")) return substantiveOperand(instruction.slice(2));
   const action = operandAction.exec(instruction);
   return !!action && !/^go\s+to$/i.test(instruction) && substantiveOperand(action[2]);
