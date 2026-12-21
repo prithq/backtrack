@@ -120,39 +120,7 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
     const reviews = await tx.relationshipReview.findMany({ where: { ...scope,
       recommendation: { in: results.map(r => r.id) } }, take: 12 });
     const findings = results.map(r => ({ ...r, feedback: reviews.find(v => v.recommendation === r.id)?.action }));
-    if (gate) {
-      const requireEnvironment = gate.gate==="profile" ? gate.requireEnvironment : repository.gateRequireEnvironment;
-      if (gate.gate==="profile") await tx.repository.update({where:{id:repositoryId,organizationId},data:{gateRequireEnvironment:requireEnvironment}});
-      const budget = await budgetSnapshot(tx, organizationId);
-      const samples = gateSamples(scope,requireEnvironment);
-      const loaded = await load(tx,scope,samples,gate.gate==="assess" && budget.decisionAvailable);
-      if (gate.gate==="review") {
-        const target = loaded.find(e=>e.job.data.dedupeKey===gate.id);
-        if (!target?.row || target.row.status!=="SUCCEEDED")
-          throw new ApiError(409,"STALE_STATE","Refresh the assessment before reviewing.");
-        applyGateDecision(target.job.assessment,target.row.decision);
-        await tx.gateReview.create({data:{analysisId:target.row.id, reviewerId:gate.reviewerId,action:gate.feedback}});
-      }
-      const reviews = await tx.gateReview.findMany({
-        where:{analysisId:{in:loaded.flatMap(e=>e.row ? [e.row.id] : [])}},
-        orderBy:{id:"desc"}, distinct:["analysisId"], take:samples.length
-      });
-      const previous = await tx.analysis.groupBy({by:["source"],where:{...scope,status:"SUCCEEDED",
-        source:{in:samples.map(s=>s.data.source)},dedupeKey:{notIn:samples.map(s=>s.data.dedupeKey)}}});
-      const rows = loaded.map(({job,row,stale,eligible})=>{
-        const assessment = row?.status==="SUCCEEDED" ? applyGateDecision(job.assessment,row.decision) : null;
-        const relationships = findings.filter(f=>[f.left,f.right].some(r=>r.number===job.item.number &&
-          r.kind===job.item.kind && r.revision===job.item.revision)).map(f=>({
-            other:f.left.number===job.item.number ? f.right.number : f.left.number,
-            outcome:f.outcome,feedback:f.feedback
-          }));
-        const review = reviews.find(r=>r.analysisId===row?.id);
-        return {source:job.item, assessment, relationships, feedback:review?.action, reviewedAt:review?.createdAt, id:assessment ? job.data.dedupeKey : null,
-          completed:row?.completedAt, status:stale || (!row && previous.some(p=>p.source===job.data.source)) ? "STALE" : row?.status ?? "idle",
-          failure:row?.failure, eligible };
-      });
-      return {state:"samples", semanticCoverage:ready.length, requireEnvironment, budget, rows};
-    }
+    if (gate) return readGate(tx,scope,gate,repository.gateRequireEnvironment,ready.length,findings);
     const pending = (e: (typeof all)[number]) => e.row?.status === "PENDING" || e.row?.status === "RUNNING";
     const state = all.some(e => e.stale) ? "stale"
       : all.some(e => e.row?.failure === "budget") ? "budget"
@@ -171,4 +139,93 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
       needsEmbedding: entries.some(e => e.eligible),
       needsDecision: decisions && assessments.some(a => a.eligible) };
   });
+}
+
+
+type Signal = {
+  left: { kind: string; number: number; revision: number };
+  right: { kind: string; number: number; revision: number };
+  outcome: string;
+  feedback?: string;
+};
+
+async function readGate(
+  tx: Tx,
+  scope: Scope,
+  gate: Gate,
+  currentProfile: boolean,
+  semanticCoverage: number,
+  findings: Signal[]
+) {
+  const { organizationId, repositoryId } = scope;
+  const requireEnvironment = gate.gate === "profile" ? gate.requireEnvironment : currentProfile;
+  if (gate.gate === "profile")
+    await tx.repository.update({
+      where: { id: repositoryId, organizationId },
+      data: { gateRequireEnvironment: requireEnvironment }
+    });
+  const budget = await budgetSnapshot(tx, organizationId);
+  const samples = gateSamples(scope, requireEnvironment);
+  const loaded = await load(tx, scope, samples, gate.gate === "assess" && budget.decisionAvailable);
+  if (gate.gate === "review") {
+    const target = loaded.find((e) => e.job.data.dedupeKey === gate.id);
+    if (!target?.row || target.row.status !== "SUCCEEDED")
+      throw new ApiError(409, "STALE_STATE", "Refresh the assessment before reviewing.");
+    applyGateDecision(target.job.assessment, target.row.decision);
+    await tx.gateReview.create({
+      data: { analysisId: target.row.id, reviewerId: gate.reviewerId, action: gate.feedback }
+    });
+  }
+  const reviews = await tx.analysis.findMany({
+    where: { ...scope, id: { in: loaded.flatMap((e) => (e.row ? [e.row.id] : [])) } },
+    select: { id: true, gateReviews: { orderBy: { id: "desc" }, take: 1 } }
+  });
+  const previous = await tx.analysis.groupBy({
+    by: ["source"],
+    where: {
+      ...scope,
+      status: "SUCCEEDED",
+      source: { in: samples.map((s) => s.data.source) },
+      dedupeKey: { notIn: samples.map((s) => s.data.dedupeKey) }
+    }
+  });
+  const rows = loaded.map(({ job, row, stale, eligible }) => {
+    let assessment = null;
+    if (row?.status === "SUCCEEDED") {
+      try {
+        assessment = applyGateDecision(job.assessment, row.decision);
+      } catch {
+        stale = true;
+      }
+    }
+    const relationships = findings
+      .filter((f) =>
+        [f.left, f.right].some(
+          (r) =>
+            r.number === job.item.number && r.kind === job.item.kind && r.revision === job.item.revision
+        )
+      )
+      .map((f) => ({
+        other: f.left.number === job.item.number ? f.right.number : f.left.number,
+        outcome: f.outcome,
+        feedback: f.feedback
+      }));
+    const review = assessment ? reviews.find((r) => r.id === row?.id)?.gateReviews[0] : undefined;
+    return {
+      source: job.item,
+      assessment,
+      relationships,
+      feedback: review?.action,
+      reviewedAt: review?.createdAt,
+      id: assessment ? job.data.dedupeKey : null,
+      completed: row?.completedAt,
+      status:
+        stale || (!row && previous.some((p) => p.source === job.data.source))
+          ? "STALE"
+          : (row?.status ?? "idle"),
+      failure: row?.failure,
+      eligible
+    };
+  });
+  return { state: "samples", semanticCoverage, requireEnvironment, budget, rows };
 }
