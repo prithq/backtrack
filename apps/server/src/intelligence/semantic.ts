@@ -2,10 +2,10 @@ import { ApiError } from "../errors.js";
 import { parseMemberRoles } from "../auth/workspace.js";
 import { env } from "@backtrack/config";
 import { dailyAnalysisUsage, reservationTokens, lockWorkspace, prisma, type Prisma } from "@backtrack/database";
-import { documents, fingerprint, clusters, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
+import { gateSamples, applyGateDecision, documents, fingerprint, clusters, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
 
 type Tx = Prisma.TransactionClient;
-type Job = ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
+type Job = ReturnType<typeof gateSamples>[number] | ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
 
 async function budgetSnapshot(tx: Tx, organizationId: string) {
   const totals = await dailyAnalysisUsage(tx, organizationId);
@@ -17,7 +17,7 @@ async function budgetSnapshot(tx: Tx, organizationId: string) {
     embeddingAvailable: fits("embed"), decisionAvailable: fits("decide") };
 }
 
-async function load(tx: Tx, scope: Scope, jobs: Job[], admit: boolean) {
+async function load<T extends Job>(tx: Tx, scope: Scope, jobs: T[], admit: boolean) {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const rows = await tx.analysis.findMany({ where: { ...scope,
@@ -64,7 +64,8 @@ async function load(tx: Tx, scope: Scope, jobs: Job[], admit: boolean) {
 }
 
 type Review = { id: string; action: "confirm" | "reject" | "dismiss"; reviewerId: string };
-type Intent = "read" | "budget" | "analyze" | "classify" | Review;
+type Gate = { gate:"inspect" | "assess" } | { gate:"profile"; requireEnvironment:boolean };
+type Intent = Gate | "read" | "budget" | "analyze" | "classify" | Review;
 export function maintenance({ organizationId, repositoryId }: Scope, intent: Intent = "read", memberId?: string) {
   const scope = { organizationId, repositoryId };
   return prisma.$transaction(async tx => {
@@ -77,11 +78,14 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
     await lockWorkspace(tx, organizationId);
     const repository = await tx.repository.findFirst({ where: { id: repositoryId, organizationId,
       fullName: "fixture-org/fixture-repo", installation: { status: "ACTIVE" },
-      availability: "AVAILABLE", isActive: true, isArchived: false }, select: { id: true } });
+      availability: "AVAILABLE", isActive: true, isArchived: false }, select: { id: true, gateRequireEnvironment:true } });
     if (!repository) return { state: "unavailable" };
     const settings = await tx.workspaceAI.findUnique({ where: { organizationId },
       select: { consentAt: true, configuration: true } });
     if (env.AI_PROVIDER === "disabled" || (settings && !settings.consentAt)) return { state: "disabled" };
+    const gate = typeof intent === "object" && "gate" in intent ? intent : null;
+    if (gate && (env.AI_PROVIDER !== "fake" || settings || env.SEMANTIC_DECISIONS !== "on"))
+      return {state:"decisions"};
     if (env.AI_PROVIDER !== "fake" || settings) {
       const config = settings?.configuration as { capabilities?: { embed?: unknown } } | undefined;
       return { state: config?.capabilities?.embed ? "unavailable" : "embeddings" };
@@ -103,7 +107,7 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
         outcome: decision ? String(answer?.answer ?? "insufficient") : "similarity",
         analyzed: row?.completedAt ?? null };
     });
-    if (typeof intent === "object") {
+    if (typeof intent === "object" && "action" in intent) {
       const review = intent;
       const current = results.find(r => r.id === review.id);
       if (!current) throw new ApiError(409, "STALE_STATE", "Reload the comparison before reviewing.");
@@ -116,6 +120,20 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
     const reviews = await tx.relationshipReview.findMany({ where: { ...scope,
       recommendation: { in: results.map(r => r.id) } }, take: 12 });
     const findings = results.map(r => ({ ...r, feedback: reviews.find(v => v.recommendation === r.id)?.action }));
+    if (gate) {
+      const requireEnvironment = gate.gate==="profile" ? gate.requireEnvironment : repository.gateRequireEnvironment;
+      if (gate.gate==="profile") await tx.repository.update({where:{id:repositoryId,organizationId},data:{gateRequireEnvironment:requireEnvironment}});
+      const budget = await budgetSnapshot(tx, organizationId);
+      const samples = gateSamples(scope,requireEnvironment);
+      const loaded = await load(tx,scope,samples,gate.gate==="assess" && budget.decisionAvailable);
+      const rows = loaded.map(({job,row,stale,eligible})=>{
+        const assessment = row?.status==="SUCCEEDED" ? applyGateDecision(job.assessment,row.decision) : null;
+        return {source:job.item, assessment, id:assessment ? job.data.dedupeKey : null,
+          completed:row?.completedAt, status:stale ? "STALE" : row?.status ?? "idle",
+          failure:row?.failure, eligible };
+      });
+      return {state:"samples", requireEnvironment, budget, rows};
+    }
     const pending = (e: (typeof all)[number]) => e.row?.status === "PENDING" || e.row?.status === "RUNNING";
     const state = all.some(e => e.stale) ? "stale"
       : all.some(e => e.row?.failure === "budget") ? "budget"

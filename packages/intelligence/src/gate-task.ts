@@ -59,3 +59,15 @@ export function gateJob({organizationId,repositoryId}:{organizationId:string;rep
     analyzerVersion:gateVersion, promptVersion:task.version, operatingMode:"fake", configurationRevision:0};
   return {data:{...identity,dedupeKey:fingerprint(JSON.stringify([identity,task]))},task,text:task.context,item,assessment};
 }
+
+import { development } from "./semantic.js";
+
+export function gateSamples(scope:{organizationId:string;repositoryId:string}, requireEnvironment:boolean) {
+  const items = [...development.filter(r=>r.state!=="closed"),
+    {kind:"issue" as const, number:8, revision:1, label:"docs", title:"Fix the broken installation link",
+      body:"Change: point the install guide to /setup."},
+    {kind:"issue" as const, number:9, revision:1, label:"bug", title:"Intermittent crash when saving a draft",
+      body:"Observed: crash\nExpected: saved draft\nSteps: click Save. Always reproduces. Never reproduces."},
+    {kind:"issue" as const, number:10, revision:1, label:"", title:"Quick question",body:null}];
+  return items.map(item=>gateJob(scope,{...item,kind:item.kind==="pull"?"pull":"issue"},requireEnvironment));
+}

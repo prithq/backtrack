@@ -220,6 +220,7 @@ model GitHubInstallation {
 /// foreign key back to `(repositoryId, organizationId)` and inherit the same
 /// tenant guarantee.
 model Repository {
+  gateRequireEnvironment Boolean @default(false)
   relationshipReviews RelationshipReview[]
   analyses           Analysis[]
   id                 String             @id @default(cuid())
@@ -1474,6 +1475,7 @@ enum AnalysisStatus {
 }
 
 model Analysis {
+  gateReviews GateReview[]
   managedRevision       Int?
   resolvedModel         String?
   configurationRevision Int    @default(0)
@@ -1561,4 +1563,16 @@ model RelationshipReview {
 
   @@id([organizationId, repositoryId, recommendation])
   @@map("relationship_review")
+}
+
+model GateReview {
+  id         Int @id @default(autoincrement())
+  analysisId String
+  analysis   Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  reviewerId String
+  action     String
+  createdAt  DateTime @default(now())
+
+  @@index([analysisId, id])
+  @@map("gate_review")
 }

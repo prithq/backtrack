@@ -31,3 +31,25 @@ semantic.post(path, requireAuth, async (req,res) => {
   if (!data.pairs) throw new ApiError(409,"TARGET_UNAVAILABLE","Analysis unavailable.");
   res.set("Cache-Control","no-store").json({ success: true, data: { ...data, canReview: true } });
 });
+
+const gatePath = "/:organizationId/repositories/:repositoryId/gate";
+const gateCommand = z.union([
+  z.strictObject({gate:z.literal("assess")}),
+  z.strictObject({gate:z.literal("profile"),requireEnvironment:z.boolean()})
+]);
+semantic.get(gatePath,requireAuth,async(req,res)=>{
+  const target = parseInput(scope,req.params);
+  const member = await requireMembership(getAuthContext(req).user.id,target.organizationId);
+  const canReview = member.roles.some(role=>role==="owner" || role==="admin");
+  const data = await maintenance(target,{gate:"inspect"});
+  res.set("Cache-Control","no-store").json({success:true,data:{...data,canReview}});
+});
+semantic.post(gatePath,requireAuth,async(req,res)=>{
+  if (req.headers.origin && req.headers.origin !== env.CORS_ORIGIN)
+    throw new ApiError(403,"FORBIDDEN","Unexpected request origin.");
+  const target = parseInput(scope,req.params);
+  const member = await requireRole(getAuthContext(req).user.id,target.organizationId,["owner","admin"]);
+  const data = await maintenance(target,parseInput(gateCommand,req.body),member.memberId);
+  if (!data.rows) throw new ApiError(409,"TARGET_UNAVAILABLE","Assessment unavailable.");
+  res.set("Cache-Control","no-store").json({success:true,data:{...data,canReview:true}});
+});
