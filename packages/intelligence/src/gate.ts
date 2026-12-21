@@ -66,24 +66,45 @@ const headings: Record<Criterion, RegExp> = {
   context: /^(context|linked issue)$/i
 };
 
+// Boundary detection is independent of the criterion vocabulary. In particular,
+// unknown labels must interrupt a procedure even when they contain punctuation.
+function sectionField(line: string) {
+  const markdown = /^\s*#{1,6}(?!\d)(.+)$/.exec(line);
+  const text = (markdown?.[1] ?? line).trim().replace(/^(?:[-+*]|\d+[.)])\s+/, "");
+  const colon = text.indexOf(":");
+  const name = (colon < 0 ? text : text.slice(0, colon))
+    .replace(/\s+#+$/, "")
+    .replace(/^[*_]+|[*_]+$/g, "")
+    .trim();
+  let value = colon < 0 ? "" : text.slice(colon + 1).trim();
+  if (/^[*_]/.test(text)) value = value.replace(/^[*_]+/, "").trim();
+  if (!markdown) {
+    if (colon < 0 || !/^\p{L}/u.test(name) || /^(?:to reproduce|first|then|next|finally)$/i.test(name))
+      return;
+    // A scheme, drive, host:port or command argument can also contain a colon.
+    if (
+      /^[a-z][a-z\d+.-]*:\/\//i.test(text) ||
+      (/^[a-z]$/i.test(name) && /^[\\/]/.test(value)) ||
+      /^(?:localhost|[\w-]+(?:\.[\w-]+)+):\d+(?:\/|$)/i.test(text) ||
+      (value && procedure(text))
+    )
+      return;
+  }
+  return { name, value };
+}
+
 // A populated inline fact can stand alone before an unsectioned list.
 // Explicit sections retain ownership until another heading takes over.
 function indexSections(lines: string[]) {
   let owner: "free" | "steps" | "other" = "free";
   return lines.map((line) => {
-    const markdown = /^\s*#{1,6}(?!\d)(.+)$/.exec(line);
-    const field = /^([^:\n]+):(?!\/\/)(.*)$/.exec((markdown?.[1] ?? line).trim());
-    const name = (field?.[1] ?? markdown?.[1] ?? "").trim().replace(/\s+#+$/, "");
-    const heading =
-      !!markdown ||
-      (!!field &&
-        /^[\p{L}][\p{L}\p{N} _()/.-]*$/u.test(name) &&
-        !/^(?:to reproduce|first|then|next|finally)$/i.test(name));
-    const value = heading ? (field?.[2] ?? "").trim() : line.trim();
+    const heading = sectionField(line);
+    const name = heading?.name ?? "";
+    const value = heading ? heading.value : line.trim();
     if (heading) {
       if (headings.steps.test(name)) owner = "steps";
       else if (
-        markdown ||
+        line.trimStart().startsWith("#") ||
         !value ||
         owner !== "free" ||
         !(headings.observed.test(name) || headings.expected.test(name))
@@ -91,7 +112,7 @@ function indexSections(lines: string[]) {
         owner = "other";
     }
     const eligible = owner === "steps" || (owner === "free" && !heading);
-    return { name: heading ? name : "", value, eligible, inSteps: owner === "steps" };
+    return { name, value, eligible, inSteps: owner === "steps" };
   });
 }
 
