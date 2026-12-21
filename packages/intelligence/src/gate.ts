@@ -2,7 +2,7 @@ import { assessQuality } from "./evidence/quality.js";
 import { z } from "zod";
 import type { decisionResult } from "./decision.js";
 
-export const gateVersion = "readiness/v2";
+export const gateVersion = "readiness/v3";
 export const gateProfile = z.strictObject({
   version: z.literal("profile/v1"),
   requireEnvironment: z.boolean()
@@ -66,29 +66,65 @@ const headings: Record<Criterion, RegExp> = {
   context: /^(context|linked issue)$/i
 };
 
+// A populated inline fact can stand alone before an unsectioned list.
+// Explicit sections retain ownership until another heading takes over.
+function indexSections(lines: string[]) {
+  let owner: "free" | "steps" | "other" = "free";
+  return lines.map((line) => {
+    const markdown = /^\s*#{1,6}(?!\d)(.+)$/.exec(line);
+    const field = /^([^:\n]+):(?!\/\/)(.*)$/.exec((markdown?.[1] ?? line).trim());
+    const name = (field?.[1] ?? markdown?.[1] ?? "").trim().replace(/\s+#+$/, "");
+    const heading =
+      !!markdown ||
+      (!!field &&
+        /^[\p{L}][\p{L}\p{N} _()/.-]*$/u.test(name) &&
+        !/^(?:to reproduce|first|then|next|finally)$/i.test(name));
+    const value = heading ? (field?.[2] ?? "").trim() : line.trim();
+    if (heading) {
+      if (headings.steps.test(name)) owner = "steps";
+      else if (
+        markdown ||
+        !value ||
+        owner !== "free" ||
+        !(headings.observed.test(name) || headings.expected.test(name))
+      )
+        owner = "other";
+    }
+    const eligible = owner === "steps" || (owner === "free" && !heading);
+    return { name: heading ? name : "", value, eligible, inSteps: owner === "steps" };
+  });
+}
+
+function instructionText(value: string) {
+  return value
+    .trim()
+    .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
+    .replace(/^(?:first|then|next|finally|to reproduce)(?:\s*[:,])?\s+/i, "")
+    .replace(/^(?:please|i|we|just)\s+/i, "")
+    .replace(/^[`$]+\s*/, "");
+}
+
 // A frequency claim describes the result of an attempt, not how to make it.
 function procedure(value: string) {
-  const instruction = value.replace(
-    /^\s*(?:[-*]|\d+[.)])?\s*[`$]*(?:(?:please|i|we|just|then|first)\s+|to reproduce[:,]?\s+)?/i,
-    ""
-  );
+  const instruction = instructionText(value);
   return /^(?:(?:get|post|put|patch|delete|head)\s+(?:\/|https?:)|(?:curl|pnpm|npm|yarn|git|python3?|node|cargo|go|make|docker|npx|\.\/\S+)\s+\S|\.\/\S+|(?:click|tap|press|select|open|navigate|visit|run|install|type|enter|send|upload|download|start|launch|load|create|enable|disable|set|use|call|execute|switch|choose|drag|drop|build|connect|paste|go to)\s+\S|(?:refresh|reload|restart|save|submit|log in|sign in|reboot)\b)/i.test(
     instruction
   );
 }
 
 // Compare absolute statements only when they describe the same explicit scope.
-function conflictLines(lines: string[]) {
+function conflictLines(lines: ReturnType<typeof indexSections>) {
   const claims = new Map<string, { polarity: string; ref: string }>();
   for (const [index, line] of lines.entries()) {
-    for (const sentence of line
-      .replace(/^\s*(?:steps(?: to reproduce)?|reproduction|repro):/i, "")
-      .split(/[.!?;]+/)) {
+    if (!line.eligible) continue;
+    // Only split at terminal punctuation, preserving dotted scope tokens.
+    for (const sentence of line.value.split(/[.!?;](?=\s|$)/)) {
       const match = /^(?:it\s+)?(always|never)\s+reproduces(\s+(?:on|in|with|when|for)\s+.+)?$/.exec(
         sentence.trim().toLowerCase()
       );
       if (!match) continue;
-      const scope = match[2] ?? "";
+      const scope = (match[2] ?? "").trim().replace(/\s+/g, " ");
+      if (scope && /^(on|in|with|when|for) (unknown|unspecified|n\/a|\?+)$/i.test(scope)) continue;
       const prior = claims.get(scope);
       const ref = "body:" + (index + 1);
       if (prior && prior.polarity !== match[1]) return [...new Set([prior.ref, ref])];
@@ -128,42 +164,31 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
   const required: Criterion[] = kind === "pull" ? [...requirements.pull] : [...requirements[intent]];
   if (intent === "bug" && kind === "issue" && profile.requireEnvironment) required.push("environment");
   const cleaned = text.replace(/<!--[\s\S]*?-->/g, (match) => match.replace(/[^\n]/g, " "));
-  const lines = cleaned.split("\n");
+  const lines = indexSections(cleaned.split("\n"));
   // Index the next nonblank line once, keeping original logical line numbers.
   const following: number[] = [];
   let nextLine = lines.length;
   for (let i = lines.length - 1; i >= 0; i--) {
     following[i] = nextLine;
-    if (lines[i].trim()) nextLine = i;
+    if (lines[i].name || lines[i].value) nextLine = i;
   }
   const criteria = [...required, ...(kind === "pull" ? ["context" as const] : [])].map(
     (criterion): Finding => {
       const support = new Set<string>(),
         attempts = new Set<string>();
-      let inProcedure = false;
       for (const [i, line] of lines.entries()) {
-        const match = /^\s*(#{1,6}\s*)?([^:]{1,50})(?::(.*))?$/.exec(line);
-        const heading =
-          match && headings[criterion].test(match[2].trim()) && (match[1] || match[3] !== undefined);
-        // A single numbered action is sufficient. Continue a steps section
-        // past placeholders, but never borrow instructions from another field.
-        if (criterion === "steps" && (heading || /^\s*(?:#|[a-z][a-z ]{0,48}:)/i.test(line)))
-          inProcedure = !!heading;
+        const heading = headings[criterion].test(line.name);
+        if (criterion === "steps" && !line.eligible) continue;
         const action =
           criterion === "steps" &&
-          (inProcedure ||
-            /^\s*\d+[.)]\s+/.test(line) ||
-            /^\s*(?:GET|POST|PUT|DELETE|PATCH|HEAD)\s+\//i.test(line)) &&
-          procedure(line);
-        const linked = criterion === "context" && /#\d+/.test(line);
-        const claim = criterion === "steps" && /\breproduc(?:ed|es|ible|e)\b/i.test(line);
+          (line.inSteps || /^\d+[.)]\s+|^(?:GET|POST|PUT|DELETE|PATCH|HEAD)\s+\//i.test(line.value)) &&
+          procedure(line.value);
+        const linked = criterion === "context" && /#\d+/.test(line.value);
+        const claim = criterion === "steps" && /\breproduc(?:ed|es|ible|e)\b/i.test(line.value);
         if (!heading && !action && !linked && !claim) continue;
-        const next =
-          heading &&
-          !match[3]?.trim() &&
-          lines[following[i]]?.trim() &&
-          !/^\s*(?:#(?!\d)|[a-z][a-z ]{0,48}:(?!\/\/))/i.test(lines[following[i]]);
-        const value = (next ? lines[following[i]] : heading ? (match[3] ?? "") : line).trim();
+        const followingLine = lines[following[i]];
+        const next = heading && !line.value && followingLine && !followingLine.name;
+        const value = next ? followingLine.value : line.value;
         const ref = "body:" + ((next ? following[i] : i) + 1);
         attempts.add(ref);
         if (criterion === "steps" && !procedure(value)) continue;
