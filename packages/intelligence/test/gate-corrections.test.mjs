@@ -38,3 +38,18 @@ test("F4 normalized logical lines preserve raw identity and revision fences",asy
   }
   assert.equal(keys.size,4);
 });
+
+test("F2 frequency and unsupported successes are not reproduction procedures",async()=>{
+ for(const text of ["Never reproduces","Always reproduces","Sometimes reproduces","I reproduced it successfully","Steps: reproduced","Steps: 100% reproducible","Steps: reproduction succeeded","Steps: couldn't reproduce","Steps: Always reproduces on Windows\nNever reproduces on Mac"]){
+   const j=await both(facts+text,clarify);
+   assert.ok(j.assessment.missing.includes("steps"));
+ }
+ await both(facts,clarify);
+ await both(null,"Insufficient evidence");
+});
+test("F2 concise procedures, intermittence and scoped conflicts",async()=>{
+ for(const step of ["GET /index","click Save","Reload","npm test","1. Press Enter","open Settings"])
+   await both(facts+"Steps: "+step+"\nSometimes reproduces",ready);
+ await both(facts+"Steps: click Save\nAlways reproduces on Windows\nNever reproduces on Mac",ready);
+ await both(facts+"Steps: click Save\nAlways reproduces on Windows\nNever reproduces on Windows",judge);
+});

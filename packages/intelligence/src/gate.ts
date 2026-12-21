@@ -67,6 +67,29 @@ const headings: Record<Criterion, RegExp> = {
   context: /^(context|linked issue)$/i
 };
 
+// A frequency claim describes the result of an attempt, not how to make it.
+function procedure(value:string) {
+  const instruction = value.replace(/^\s*(?:[-*]|\d+[.)])?\s*[`$]*(?:please\s+)?/i,"");
+  return /^(?:(?:get|post|put|patch|delete|head)\s+(?:\/|https?:)|(?:curl|pnpm|npm|yarn|git|python3?|node|cargo|go|make|docker|npx|\.\/\S+)\s+\S|\.\/\S+|(?:click|tap|press|select|open|navigate|visit|run|install|type|enter|send|upload|download|start|launch|load|create|enable|disable|set|use|call|execute|switch|choose|drag|drop|build|connect|paste|go to)\s+\S|(?:refresh|reload|restart|save|submit|log in|sign in|reboot)\b)/i.test(instruction);
+}
+
+// Compare absolute statements only when they describe the same explicit scope.
+function conflictLines(lines:string[]) {
+  const claims = new Map<string,{polarity:string;ref:string}>();
+  for(const [index,line] of lines.entries()){
+    for(const sentence of line.replace(/^\s*(?:steps(?: to reproduce)?|reproduction|repro):/i,"").split(/[.!?;]+/)){
+      const match = /^(?:it\s+)?(always|never)\s+reproduces(\s+(?:on|in|with|when|for)\s+.+)?$/.exec(sentence.trim().toLowerCase());
+      if(!match) continue;
+      const scope=match[2]??"";
+      const prior=claims.get(scope);
+      const ref="body:"+(index+1);
+      if(prior && prior.polarity!==match[1]) return [...new Set([prior.ref,ref])];
+      claims.set(scope,{polarity:match[1],ref});
+    }
+  }
+  return [];
+}
+
 // Normalize only the analysis view. Keep the original source for identity and display.
 export function logicalLines(body:string) {
   return body.replace(/\r\n?/g,"\n");
@@ -116,8 +139,8 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
           match && headings[criterion].test(match[2].trim()) && (match[1] || match[3] !== undefined);
         const numbered = criterion === "steps" && numberedSteps && /^\s*\d+[.)]\s+/.test(line);
         const linked = criterion === "context" && /#\d+/.test(line);
-        const contradiction = criterion === "steps" && /(?:always|never) reproduces/i.test(line);
-        if (!heading && !numbered && !linked && !contradiction) continue;
+        const claim = criterion === "steps" && /\breproduc(?:ed|es|ible|e)\b/i.test(line);
+        if (!heading && !numbered && !linked && !claim) continue;
         const next =
           heading &&
           !match[3]?.trim() &&
@@ -125,6 +148,7 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
           !/^\s*(#|[^:]{1,30}:)/.test(lines[following[i]]);
         const value = (next ? lines[following[i]] : heading ? (match[3] ?? "") : line).trim();
         references.push("body:" + ((next ? following[i] : i) + 1));
+        if (criterion==="steps" && !procedure(value)) continue;
         if (
           criterion === "testing" &&
           /^(?:all )?tests? (?:passed|pass|green)|^tested locally|^ci passed/i.test(value)
@@ -142,8 +166,8 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
       const na =
         (criterion === "context" && !references.length) ||
         (criterion === "testing" && intent === "documentation");
-      const conflict =
-        criterion === "steps" && /always reproduces/i.test(cleaned) && /never reproduces/i.test(cleaned);
+      const conflict = criterion === "steps" ? conflictLines(lines) : [];
+      if(!na && !limited && conflict.length) return {criterion,state:"contradictory",references:conflict};
       const unavailable =
         criterion === "testing" &&
         /^(?:tests?|testing|verification):\s*(?:unavailable|not available)\s*$/im.test(cleaned);
@@ -151,9 +175,7 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
         ? "not applicable"
         : limited || unavailable
           ? "unavailable"
-          : conflict
-            ? "contradictory"
-            : values.length
+          : values.length
               ? "satisfied"
               : references.length
                 ? "partial"
