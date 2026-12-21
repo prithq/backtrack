@@ -6,7 +6,7 @@ Choose the fixture project in Contributions. **Assess samples** requests up to n
 
 ## Evidence and decisions
 
-The readiness/v3 contract separates issue or pull identity from intent. It carries the source revision, profile, scoped line references, missing and partial fields, outcome, abstention, coverage and optional decision. Processing status and completion time accompany current readings.
+The readiness/v4 contract separates issue or pull identity from intent. It carries the source revision, profile, scoped line references, missing and partial fields, outcome, abstention, coverage and optional decision. Processing status and completion time accompany current readings.
 
 | Contribution | Evidence sought |
 | --- | --- |
@@ -37,7 +37,7 @@ The workspace repository endpoint ends in `/gate`. Members read with GET. Owner 
 
 Identity binds tenant, repository, kind, number, revision, source and evidence digest, profile, representation and task versions, and fixed fake decision configuration. Bump versions when changing meaning or representation. Existing semantic pairs and reviews are joined at read time by current source identity. Missing comparisons never start work or lower readiness.
 
-The corrected representation uses `readiness/v3`, `gate-task/v3` and `synthetic-readiness-v3`. Previously completed v1 and v2 results are historical. They cannot supply a current recommendation or receive new reviews. Their records, reviews and ledger entries remain intact. Obsolete pending work cannot publish a v3 result. Matching v3 results are reused. Reassessment requires **Assess samples**. No backfill or schema change is needed.
+The corrected representation uses `readiness/v4`, `gate-task/v4` and `synthetic-readiness-v4`. Previously completed v1, v2 and v3 results are historical. They cannot supply a current recommendation or receive new reviews. Their records, reviews and ledger entries remain intact. Obsolete pending work cannot publish a v4 result. Matching v4 results are reused. Reassessment requires **Assess samples**. No backfill or schema change is needed.
 
 Relationship evidence requires a compatible embedding for the exact contribution, content and revision. Both endpoints must be current. Coverage for another report cannot imply a negative result. The UI distinguishes missing or stale evidence, embeddings without comparisons, pending and completed comparisons, and reviews. A distinct result describes one selected pair only. The retrieval window is bounded. Example #8 includes a placeholder followed by a documented correction and has no semantic counterpart.
 
@@ -57,8 +57,15 @@ Real processing remains blocked on independent installation authorization and re
 
 ## Extraction regression checks
 
-The v3 parser assigns Markdown and colon fields before evaluating commands or frequency claims. A populated inline observed or expected fact can precede a standalone numbered action or HTTP request. Explicit sections take priority until another heading. Only eligible actions compete for the four supporting references. The parser removes recognized introductory words and list punctuation from the instruction view. Raw source and logical line numbering remain unchanged.
+The v4 extraction contract uses a bounded scan of logical lines. Recognition proceeds in six steps.
 
-Absolute frequency claims conflict when their normalized scope text matches or both are unqualified. Terminal punctuation is separated at whitespace or end of line so dotted versions remain intact. Different scope strings, a single missing scope or explicitly unknown environments cannot establish a conflict. These rules do not establish environment equivalence or general semantic support.
+1. **Boundaries.** Hash headings and letter-led colon fields can include emphasis, list markers, ampersands, hyphens and parenthesized qualifiers. Unknown fields interrupt a reproduction section. The parser protects common URI schemes, drive paths, host ports, HTTP requests and colons inside recognized instructions. This is a line grammar, not a Markdown or shell interpreter.
+2. **Ownership.** Only recognized reproduction headings (Steps, Steps to reproduce, Reproduction and Repro) establish or resume procedure ownership. A populated inline observed or expected fact can precede a standalone numbered action or HTTP request. Another section cannot lend its commands to a reproduction.
+3. **Actions.** The instruction view removes list markers and supported introductory phrases. It recognizes common imperative verbs, command tools, relative executables and HTTP requests. Actions such as reload and submit can stand alone.
+4. **Arguments.** Operand-taking actions require a letter or number beyond missing markers such as TODO, TBD, N/A, unknown, none and unavailable, including wrapped or combined markers. Nonempty quoted punctuation can be a literal input. HTTP requests allow a root path. The check does not validate command execution or interpret arbitrary syntax.
+5. **Claims.** Absolute frequency claims conflict when their normalized scope text matches or both are unqualified. Terminal punctuation is separated at whitespace or end of line so dotted versions remain intact. Different scope strings, a single missing scope or explicitly unknown environments cannot establish a conflict. These rules do not establish environment equivalence or general semantic support.
+6. **Selection.** Only eligible supporting lines compete for the four references. A conflict retains opposing references. Partial fields may cite an attempted answer. Decision reconstruction repeats the same extraction against the unchanged source.
 
 After building, run `node --test packages/intelligence/test/gate-extraction.test.mjs`. The separate gate-extraction/v1 checks combine six introductions, five list formats, two layouts and three newline encodings into 180 equivalent reports. Additional controls cover changed evidence, scope pairs, unrelated sections and forged witnesses. Each report checks both modes against expected criterion states, outcomes and source lines. These are deterministic regressions, independent of the held-out evaluation and unsuitable for estimating model accuracy.
+
+After building, run `node --test packages/intelligence/test/gate-validation.test.mjs` for gate-validation/v1. It combines argument markers and wrappers, explicit literal targets, newline and list variants, unfamiliar field formats, re-entry, reference displacement and forged witnesses. Each case asserts both deterministic and offline-assisted evidence. These synthetic checks measure regression behavior only.
