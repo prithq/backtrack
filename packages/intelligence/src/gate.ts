@@ -2,7 +2,7 @@ import { assessQuality } from "./evidence/quality.js";
 import { z } from "zod";
 import type { decisionResult } from "./decision.js";
 
-export const gateVersion = "readiness/v3";
+export const gateVersion = "readiness/v4";
 export const gateProfile = z.strictObject({
   version: z.literal("profile/v1"),
   requireEnvironment: z.boolean()
@@ -104,12 +104,27 @@ function instructionText(value: string) {
     .replace(/^[`$]+\s*/, "");
 }
 
+const operandAction =
+  /^(go\s+to|curl|pnpm|npm|yarn|git|python3?|node|cargo|go|make|docker|npx|click|tap|press|select|open|navigate|visit|run|install|type|enter|send|upload|download|start|launch|load|create|enable|disable|set|use|call|execute|switch|choose|drag|drop|build|connect|paste)\s+(.+)$/i;
+
+function substantiveOperand(value: string) {
+  // Quoting can make punctuation a literal target. Markers remain missing
+  // even when wrapped in template punctuation or Markdown.
+  const literal = /^(["'\x60])(.+)\1[.!?]?$/.exec(value);
+  const operand = (literal?.[2] ?? value).trim();
+  if (!/[\p{L}\p{N}]/u.test(operand)) return !!literal && !!operand;
+  const words = operand.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  return !/^(?:todo|tbd|n\/a|unknown|none|unavailable|not available|not tested)$/i.test(words);
+}
+
 // A frequency claim describes the result of an attempt, not how to make it.
 function procedure(value: string) {
   const instruction = instructionText(value);
-  return /^(?:(?:get|post|put|patch|delete|head)\s+(?:\/|https?:)|(?:curl|pnpm|npm|yarn|git|python3?|node|cargo|go|make|docker|npx|\.\/\S+)\s+\S|\.\/\S+|(?:click|tap|press|select|open|navigate|visit|run|install|type|enter|send|upload|download|start|launch|load|create|enable|disable|set|use|call|execute|switch|choose|drag|drop|build|connect|paste|go to)\s+\S|(?:refresh|reload|restart|save|submit|log in|sign in|reboot)\b)/i.test(
-    instruction
-  );
+  if (/^(?:refresh|reload|restart|save|submit|log in|sign in|reboot)\b/i.test(instruction)) return true;
+  if (/^(?:get|post|put|patch|delete|head)\s+(?:\/|https?:\/\/[^\s/]+)/i.test(instruction)) return true;
+  if (instruction.startsWith("./")) return substantiveOperand(instruction.slice(2));
+  const action = operandAction.exec(instruction);
+  return !!action && !/^go\s+to$/i.test(instruction) && substantiveOperand(action[2]);
 }
 
 // Compare absolute statements only when they describe the same explicit scope.
