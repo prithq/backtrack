@@ -31,3 +31,20 @@ test("documentation pull needs no test evidence",()=>{
   assert.equal(result.criteria[2].state,"not applicable");
   assert.deepEqual(result.missing,[]);
 });
+
+import {gateJob, syntheticGate, decide, applyGateDecision} from "../dist/index.js";
+const job = gateJob({organizationId:"a",repositoryId:"b"},issue,false);
+test("invalid labels, invented references and mismatched decisions fail closed",async()=>{
+  const {usage,...result} = await decide(syntheticGate,job.task);
+  assert.ok(usage.input);
+  assert.equal(applyGateDecision(job.assessment,result).outcome,"Ready for triage");
+  for(const invalid of [{sources:[]},{task:"other"},{answers:[{answer:"ready"}]},
+    {sources:[{...result.sources[0],revision:"2"}]}, {evidence:"body:90"}])
+    assert.throws(()=>applyGateDecision(job.assessment,{...result,...invalid}));
+});
+test("ambiguous intent abstains without fabricated probability",async()=>{
+  const a = gateJob(job.data,{...issue,title:"Hello",label:"",body:"?"},false);
+  const {usage,...result} = await decide(syntheticGate,a.task);
+  assert.equal(result.answers[0].probabilities,null);
+  assert.equal(applyGateDecision(a.assessment,result).abstained,true);
+});
