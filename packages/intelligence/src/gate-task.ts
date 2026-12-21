@@ -1,6 +1,6 @@
 import { fingerprint, type Provider } from "./core.js";
 import { decisionResult, type DecisionTask } from "./decision.js";
-import { prepareGate, gateVersion, type Assessment, type Contribution, type GateProfile } from "./gate.js";
+import { prepareGate, gateVersion, type Assessment, type Contribution } from "./gate.js";
 
 const options = ["clear", "unclear", "insufficient"];
 export function gateTask({source, profile, criteria}: Assessment): DecisionTask {

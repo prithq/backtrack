@@ -45,6 +45,7 @@ test("invalid labels, invented references and mismatched decisions fail closed",
 test("ambiguous intent abstains without fabricated probability",async()=>{
   const a = gateJob(job.data,{...issue,title:"Hello",label:"",body:"?"},false);
   const {usage,...result} = await decide(syntheticGate,a.task);
+  assert.ok(usage.input);
   assert.equal(result.answers[0].probabilities,null);
   assert.equal(applyGateDecision(a.assessment,result).abstained,true);
 });
@@ -63,4 +64,19 @@ test("testing claims alone are partial, unavailable evidence prompts abstention"
   const read = testing=>prepareGate({...issue,kind:"pull",body:"Testing: "+testing},profile);
   assert.equal(read("all tests passed").criteria[2].state,"partial");
   assert.equal(read("unavailable").abstained,true);
+});
+
+import {evaluate} from "./gate-evaluation.mjs";
+test("evaluation counts every held-out example once per mode",async()=>{
+  const baseline = await evaluate(false), assisted = await evaluate(true);
+  assert.equal(baseline.requests,0);
+  assert.equal(assisted.requests,22);
+  assert.equal(assisted.metrics.outcome[1],baseline.metrics.outcome[1]);
+  assert.deepEqual(assisted.metrics.references,baseline.metrics.references);
+});
+test("prior revision and changed body cannot answer a current gate task",async()=>{
+  const {usage,...result}=await decide(syntheticGate,job.task);
+  assert.ok(usage.input);
+  for(const patch of [{revision:2},{body:""}])
+    assert.throws(()=>applyGateDecision(gateJob(job.data,{...issue,...patch},false).assessment,result));
 });
