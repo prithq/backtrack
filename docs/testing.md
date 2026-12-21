@@ -80,3 +80,5 @@ The [smoke script](../scripts/smoke-routes.mjs) checks public pages and
 unauthenticated redirects. It does not exercise a connected repository.
 Stop both servers and follow the local cleanup instructions. Compare with
 [CI](../.github/workflows/ci.yml) for service versions and job order.
+
+After the build, run the offline intelligence checks with `pnpm --filter @backtrack/intelligence test`, `node packages/intelligence/test/maintenance-evaluation.mjs` and `node packages/intelligence/test/gate-evaluation.mjs`. See the [Contribution Gate guide](stage15c-contribution-gate.md) for fixture isolation and evaluation limits.

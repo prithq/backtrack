@@ -122,3 +122,5 @@ GET  /api/v1/workspaces/:organizationId/operations/status
 POST /api/v1/workspaces/:organizationId/operations/actions/:actionId/recover
 POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recover
 ```
+
+[Stage 15C](stage15c-contribution-gate.md) uses the same admission lock, outbox, Analysis records and usage ledger for explicit offline readiness decisions. The worker reconstructs each fixed source and repository profile. GateReview appends shared feedback to the exact analysis. Current relationship context is read separately. No live issue or pull request enters the decision task.
