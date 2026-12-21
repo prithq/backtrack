@@ -3,7 +3,7 @@ import { assessQuality } from "./evidence/quality.js";
 import { z } from "zod";
 import type { decisionResult } from "./decision.js";
 
-export const gateVersion = "readiness/v1";
+export const gateVersion = "readiness/v2";
 export const gateProfile = z.strictObject({
   version: z.literal("profile/v1"),
   requireEnvironment: z.boolean()
