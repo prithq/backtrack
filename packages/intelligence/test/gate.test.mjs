@@ -48,3 +48,19 @@ test("ambiguous intent abstains without fabricated probability",async()=>{
   assert.equal(result.answers[0].probabilities,null);
   assert.equal(applyGateDecision(a.assessment,result).abstained,true);
 });
+
+import {replayGate} from "../dist/index.js";
+test("captured choice decisions validate source, labels and distributions",()=>{
+  const raw = {model:"offline",answers:Object.fromEntries(job.task.questions.map((_,i)=>["q"+i,
+    {type:"choice",choice:"o0",confidence:null,probabilities:{o0:1,o1:0,o2:0,abstain:0}}]))};
+  const apply = task=>replayGate(job.assessment,task,raw,"jev","offline");
+  assert.equal(apply(job.task).decision.answers[0].probabilities.o0,1);
+  assert.throws(()=>apply({...job.task,context:"forged"}));
+  raw.answers.q0.probabilities.o1 = 0.5;
+  assert.throws(()=>apply(job.task));
+});
+test("testing claims alone are partial, unavailable evidence prompts abstention",()=>{
+  const read = testing=>prepareGate({...issue,kind:"pull",body:"Testing: "+testing},profile);
+  assert.equal(read("all tests passed").criteria[2].state,"partial");
+  assert.equal(read("unavailable").abstained,true);
+});

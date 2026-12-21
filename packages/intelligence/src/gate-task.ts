@@ -41,6 +41,15 @@ export function applyGateDecision(base: Assessment, raw: unknown): Assessment {
     syntheticGate.name,syntheticGate.models.decide!,null);
   // JSONB reorders object keys. Compare the entire normalized payload structurally.
   if (!isDeepStrictEqual(parsed,raw)) throw Error("Mismatched gate decision");
+  return combine(base,parsed);
+}
+
+// Evaluation only. Bind captured responses to the regenerated task, without transport.
+export function replayGate(base: Assessment, task: DecisionTask, raw: unknown, provider:string, model:string) {
+  if (!isDeepStrictEqual(gateTask(base),task)) throw Error("Wrong gate task");
+  return combine(base,decisionResult(task,raw,provider,model,null));
+}
+function combine(base: Assessment, parsed:ReturnType<typeof decisionResult>): Assessment {
   const abstained = base.abstained || parsed.answers.some(a=>!("answer" in a) || !a.answer || a.answer==="insufficient");
   const uncertain = parsed.answers.some(a=>"answer" in a && a.answer==="unclear");
   return {...base, decision:parsed, abstained,
@@ -64,7 +73,7 @@ import { development } from "./semantic.js";
 
 export function gateSamples(scope:{organizationId:string;repositoryId:string}, requireEnvironment:boolean) {
   const items = [...development.filter(r=>r.state!=="closed"),
-    {kind:"issue" as const, number:8, revision:1, label:"docs", title:"Fix the broken installation link",
+    {kind:"issue" as const, number:8, revision:1, label:"docs", title:"Fix the broken installation link for contributors using the standalone command-line installer on a clean development machine",
       body:"Change: point the install guide to /setup."},
     {kind:"issue" as const, number:9, revision:1, label:"bug", title:"Intermittent crash when saving a draft",
       body:"Observed: crash\nExpected: saved draft\nSteps: click Save. Always reproduces. Never reproduces."},
