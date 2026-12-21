@@ -32,3 +32,63 @@ export type Assessment = {
   next: string; abstained: boolean; coverage: "partial" | "complete";
   decision: ReturnType<typeof decisionResult> | null;
 };
+
+import { assessQuality } from "./evidence/quality.js";
+import { hasNumberedSteps, stripComments } from "./evidence/text.js";
+
+const headings: Record<Criterion,RegExp> = {
+  observed: /^(observed|actual)( behavior| result)?$/i,
+  expected: /^expected( behavior| result)?$/i,
+  steps: /^(steps( to reproduce)?|reproduction|repro)$/i,
+  environment: /^(environment|platform)$/i,
+  problem: /^(problem|motivation|use case)$/i,
+  outcome: /^(desired outcome|proposal|outcome)$/i,
+  change: /^(changes?|summary|correction)$/i,
+  testing: /^(tests?|testing|verification)$/i,
+  purpose: /^(purpose|why|motivation)$/i,
+  context: /^(context|linked issue)$/i
+};
+
+export function prepareGate(source: Contribution, settings: GateProfile): Assessment {
+  const profile = gateProfile.parse(settings);
+  const {kind,title,label,body} = source;
+  const limited = body === null || body.length > 8000 || title.length > 512 || label.length > 64;
+  const text = limited ? "" : body ?? "";
+  const quality = assessQuality({kind:"issue", title:title.slice(0,512), body:text,
+    labels:[label.slice(0,64)], draft:false});
+  const type = quality.issueType;
+  const intent: Intent = /^(refactor|maintenance)$/i.test(label) ? "maintenance" :
+    type === "enhancement" ? "feature" : type === "bug" || type === "documentation" ? type : "unknown";
+  const required: Criterion[] = kind === "pull" ? [...requirements.pull] : [...requirements[intent]];
+  if (intent === "bug" && kind === "issue" && profile.requireEnvironment) required.push("environment");
+  const numberedSteps = hasNumberedSteps(text);
+  const lines = stripComments(text.replace(/<!--[\s\S]*?-->/g, match => match.replace(/[^\n]/g," "))).split("\n");
+  const criteria = [...required, ...(kind === "pull" ? ["context" as const] : [])].map((criterion): Finding => {
+    const values: string[] = [], references: string[] = [];
+    for (const [i,line] of lines.entries()) {
+      const match = /^\s*(#{1,6}\s*)?([^:]{1,50})(?::(.*))?$/.exec(line);
+      const heading = match && headings[criterion].test(match[2].trim()) && (match[1] || match[3] !== undefined);
+      const numbered = criterion === "steps" && numberedSteps && /^\s*\d+[.)]\s+/.test(line);
+      const linked = criterion === "context" && /#\d+/.test(line);
+      if (!heading && !numbered && !linked) continue;
+      const next = heading && !match[3]?.trim() && lines[i+1]?.trim() && !/^\s*(#|[^:]{1,30}:)/.test(lines[i+1]);
+      const value = (next ? lines[i+1] : heading ? match[3] ?? "" : line).trim();
+      references.push("body:"+ (i+(next ? 2 : 1)));
+      if (value && !/^(unknown|none|n\/a|todo|tbd|yes|done|tested|passed|works|not tested|\W+)$/i.test(value)) values.push(value);
+    }
+    const na = criterion === "context" && !references.length || criterion === "testing" && intent === "documentation";
+    const conflict = criterion === "steps" && /always reproduces/i.test(text) && /never reproduces/i.test(text);
+    const state = na ? "not applicable" : limited ? "unavailable" : conflict ? "contradictory" :
+      values.length ? "satisfied" : references.length ? "partial" : "missing";
+    return { criterion, state, references: references.slice(0,4) };
+  });
+  const missing = criteria.filter(c => c.state === "missing" || c.state === "partial").map(c => c.criterion);
+  const abstained = limited || !required.length;
+  const conflict = criteria.some(c => c.state === "contradictory");
+  return { version: gateVersion, source, profile, intent, criteria, missing, abstained, decision:null,
+    coverage: limited ? "partial" : "complete",
+    outcome: abstained ? "Insufficient evidence" : conflict ? "Needs maintainer judgment" :
+      missing.length ? "Needs clarification" : "Ready for triage",
+    next: abstained ? "Check the original description and intent." : conflict ? "Check the conflicting reproduction claims." :
+      missing.length ? "Ask for details about " + missing.join(", ") + "." : "Review the contribution for triage." };
+}
