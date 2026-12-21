@@ -1,4 +1,3 @@
-import { hasNumberedSteps } from "./evidence/text.js";
 import { assessQuality } from "./evidence/quality.js";
 import { z } from "zod";
 import type { decisionResult } from "./decision.js";
@@ -69,7 +68,10 @@ const headings: Record<Criterion, RegExp> = {
 
 // A frequency claim describes the result of an attempt, not how to make it.
 function procedure(value: string) {
-  const instruction = value.replace(/^\s*(?:[-*]|\d+[.)])?\s*[`$]*(?:please\s+)?/i, "");
+  const instruction = value.replace(
+    /^\s*(?:[-*]|\d+[.)])?\s*[`$]*(?:(?:please|i|we|just|then|first)\s+|to reproduce[:,]?\s+)?/i,
+    ""
+  );
   return /^(?:(?:get|post|put|patch|delete|head)\s+(?:\/|https?:)|(?:curl|pnpm|npm|yarn|git|python3?|node|cargo|go|make|docker|npx|\.\/\S+)\s+\S|\.\/\S+|(?:click|tap|press|select|open|navigate|visit|run|install|type|enter|send|upload|download|start|launch|load|create|enable|disable|set|use|call|execute|switch|choose|drag|drop|build|connect|paste|go to)\s+\S|(?:refresh|reload|restart|save|submit|log in|sign in|reboot)\b)/i.test(
     instruction
   );
@@ -126,7 +128,6 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
   const required: Criterion[] = kind === "pull" ? [...requirements.pull] : [...requirements[intent]];
   if (intent === "bug" && kind === "issue" && profile.requireEnvironment) required.push("environment");
   const cleaned = text.replace(/<!--[\s\S]*?-->/g, (match) => match.replace(/[^\n]/g, " "));
-  const numberedSteps = hasNumberedSteps(cleaned);
   const lines = cleaned.split("\n");
   // Index the next nonblank line once, keeping original logical line numbers.
   const following: number[] = [];
@@ -139,19 +140,29 @@ export function prepareGate(source: Contribution, settings: GateProfile): Assess
     (criterion): Finding => {
       const support = new Set<string>(),
         attempts = new Set<string>();
+      let inProcedure = false;
       for (const [i, line] of lines.entries()) {
         const match = /^\s*(#{1,6}\s*)?([^:]{1,50})(?::(.*))?$/.exec(line);
         const heading =
           match && headings[criterion].test(match[2].trim()) && (match[1] || match[3] !== undefined);
-        const numbered = criterion === "steps" && numberedSteps && /^\s*\d+[.)]\s+/.test(line);
+        // A single numbered action is sufficient. Continue a steps section
+        // past placeholders, but never borrow instructions from another field.
+        if (criterion === "steps" && (heading || /^\s*(?:#|[a-z][a-z ]{0,48}:)/i.test(line)))
+          inProcedure = !!heading;
+        const action =
+          criterion === "steps" &&
+          (inProcedure ||
+            /^\s*\d+[.)]\s+/.test(line) ||
+            /^\s*(?:GET|POST|PUT|DELETE|PATCH|HEAD)\s+\//i.test(line)) &&
+          procedure(line);
         const linked = criterion === "context" && /#\d+/.test(line);
         const claim = criterion === "steps" && /\breproduc(?:ed|es|ible|e)\b/i.test(line);
-        if (!heading && !numbered && !linked && !claim) continue;
+        if (!heading && !action && !linked && !claim) continue;
         const next =
           heading &&
           !match[3]?.trim() &&
           lines[following[i]]?.trim() &&
-          !/^\s*(#|[^:]{1,30}:)/.test(lines[following[i]]);
+          !/^\s*(?:#(?!\d)|[a-z][a-z ]{0,48}:(?!\/\/))/i.test(lines[following[i]]);
         const value = (next ? lines[following[i]] : heading ? (match[3] ?? "") : line).trim();
         const ref = "body:" + ((next ? following[i] : i) + 1);
         attempts.add(ref);

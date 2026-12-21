@@ -55,7 +55,7 @@ test("F4 normalized logical lines preserve raw identity and revision fences", as
     const job = await both(body, ready);
     assert.deepEqual(
       job.assessment.criteria.map((c) => c.references),
-      [["body:3"], ["body:5"], ["body:9"]]
+      [["body:3"], ["body:5"], ["body:9", "body:10"]]
     );
     keys.add(job.data.dedupeKey);
     assert.notEqual(
@@ -183,4 +183,17 @@ test("F5 negative evidence requires exact content, revision and both compatible 
   assert.deepEqual(read(left, { ...pair, left: { ...left, body: "changed" } }).relationships, []);
   coverage[1].current = false;
   assert.deepEqual(read(left).relationships, []);
+});
+
+test("A single instruction or a later procedure line suffices without borrowing from other fields", async () => {
+  for (const steps of [
+    "1. Click Save",
+    "GET /index",
+    "Steps: I click Save",
+    "Steps: please press Enter"
+  ])
+    await both(facts + steps, ready);
+  const job = await both(facts + "## Steps\nTODO\n\nClick Save", ready);
+  assert.deepEqual(job.assessment.criteria[2].references, ["body:6"]);
+  await both(facts + "Steps: never reproduces\nEnvironment: Windows\nClick Save", clarify);
 });
