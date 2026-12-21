@@ -6,7 +6,7 @@ Choose the fixture project in Contributions. **Assess samples** requests up to n
 
 ## Evidence and decisions
 
-The readiness/v2 contract separates issue or pull identity from intent. It carries the source revision, profile, scoped line references, missing and partial fields, outcome, abstention, coverage and optional decision. Processing status and completion time accompany current readings.
+The readiness/v3 contract separates issue or pull identity from intent. It carries the source revision, profile, scoped line references, missing and partial fields, outcome, abstention, coverage and optional decision. Processing status and completion time accompany current readings.
 
 | Contribution | Evidence sought |
 | --- | --- |
@@ -37,7 +37,7 @@ The workspace repository endpoint ends in `/gate`. Members read with GET. Owner 
 
 Identity binds tenant, repository, kind, number, revision, source and evidence digest, profile, representation and task versions, and fixed fake decision configuration. Bump versions when changing meaning or representation. Existing semantic pairs and reviews are joined at read time by current source identity. Missing comparisons never start work or lower readiness.
 
-The corrected representation uses `readiness/v2`, `gate-task/v2` and `synthetic-readiness-v2`. Previously completed v1 results are historical. They cannot supply a current recommendation or receive new reviews. Their records, reviews and ledger entries remain intact. Matching v2 results are reused. Reassessment requires **Assess samples**. No backfill or schema change is needed.
+The corrected representation uses `readiness/v3`, `gate-task/v3` and `synthetic-readiness-v3`. Previously completed v1 and v2 results are historical. They cannot supply a current recommendation or receive new reviews. Their records, reviews and ledger entries remain intact. Obsolete pending work cannot publish a v3 result. Matching v3 results are reused. Reassessment requires **Assess samples**. No backfill or schema change is needed.
 
 Relationship evidence requires a compatible embedding for the exact contribution, content and revision. Both endpoints must be current. Coverage for another report cannot imply a negative result. The UI distinguishes missing or stale evidence, embeddings without comparisons, pending and completed comparisons, and reviews. A distinct result describes one selected pair only. The retrieval window is bounded. Example #8 includes a placeholder followed by a documented correction and has no semantic counterpart.
 
@@ -54,3 +54,11 @@ Run `node packages/intelligence/test/gate-regression-evaluation.mjs` for the sep
 The sample set is small, mostly labeled and structured. These results cannot establish provider performance, fairness or calibration. Future comparisons can replay captured Jev and structured responses against identical tasks with replayGate. Record missing evidence, disagreement, provider probabilities when supplied, usage and latency separately. Provider probabilities are estimates.
 
 Real processing remains blocked on independent installation authorization and reliability work. Verify current installation ownership, grants, membership, repository opt-in, permissions, consent by content category, provider and credential eligibility, budget, retention and exact source revision at admission, delivery, publication and read. Fence changes, transfers and revocation. Validate with independently reviewed diverse contributions before rollout. A repository name or configured key cannot establish authorization.
+
+## Extraction regression checks
+
+The v3 parser assigns Markdown and colon fields before evaluating commands or frequency claims. A populated inline observed or expected fact can precede a standalone numbered action or HTTP request. Explicit sections take priority until another heading. Only eligible actions compete for the four supporting references. The parser removes recognized introductory words and list punctuation from the instruction view. Raw source and logical line numbering remain unchanged.
+
+Absolute frequency claims conflict when their normalized scope text matches or both are unqualified. Terminal punctuation is separated at whitespace or end of line so dotted versions remain intact. Different scope strings, a single missing scope or explicitly unknown environments cannot establish a conflict. These rules do not establish environment equivalence or general semantic support.
+
+After building, run `node --test packages/intelligence/test/gate-extraction.test.mjs`. The separate gate-extraction/v1 checks combine six introductions, five list formats, two layouts and three newline encodings into 180 equivalent reports. Additional controls cover changed evidence, scope pairs, unrelated sections and forged witnesses. Each report checks both modes against expected criterion states, outcomes and source lines. These are deterministic regressions, independent of the held-out evaluation and unsuitable for estimating model accuracy.
