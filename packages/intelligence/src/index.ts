@@ -4,3 +4,4 @@ export { gemini, hosted } from "./providers.js";
 export { fake } from "./fake.js";
 export { decisionTask, previewTask, type DecisionTask } from "./decision.js";
 export * from "./semantic.js";
+export * from "./gate.js";
