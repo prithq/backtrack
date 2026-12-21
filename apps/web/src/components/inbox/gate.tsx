@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api/client";
 import { repositoryPath } from "@/lib/api/paths";
 import { route } from "@/lib/navigation";
-import { readiness } from "@/lib/gate";
+import { readiness, relationshipSummary } from "@/lib/gate";
 
 type Props = {
   workspace: string;
@@ -31,6 +31,7 @@ type Row = {
   status: string;
   failure?: string;
   eligible: boolean;
+  relationshipCoverage: "embedded" | "stale" | "unavailable";
   relationships: { other: number; feedback?: string; outcome: string }[];
   assessment: null | {
     outcome: string;
@@ -46,7 +47,7 @@ type Reading = {
   state: string;
   canReview: boolean;
   rows?: Row[];
-  semanticCoverage: number;
+
   requireEnvironment: boolean;
   budget: { decisionAvailable: boolean; requests: number; requestLimit: number };
 };
@@ -222,20 +223,7 @@ export function Gate({ workspace, repository, name, slug, mode }: Props) {
                       ))}
                     </ul>
                     <p className="text-ink-muted">
-                      {r.relationships.length
-                        ? r.relationships
-                            .map(
-                              (p) =>
-                                "#" +
-                                p.other +
-                                " · " +
-                                (p.outcome === "duplicate" ? "potential duplicate" : p.outcome) +
-                                (p.feedback ? " (" + p.feedback + ")" : "")
-                            )
-                            .join(", ")
-                        : data.semanticCoverage
-                          ? "No current match in available comparisons."
-                          : "Relationship evidence unavailable."}
+                      {relationshipSummary(r.relationshipCoverage, r.relationships)}
                     </p>
                     <details className="text-ink-muted">
                       <summary className="cursor-pointer">

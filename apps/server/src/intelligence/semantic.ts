@@ -2,7 +2,7 @@ import { ApiError } from "../errors.js";
 import { parseMemberRoles } from "../auth/workspace.js";
 import { env } from "@backtrack/config";
 import { dailyAnalysisUsage, reservationTokens, lockWorkspace, prisma, type Prisma } from "@backtrack/database";
-import { gateSamples, applyGateDecision, documents, fingerprint, clusters, comparison, candidates, cosine, type Scope } from "@backtrack/intelligence";
+import { gateSamples, applyGateDecision, documents, fingerprint, clusters, comparison, candidates, cosine, type Scope, type Report } from "@backtrack/intelligence";
 
 type Tx = Prisma.TransactionClient;
 type Job = ReturnType<typeof gateSamples>[number] | ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
@@ -120,7 +120,24 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
     const reviews = await tx.relationshipReview.findMany({ where: { ...scope,
       recommendation: { in: results.map(r => r.id) } }, take: 12 });
     const findings = results.map(r => ({ ...r, feedback: reviews.find(v => v.recommendation === r.id)?.action }));
-    if (gate) return readGate(tx,scope,gate,repository.gateRequireEnvironment,ready.length,findings);
+    if (gate) {
+      // load() already fences tenant, fingerprint, revision and the entire embedding space.
+      const older = await tx.analysis.groupBy({
+        by:["source"], where:{...scope,operation:"embed",status:"SUCCEEDED",
+          source:{in:jobs.map(j=>j.data.source)},dedupeKey:{notIn:jobs.map(j=>j.data.dedupeKey)}}
+      });
+      const coverage = entries.map(({job,stale}) => ({
+        item:job.item,
+        current:ready.some(r=>r.item===job.item),
+        outdated:stale || older.some(r=>r.source===job.data.source)
+      }));
+      return readGate(tx,scope,gate,repository.gateRequireEnvironment,coverage,findings.map((f,i)=>{
+        const entry=assessments[i];
+        const status=entry?.row?.status;
+        return {...f,outcome:entry?.stale ? "stale" :
+          status==="PENDING" || status==="RUNNING" ? "pending" : f.outcome};
+      }));
+    }
     const pending = (e: (typeof all)[number]) => e.row?.status === "PENDING" || e.row?.status === "RUNNING";
     const state = all.some(e => e.stale) ? "stale"
       : all.some(e => e.row?.failure === "budget") ? "budget"
@@ -154,7 +171,7 @@ async function readGate(
   scope: Scope,
   gate: Gate,
   currentProfile: boolean,
-  semanticCoverage: number,
+  coverage: {item:Report;current:boolean;outdated:boolean}[],
   findings: Signal[]
 ) {
   const { organizationId, repositoryId } = scope;
@@ -198,23 +215,24 @@ async function readGate(
         stale = true;
       }
     }
-    const relationships = findings
-      .filter((f) =>
-        [f.left, f.right].some(
-          (r) =>
-            r.number === job.item.number && r.kind === job.item.kind && r.revision === job.item.revision
-        )
-      )
-      .map((f) => ({
-        other: f.left.number === job.item.number ? f.right.number : f.left.number,
-        outcome: f.outcome,
-        feedback: f.feedback
-      }));
+    const source = job.item;
+    const entry = coverage.find(({item})=>item.number===source.number && item.kind===source.kind);
+    const current = entry?.current && entry.item.revision===source.revision &&
+      entry.item.body===source.body && entry.item.title===source.title && entry.item.label===source.label;
+    const relationships = current ? findings
+      .filter(f=>f.left===entry.item || f.right===entry.item)
+      .map(f=>({
+        other:f.left===entry.item ? f.right.number : f.left.number,
+        outcome:f.outcome,
+        feedback:f.feedback
+      })) : [];
+    const relationshipCoverage = current ? "embedded" :
+      entry?.outdated || entry?.current ? "stale" : "unavailable";
     const review = assessment ? reviews.find((r) => r.id === row?.id)?.gateReviews[0] : undefined;
     return {
       source: job.item,
       assessment,
-      relationships,
+      relationships, relationshipCoverage,
       feedback: review?.action,
       reviewedAt: review?.createdAt,
       id: assessment ? job.data.dedupeKey : null,
@@ -227,5 +245,5 @@ async function readGate(
       eligible
     };
   });
-  return { state: "samples", semanticCoverage, requireEnvironment, budget, rows };
+  return { state: "samples", requireEnvironment, budget, rows };
 }

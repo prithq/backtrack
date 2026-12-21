@@ -16,3 +16,20 @@ test("Today excludes pending, reviewed and ordinary clarification samples", () =
     [0, 1, 2, 0]
   );
 });
+
+import { relationshipSummary } from "./gate";
+test("F5 absence and stale evidence never imply a negative comparison", () => {
+  assert.match(relationshipSummary("unavailable", []), /unavailable/);
+  assert.match(relationshipSummary("stale", []), /Outdated/);
+  assert.match(relationshipSummary("embedded", []), /No current comparison evidence/);
+});
+test("F5 selected pair status and reviews describe only the specific comparison", () => {
+  const read = (outcome: string, feedback?: string) =>
+    relationshipSummary("embedded", [{ other: 2, outcome, feedback }]);
+  assert.match(read("pending"), /pending/);
+  assert.match(read("distinct"), /#2 · assessed as distinct/);
+  assert.match(read("duplicate"), /potential duplicate/);
+  assert.match(read("related", "confirm"), /confirmed/);
+  for (const action of ["reject", "dismiss"])
+    assert.doesNotMatch(read("duplicate", action), /potential duplicate/);
+});
