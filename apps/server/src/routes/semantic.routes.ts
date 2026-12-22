@@ -66,3 +66,25 @@ semantic.post(gatePath, requireAuth, async (req, res) => {
   if (!("rows" in data) || !data.rows) throw new ApiError(409, "TARGET_UNAVAILABLE", "Assessment unavailable.");
   res.set("Cache-Control", "no-store").json({ success: true, data: { ...data, canReview: true } });
 });
+
+import { replyIntent } from "@backtrack/intelligence";
+import { communication } from "../intelligence/communication.js";
+
+const writingInput = z.discriminatedUnion("kind", [
+  z.strictObject({kind:z.literal("workspace")}),
+  z.strictObject({kind:z.literal("repository"),repositoryId:idSchema}),
+  z.strictObject({kind:z.literal("reply"),repositoryId:idSchema,number:z.string().regex(/^[1-9]\d?$/),intent:replyIntent})
+]);
+semantic.route("/:organizationId/communication").get(requireAuth,writing).post(requireAuth,writing);
+async function writing(req:import("express").Request,res:import("express").Response){
+ const admit=req.method==="POST";
+ if(admit&&req.headers.origin&&req.headers.origin!==env.CORS_ORIGIN)
+ throw new ApiError(403,"FORBIDDEN","Unexpected request origin.");
+ const organizationId=parseInput(idSchema,req.params.organizationId);
+ const user=getAuthContext(req).user.id;
+ const member=admit?await requireRole(user,organizationId,["owner","admin"]):await requireMembership(user,organizationId);
+ const input=parseInput(writingInput,admit?req.body:req.query);
+ const data=await communication(organizationId,input.kind==="workspace"?undefined:input.repositoryId,
+ input.kind==="reply"?{kind:"reply",number:Number(input.number),intent:input.intent}:{kind:input.kind},admit?member.memberId:undefined);
+ res.set("Cache-Control","no-store").json({success:true,data:{...data,canGenerate:member.roles.some(r=>r==="owner"||r==="admin")}});
+}

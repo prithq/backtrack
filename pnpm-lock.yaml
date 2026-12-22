@@ -396,6 +396,9 @@ importers:
       '@backtrack/config':
         specifier: workspace:*
         version: link:../config
+      '@backtrack/intelligence':
+        specifier: workspace:*
+        version: link:../intelligence
       '@backtrack/shared':
         specifier: workspace:*
         version: link:../shared

@@ -1,3 +1,4 @@
+import { Communication } from "@/components/inbox/communication";
 import { Gate } from "@/components/inbox/gate";
 import { Relationships } from "@/components/inbox/relationships";
 import Link from "next/link";
@@ -19,6 +20,7 @@ export async function TodayContext({workspace,health}:{workspace:Workspace;healt
       </Link>)}
     <div className="my-5 border-y border-rule py-5">
       <h2 className="font-semibold">Maintenance guidance</h2>
+      <Communication key={workspace.id} workspace={workspace.id} slug={workspace.slug}/>
       {health?.repositories.slice(0,4).map(({repository})=><Gate mode="today" key={"gate"+repository.id} workspace={workspace.id} repository={repository.id} name={repository.name} slug={workspace.slug}/>)}
       {health?.repositories.slice(0,4).map(({repository})=><Relationships compact key={repository.id} workspace={workspace.id} repository={repository.id} name={repository.name} slug={workspace.slug}/>)}
       {recommendation ? <><p className="mt-2 text-sm">{recommendation.title}</p><p className="my-2 text-sm text-ink-muted">{recommendation.recommendation}</p>
