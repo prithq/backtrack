@@ -175,4 +175,51 @@ integration("maintenance communication", () => {
       await cleanup();
     }
   });
+  it("binds replies to current Gate findings and confirmed comparisons without implicit inference", async () => {
+    const { db, a, env, run, deliver, jobs, cleanup } = await setup();
+    try {
+      env.SEMANTIC_DECISIONS = "on";
+      const { maintenance } = await import("../src/intelligence/semantic.js");
+      const finish = async () => {
+        for (const job of await jobs()) if (job.status === "PENDING") await deliver(job.id);
+      };
+      const reproduction = { ...reply, intent: "reproduction" } as const;
+      const related = { ...reply, intent: "related" } as const;
+      assert.equal((await run(reproduction, true)).state, "abstained");
+      await maintenance(a, { gate: "assess" });
+      await finish();
+      await run(reproduction, true);
+      await finish();
+      assert.equal((await run(reproduction)).state, "complete");
+      const gate = await maintenance(a, { gate: "inspect" });
+      await maintenance(a, {
+        gate: "review",
+        id: gate.rows![0].id!,
+        feedback: "dismiss",
+        reviewerId: a.userId
+      });
+      assert.equal((await run(reproduction)).state, "abstained");
+      assert.equal((await run(related, true)).state, "abstained");
+      assert.equal((await jobs()).length, 10);
+      await maintenance(a, "analyze");
+      await finish();
+      await maintenance(a, "classify");
+      await finish();
+      const pairs = (await maintenance(a)).pairs!;
+      const pair = pairs.find((p) => p.left.number === 1 && p.right.number === 2)!;
+      await run(related, true);
+      await finish();
+      assert.equal((await run(related)).state, "complete");
+      await maintenance(a, { action: "confirm", id: pair.id, reviewerId: a.userId });
+      const changed = await run(related);
+      assert.equal(changed.state, "stale");
+      assert.ok("snapshot" in changed && changed.snapshot.priorities[0].evidence.relation?.confirmed);
+      assert.equal(
+        await db.analysis.count({ where: { organizationId: a.organizationId, operation: "generate" } }),
+        2
+      );
+    } finally {
+      await cleanup();
+    }
+  });
 });
