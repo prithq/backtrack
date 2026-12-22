@@ -42,7 +42,7 @@ Primary context: a maintainer on a laptop, between other work, with a specific r
 
 - Not a code review tool. It surfaces review load; it does not replace review.
 - Not a project-management suite. No sprints, boards, or roadmaps.
-- Not an AI summariser today. Metrics, attention items, and Stage 10 evidence findings are deterministic and derived from persisted GitHub data. AI-assisted triage, summaries, and insights remain **planned**, and the workspace AI endpoints only manage settings. Generated commentary is unavailable in the inbox.
+- Not an AI summariser today. Metrics, attention items, and Stage 10 evidence findings are deterministic and derived from persisted GitHub data. Only explicit synthetic previews provide generated commentary. Live repository processing remains disabled.
 - Not a contributor scoring or reputation system. Stage 10 findings describe context, relationships, and waiting states, not the quality or worth of a person.
 - Not an automation platform. Stage 11 policy rules are declarative, bounded, and shadow-only. Backtrack does not auto-close issues, auto-merge pull requests, auto-comment, or auto-assign reviewers.
 - Not a code-quality or security scanner. The health index explicitly does not measure those.
@@ -169,3 +169,7 @@ Real-repository semantic duplicate detection and intent clustering, AI assistanc
 ## Contribution readiness
 
 The [Contribution Gate](docs/stage15c-contribution-gate.md) previews how maintainers can check whether a contribution has enough context for triage. Only fixed synthetic examples are eligible. Missing information can prompt a question. Conflicts need human judgment. Similarity stays separate from readiness. The gate never assesses authorship or contributor worth and cannot act on GitHub.
+
+## Briefings and contextual drafts
+
+[Maintenance communication](docs/stage15d-maintenance-writing.md) lets maintainers explicitly request a synthetic workspace or project briefing and inspect its supporting evidence. Contributions offers eligible sample-specific replies to edit locally and copy. No reply is sent and no repository is changed.

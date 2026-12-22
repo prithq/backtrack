@@ -124,3 +124,7 @@ POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recove
 ```
 
 [Stage 15C](stage15c-contribution-gate.md) uses the same admission lock, outbox, Analysis records and usage ledger for explicit offline readiness decisions. The worker reconstructs each fixed source and repository profile. GateReview appends shared feedback to the exact analysis. Current relationship context is read separately. No live issue or pull request enters the decision task.
+
+## Maintenance communication
+
+[Stage 15D](stage15d-maintenance-writing.md) shares one bounded snapshot resolver across the API and worker. The existing Analysis finding stores the validated synthetic capture. Admission uses the maintenance outbox and usage lifecycle. A workspace request anchors on the first selected fixture repository and binds the whole selected scope to its fingerprint. Read paths reconstruct compatible evidence without scheduling inference. Draft edits stay on the client.
