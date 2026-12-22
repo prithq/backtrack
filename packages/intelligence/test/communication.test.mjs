@@ -7,7 +7,15 @@ function project(repositoryId) {
     ...scope,
     requireEnvironment: false,
     items: gateSamples(scope, false).map((j) =>
-      sampleEvidence(scope, j.item, j.assessment, j.data.dedupeKey, null, null)
+      sampleEvidence(
+        scope,
+        j.item,
+        j.assessment,
+        j.data.dedupeKey,
+        null,
+        null,
+        j.item.kind === "pull" ? { state: "ready", created: "2026-01-05" } : undefined
+      )
     )
   };
 }
@@ -49,4 +57,11 @@ test("generation binds scope, replies and replay to approved evidence", async ()
   assert.match(result.writing.items[0].text, /reproduce/);
   assert.throws(() => replayWriting(plan, { ...result.writing, count: 42 }));
   assert.throws(() => replayWriting(snapshot("org", [project("b")], plan.target), result.writing));
+});
+
+import { evaluateWriting } from "./writing-evaluation.mjs";
+test("writing-eval/v1 checks independent communication annotations and negative captures", async () => {
+  const result = await evaluateWriting();
+  for (const [metric, [actual, total]] of Object.entries(result.metrics))
+    assert.equal(actual, total, metric);
 });

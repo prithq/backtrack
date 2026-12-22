@@ -94,7 +94,12 @@ async function project(tx: Tx, scope: Scope, requireEnvironment: boolean) {
       assessment,
       assessment ? job.data.dedupeKey : null,
       assessment ? (row?.gateReviews[0]?.action ?? null) : null,
-      relations.get(job.item.number) ?? null
+      relations.get(job.item.number) ?? null,
+      job.item.number === 2
+        ? { state: "unassigned", created: "2026-01-02" }
+        : job.item.number === 5
+          ? { state: "ready", created: "2026-01-05" }
+          : undefined
     );
   });
   return { ...scope, requireEnvironment, items };

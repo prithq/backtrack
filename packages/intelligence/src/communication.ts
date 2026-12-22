@@ -53,7 +53,8 @@ export function sampleEvidence(
   assessment: Assessment | null,
   assessmentKey: string | null,
   feedback: string | null,
-  relation: Relationship | null
+  relation: Relationship | null,
+  lifecycle?: { state: "unassigned" | "ready"; created: string }
 ): Evidence {
   const { kind, number, revision, title } = source;
   const repositoryId = scope.repositoryId;
@@ -64,16 +65,19 @@ export function sampleEvidence(
     htmlUrl: "",
     state: "OPEN",
     labels: [],
-    remoteCreatedAt: new Date("2026-01-05T00:00:00Z")
+    remoteCreatedAt: new Date(lifecycle?.created ?? 0)
   };
   const [attention] = computeAttention({
     repositories: new Map([
       [repositoryId, { id: repositoryId, name: "fixture-repo", fullName: "fixture-org/fixture-repo" }]
     ]),
     now: new Date("2026-01-22T00:00:00Z"),
-    pulls: kind === "pull" ? [{ repositoryId, pull: { ...item, draft: false } }] : [],
+    pulls:
+      lifecycle?.state === "ready" && kind === "pull"
+        ? [{ repositoryId, pull: { ...item, draft: false } }]
+        : [],
     issues:
-      number === 2
+      lifecycle?.state === "unassigned" && kind === "issue"
         ? [{ repositoryId, issue: { ...item, assignees: [], remoteUpdatedAt: item.remoteCreatedAt } }]
         : []
   });
@@ -167,11 +171,11 @@ export function snapshot(
   }
   // Preserve attention order. Include a representative of each remaining section before repeats.
   const selected = choices.filter(
-    (entry, i) =>
-      (entry.evidence.severity && ["review", "waiting"].includes(entry.section)) ||
-      choices.findIndex((c) => c.section === entry.section) === i
+    (entry, i) => choices.findIndex((c) => c.section === entry.section) === i
   );
-  const priorities = [...selected, ...choices.filter((c) => !selected.includes(c))].slice(0, 6);
+  const priorities = [...selected, ...choices.filter((c) => !selected.includes(c))]
+    .slice(0, 6)
+    .sort((a, b) => rank(a.evidence) - rank(b.evidence));
   const profiles = sorted.map((p) => [p.repositoryId, p.requireEnvironment]);
   const partial =
     truncated ||
