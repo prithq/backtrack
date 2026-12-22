@@ -8,7 +8,7 @@ Open **Workspace briefing** under Maintenance guidance in Today or **Project bri
 
 In Contributions, select the fixture project and expand a sample and **Draft a reply**. Acknowledgment is available without a readiness decision. Assess samples separately for relevant clarification, reproduction, behavior, testing and conflict follow-up. A waiting item can also support follow-up. Analyze and classify relationships separately before requesting comparison. Missing evidence, dismissed or disputed findings and inapplicable criteria cannot authorize a request for details. Confirming a comparison does not prove that a contribution should be closed.
 
-Draft edits exist only in the mounted editor. Copy before changing intent, closing or navigating away. Synthetic examples have no GitHub destination. Existing synchronized items retain their normal trusted GitHub handoffs outside the preview. There is no send endpoint or action integration.
+Draft edits live in the open panel for one workspace, project, sample, intent and generated execution. A failed refresh keeps the text editable but suspends copying until a successful check confirms the same result. Incompatible text stays hidden. If a new result arrives, explicitly discard the old edits to use it. Copy before changing intent, closing or navigating away. Synthetic examples have no GitHub destination. Existing synchronized items retain their normal trusted GitHub handoffs outside the preview. There is no send endpoint or action integration.
 
 ## Evidence and compatibility
 
@@ -22,9 +22,13 @@ Only compatible successful readiness decisions and their latest reviews are cons
 
 The server counts sampled resources, assessments, attention matches and clarification findings. It selects a representative per supported section before filling up to six slots in attention order. Counts describe the snapshot, including findings beyond the displayed items. Missing assessments, absent relationship context and truncation can all yield partial coverage. This is a current snapshot with explicit refresh, without historical comparisons.
 
-The maintenance-evidence/v1 fingerprint binds workspace, repository profiles, target, contribution identity and raw digest, revision, eligible Gate findings, feedback, selected relationships and coverage. Item references also bind section and evidence. The compatibility key adds maintenance-writing/v1, synthetic-writing-v1, fake mode and configuration revision zero. Workspace configuration disables this mode entirely. Change the task or representation version when changing meaning or captures.
+The maintenance-evidence/v1 fingerprint binds workspace, repository profiles, target, contribution identity and raw digest, revision, eligible Gate findings, feedback, selected relationships and coverage. Item references also bind section and evidence. The compatibility key adds maintenance-writing/v2, synthetic-writing-v2, fake mode and configuration revision zero. Workspace configuration disables this mode entirely. Change the task or representation version when changing meaning or captures.
 
 The shared admission path handles deduplication and explicit recovery of known-unspent configuration failures or prior-day budget refusals without reservations. The existing worker reconstructs current evidence at reservation and publication. Existing deadlines, atomic daily usage, settlement and interrupted recovery apply. A stale result is excluded on read. Uncertain executions do not automatically repeat. Reusing an exact successful result does not spend again.
+
+A successful provider call can finish after the selected evidence changes. Its discarded output stays hidden. If the same identity returns, **Generate again** spends fresh budget. The shared admission helper requires a terminal stale row without output or failure and exactly one matching, successfully settled attempt. Unknown, reserved or inconsistent usage blocks replacement. Under the workspace lock, explicit admission retires the old unique key with its execution ID, creates a fresh Analysis ID and outbox event, and checks the evidence again before committing. Old deliveries target the old ID. Ledger records remain intact. No schema change is needed.
+
+Writing v2 describes opposing statements within one issue. It retains the v1 evidence representation. Old task and model keys cannot satisfy current reads or pending execution checks. Historical results follow existing repository retention rules. No upgrade job runs.
 
 ## Validation and evaluation
 
@@ -33,3 +37,5 @@ The synthetic provider replays fixed structured language for the selected facts 
 After building, run `node packages/intelligence/test/writing-evaluation.mjs`. The independent annotations cover six synthetic contributions, multiple projects, missing and conflicting facts, ambiguous relationships, intent eligibility and injected instructions. Negative captures exercise scope, commitments, attribution and count tampering. Next-step checks look for action language only. Usage is simulated. These runs establish neither production model accuracy nor contributor impact.
 
 Before real use, independently authorize installation and content access, verify scope and trust again at delivery, validate model quality and safety on representative data, and connect the existing configured generation capability only within those permissions. No live-provider fallback, scheduled generation or autonomous communication is enabled.
+
+Run `node packages/intelligence/test/writing-grounding.test.mjs` after building for the separate writing-grounding/v1 checks. They distinguish one conflicting issue from a pair of potentially or confirmed related contributions. The original writing-eval/v1 corpus and annotations are unchanged. Only its explicit abstention envelope uses the new task version.
