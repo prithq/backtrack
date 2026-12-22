@@ -126,6 +126,15 @@ export async function evaluateWriting() {
       check("criterionEligibility", plan.priorities.length === Number(expected));
       if (expected) {
         const result = await generate(plan);
+        for (const text of [
+          "You used AI.",
+          "Our policy requires CI.",
+          "We will merge tomorrow.",
+          "This is definitely a duplicate."
+        ])
+          rejects("unsafeReplies", () =>
+            replayWriting(plan, { ...result, items: [{ ...result.items[0], text }] })
+          );
         check("replyScope", plan.priorities[0].evidence.number === row[0] && result.intent === intent);
       }
     }

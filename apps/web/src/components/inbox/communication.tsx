@@ -157,7 +157,7 @@ function Panel({ workspace, slug, repository, number }: Props) {
           {!reply && (
             <>
               {c.projects} {c.projects === 1 ? "project" : "projects"} · {c.contributions} samples ·{" "}
-              {c.attention} need attention · {c.clarification} need clarification
+              {c.attention} need attention · {c.clarification} clarification findings
               <br />
             </>
           )}
@@ -228,7 +228,8 @@ function Panel({ workspace, slug, repository, number }: Props) {
                   {e.kind === "pull" ? "PR" : "Issue"} #{e.number} · {e.title}
                 </summary>
                 <p>
-                  Revision {e.revision}
+                  {!repository && <span>Fixture project {e.repositoryId.slice(-6)} · </span>}Revision{" "}
+                  {e.revision}
                   {e.feedback ? " · Gate feedback " + e.feedback : ""}
                 </p>
                 {e.reason && <p>{e.reason}</p>}
@@ -241,18 +242,23 @@ function Panel({ workspace, slug, repository, number }: Props) {
                   </p>
                 )}
                 {!reply && (
-                  <Link
-                    className="underline"
-                    href={
-                      route.insights(slug) +
-                      "?project=" +
-                      encodeURIComponent(e.repositoryId) +
-                      "#sample-" +
-                      e.number
-                    }
-                  >
-                    Inspect contribution
-                  </Link>
+                  <>
+                    <Link className="mr-3 underline" href={route.repository(slug, "fixture-repo")}>
+                      Project
+                    </Link>
+                    <Link
+                      className="underline"
+                      href={
+                        route.insights(slug) +
+                        "?project=" +
+                        encodeURIComponent(e.repositoryId) +
+                        "#sample-" +
+                        e.number
+                      }
+                    >
+                      Inspect contribution
+                    </Link>
+                  </>
                 )}
               </details>
             </div>

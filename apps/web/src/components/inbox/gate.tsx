@@ -103,6 +103,14 @@ export function Gate({ workspace, repository, name, slug, mode }: Props) {
       setProgress("");
     }
   }
+  useEffect(() => {
+    if (!data?.rows || !/^#sample-\d+$/.test(location.hash)) return;
+    const detail = document.getElementById(location.hash.slice(1));
+    if (detail instanceof HTMLDetailsElement) {
+      detail.open = true;
+      detail.scrollIntoView({ block: "start" });
+    }
+  }, [data?.rows]);
   const rows = data?.rows ?? [];
   const { covered, counts, attention } = readiness(rows);
   const href = route.insights(slug) + "?project=" + encodeURIComponent(repository) + "#gate";
