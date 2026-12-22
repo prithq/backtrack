@@ -1,3 +1,4 @@
+import { Communication } from "@/components/inbox/communication";
 import { Gate } from "@/components/inbox/gate";
 import { Relationships } from "@/components/inbox/relationships";
 import type { Metadata } from "next";
@@ -159,6 +160,7 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
         </div>)}
         <Link className="block text-sm underline" href={route.insights(slug)+"?project="+encodeURIComponent(repository.id)}>Contribution evidence</Link>
       </aside></div>
+      <Communication key={repository.id} workspace={workspace.id} repository={repository.id} slug={workspace.slug}/>
       <Gate mode="project" key={"gate"+repository.id} workspace={workspace.id} repository={repository.id} name={repository.name} slug={workspace.slug}/>
       <Relationships compact key={repository.id} workspace={workspace.id} repository={repository.id} name={repository.name} slug={workspace.slug}/>
       <details className="my-6"><summary className="py-2 font-medium">Workload and response metrics ↓</summary><VitalStrip items={vitals}/></details>

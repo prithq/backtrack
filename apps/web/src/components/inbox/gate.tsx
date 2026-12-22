@@ -1,4 +1,5 @@
 "use client";
+import { Communication } from "@/components/inbox/communication";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -194,7 +195,7 @@ export function Gate({ workspace, repository, name, slug, mode }: Props) {
           </details>
           {!visible.length && <p>No samples match this outcome.</p>}
           {visible.map(({ source, assessment: a, ...r }) => (
-            <details key={source.number} className="border-t border-rule py-3">
+            <details id={"sample-"+source.number} key={source.number} className="border-t border-rule py-3">
               <summary className="cursor-pointer leading-6">
                 <span className="text-ink-muted">
                   {source.kind === "pull" ? "PR" : "Issue"} #{source.number} ·{" "}
@@ -208,6 +209,7 @@ export function Gate({ workspace, repository, name, slug, mode }: Props) {
               </summary>
               <div className="mt-3 space-y-3 border-l border-rule pl-4">
                 <p className="whitespace-pre-wrap">{source.body ?? "Description unavailable"}</p>
+                <Communication key={r.id + String(r.reviewedAt)} workspace={workspace} repository={repository} slug={slug} number={source.number}/>
                 {a && (
                   <>
                     <p className="font-medium">{a.next}</p>
