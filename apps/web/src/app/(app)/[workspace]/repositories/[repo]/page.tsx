@@ -1,3 +1,4 @@
+import { Focus } from "@/components/inbox/focus";
 import { Communication } from "@/components/inbox/communication";
 import { Gate } from "@/components/inbox/gate";
 import { Relationships } from "@/components/inbox/relationships";
@@ -160,6 +161,7 @@ export default async function RepositoryPage({ params }: { params: Promise<Param
         </div>)}
         <Link className="block text-sm underline" href={route.insights(slug)+"?project="+encodeURIComponent(repository.id)}>Contribution evidence</Link>
       </aside></div>
+      <Focus key={"focus"+repository.id} workspace={workspace.id} repository={repository.id} slug={workspace.slug}/>
       <Communication key={repository.id} workspace={workspace.id} repository={repository.id} slug={workspace.slug}/>
       <Gate mode="project" key={"gate"+repository.id} workspace={workspace.id} repository={repository.id} name={repository.name} slug={workspace.slug}/>
       <Relationships compact key={repository.id} workspace={workspace.id} repository={repository.id} name={repository.name} slug={workspace.slug}/>
