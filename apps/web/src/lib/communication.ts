@@ -37,3 +37,15 @@ const states: Record<string, string> = {
 export function writingStatus(state: string) {
   return states[state] ?? "Generation failed. No automatic retry.";
 }
+
+export type LocalEdit = { identity: string; text: string };
+
+export function draftView(
+  edit: LocalEdit | undefined,
+  generation: LocalEdit | undefined,
+  verified: boolean
+) {
+  const changed = !!edit && edit.identity !== generation?.identity;
+  const text = changed ? undefined : (edit ?? generation)?.text;
+  return { changed, text, canCopy: verified && !!text?.trim() };
+}

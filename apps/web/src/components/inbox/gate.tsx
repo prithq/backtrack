@@ -217,7 +217,7 @@ export function Gate({ workspace, repository, name, slug, mode }: Props) {
               </summary>
               <div className="mt-3 space-y-3 border-l border-rule pl-4">
                 <p className="whitespace-pre-wrap">{source.body ?? "Description unavailable"}</p>
-                <Communication key={r.id + String(r.reviewedAt)} workspace={workspace} repository={repository} slug={slug} number={source.number}/>
+                <Communication evidenceKey={r.id + String(r.reviewedAt)} workspace={workspace} repository={repository} slug={slug} number={source.number}/>
                 {a && (
                   <>
                     <p className="font-medium">{a.next}</p>

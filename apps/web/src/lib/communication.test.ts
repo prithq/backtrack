@@ -21,3 +21,27 @@ test("communication distinguishes stale, unknown execution, validation and budge
   assert.match(writingStatus("uncertain"), /No automatic retry/);
   assert.equal(Object.keys(replyLabels).length, 7);
 });
+
+import { draftView } from "./communication";
+
+test("failed and pending reads retain edits but suspend copying until verified", () => {
+  const generated = { identity: "a", text: "Generated" };
+  const edit = { identity: "a", text: "Edited" };
+  for (const verified of [true, false, false, true]) {
+    assert.deepEqual(draftView(edit, generated, verified), {
+      text: "Edited", changed: false, canCopy: verified
+    });
+  }
+  assert.equal(generated.text, "Generated");
+});
+
+test("incompatible drafts remain hidden until explicit discard", () => {
+  const edit = { identity: "a", text: "Edited" };
+  const fresh = { identity: "b", text: "Replacement" };
+  for (const result of [undefined, fresh]) {
+    assert.deepEqual(draftView(edit, result, true), {
+      text: undefined, changed: true, canCopy: false
+    });
+  }
+  assert.equal(draftView(undefined, fresh, true).text, fresh.text);
+});

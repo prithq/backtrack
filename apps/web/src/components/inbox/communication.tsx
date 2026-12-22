@@ -6,14 +6,21 @@ import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api/client";
 import { workspacePath } from "@/lib/api/paths";
 import { route } from "@/lib/navigation";
-import { replyLabels, sections, writingStatus } from "@/lib/communication";
+import { replyLabels, sections, writingStatus, draftView, type LocalEdit } from "@/lib/communication";
 
-type Props = { workspace: string; slug: string; repository?: string; number?: number };
+type Props = {
+  workspace: string;
+  slug: string;
+  evidenceKey?: string;
+  repository?: string;
+  number?: number;
+};
 type Reading = {
   state: string;
   checkedAt?: string;
   canGenerate: boolean;
   eligible?: boolean;
+  replacement?: boolean;
   recoverable?: boolean;
   budgetBlocked?: boolean;
   intents?: string[];
@@ -46,10 +53,17 @@ type Reading = {
     }[];
   };
   output?: { limitation: string; items: { text: string; ref: string }[] };
-  provenance?: { generatedAt: string; model: string; compatibility: string };
+  provenance?: { generatedAt: string; model: string; execution: string; compatibility: string };
 };
-function Editor({ text }: { text: string }) {
-  const [draft, setDraft] = useState(text);
+function Editor({
+  draft,
+  setDraft,
+  canCopy
+}: {
+  draft: string;
+  setDraft: (text: string) => void;
+  canCopy: boolean;
+}) {
   const [message, setMessage] = useState("");
   async function copy() {
     try {
@@ -76,11 +90,11 @@ function Editor({ text }: { text: string }) {
       <p className="text-ink-muted">
         Edits stay in this view. Copy before leaving or changing intent. Nothing is posted.
       </p>
-      <Button disabled={!draft.trim()} onClick={copy}>
+      <Button disabled={!canCopy} onClick={copy}>
         Copy draft
       </Button>
       <span role="status" className="ml-2">
-        {message}
+        {canCopy && message}
       </span>
     </>
   );
@@ -96,15 +110,20 @@ export function Communication(props: Props) {
         {props.number ? "Draft a reply" : props.repository ? "Project briefing" : "Workspace briefing"}{" "}
         <span className="text-sm font-normal text-ink-muted">· Synthetic preview</span>
       </summary>
-      {open && <Panel {...props} />}
+      {open && (
+        <Panel key={JSON.stringify([props.workspace, props.repository, props.number])} {...props} />
+      )}
     </details>
   );
 }
-function Panel({ workspace, slug, repository, number }: Props) {
+function Panel({ workspace, slug, repository, number, evidenceKey }: Props) {
   const [intent, setIntent] = useState("acknowledge");
   const [data, setData] = useState<Reading>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
+  const [edit, setEdit] = useState<LocalEdit>();
+  const [checkedKey, setCheckedKey] = useState<string>();
+  const active = useRef<AbortController | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const path = workspacePath(workspace) + "/communication";
   const params =
@@ -116,9 +135,14 @@ function Panel({ workspace, slug, repository, number }: Props) {
   const query = new URLSearchParams(Object.entries(params)).toString();
   useEffect(() => {
     const controller = new AbortController();
+    active.current?.abort();
+    active.current = controller;
     apiFetch<Reading>(path + "?" + query, { signal: controller.signal })
       .then((r) => {
-        if (!controller.signal.aborted) setData(r);
+        if (controller.signal.aborted) return;
+        setData(r);
+        setCheckedKey(evidenceKey);
+        setError(false);
       })
       .catch(() => {
         if (!controller.signal.aborted) setError(true);
@@ -126,26 +150,45 @@ function Panel({ workspace, slug, repository, number }: Props) {
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
-    return () => controller.abort();
-  }, [path, query]);
+    return () => active.current?.abort();
+  }, [path, query, evidenceKey]);
   async function update(generate: boolean) {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
     setBusy(true);
-    setError(false);
     try {
-      setData(
-        await apiFetch<Reading>(
-          generate ? path : path + "?" + query,
-          generate ? { method: "POST", body: params } : {}
-        )
-      );
+      const result = await apiFetch<Reading>(generate ? path : path + "?" + query, {
+        ...(generate ? { method: "POST" as const, body: params } : {}),
+        signal: controller.signal
+      });
+      if (controller.signal.aborted) return;
+      setData(result);
+      setCheckedKey(evidenceKey);
+      setError(false);
     } catch {
-      setError(true);
-      setData(undefined);
+      if (!controller.signal.aborted) setError(true);
     } finally {
-      setBusy(false);
-      status.current?.focus();
+      if (!controller.signal.aborted) {
+        setBusy(false);
+        status.current?.focus();
+      }
     }
   }
+  const verified = !busy && !error && checkedKey === evidenceKey;
+  const generation =
+    number && data?.state === "complete" && data.output && data.provenance
+      ? {
+          identity: JSON.stringify([
+            path,
+            query,
+            data.provenance.compatibility,
+            data.provenance.execution
+          ]),
+          text: data.output.items[0].text
+        }
+      : undefined;
+  const draft = draftView(edit, generation, verified);
   const s = data?.snapshot,
     c = s?.counts;
   const reply = !!number;
@@ -174,6 +217,8 @@ function Panel({ workspace, slug, repository, number }: Props) {
             disabled={busy}
             onChange={(e) => {
               setBusy(true);
+              active.current?.abort();
+              setEdit(undefined);
               setIntent(e.target.value);
               setData(undefined);
               setError(false);
@@ -192,26 +237,50 @@ function Panel({ workspace, slug, repository, number }: Props) {
           ? "Checking request…"
           : error
             ? "Couldn’t verify the latest state. Refresh before continuing."
-            : data && writingStatus(data.state)}
-        {data?.budgetBlocked && " Daily budget exhausted."}
+            : !verified
+              ? "Checking evidence…"
+              : data && writingStatus(data.state)}
+        {verified &&
+          data?.replacement &&
+          " The previous execution was charged. Generating again uses new budget."}
+        {verified && data?.budgetBlocked && " Daily budget exhausted."}
       </p>
       <div className="flex flex-wrap gap-2">
-        {data?.canGenerate && data.eligible && (
+        {!error && data?.canGenerate && data.eligible && (
           <Button variant="primary" disabled={busy} onClick={() => update(true)}>
-            {data.recoverable
-              ? "Resubmit unspent request"
-              : reply
-                ? "Generate draft"
-                : "Generate briefing"}
+            {data.replacement
+              ? "Generate again"
+              : data.recoverable
+                ? "Resubmit unspent request"
+                : reply
+                  ? "Generate draft"
+                  : "Generate briefing"}
           </Button>
         )}
         <Button disabled={busy} onClick={() => update(false)}>
           {reply ? "Refresh draft" : "Refresh briefing"}
         </Button>
       </div>
-      {data?.state === "complete" && data.output && s && (
+      {draft.changed && (
+        <p role="status">
+          Your local edits belong to a previous result and are hidden.
+          {generation && verified && (
+            <Button onClick={() => setEdit(undefined)}>Discard edits and use new draft</Button>
+          )}
+        </p>
+      )}
+      {generation && draft.text !== undefined && (
+        <Editor
+          key={generation.identity}
+          draft={draft.text}
+          canCopy={draft.canCopy}
+          setDraft={(text) =>
+            setEdit(text === generation.text ? undefined : { identity: generation.identity, text })
+          }
+        />
+      )}
+      {verified && data?.state === "complete" && data.output && s && (
         <>
-          {reply && <Editor key={data.provenance?.compatibility} text={data.output.items[0].text} />}
           {s.priorities.map(({ evidence: e, ref, section }, i) => (
             <div className="border-t border-rule pt-3" key={ref}>
               {!reply && (
