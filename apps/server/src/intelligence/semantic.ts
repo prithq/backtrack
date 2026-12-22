@@ -5,7 +5,7 @@ import { dailyAnalysisUsage, reservationTokens, lockWorkspace, prisma, type Pris
 import { gateSamples, applyGateDecision, documents, fingerprint, clusters, comparison, candidates, cosine, type Scope, gateRelationships, type GateEmbedding, type GatePair } from "@backtrack/intelligence";
 
 type Tx = Prisma.TransactionClient;
-type Job = ReturnType<typeof gateSamples>[number] | ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
+type Job = ReturnType<typeof import("@backtrack/intelligence").writingJob> | ReturnType<typeof gateSamples>[number] | ReturnType<typeof comparison> | ReturnType<typeof documents>[number];
 
 async function budgetSnapshot(tx: Tx, organizationId: string) {
   const totals = await dailyAnalysisUsage(tx, organizationId);
@@ -17,7 +17,7 @@ async function budgetSnapshot(tx: Tx, organizationId: string) {
     embeddingAvailable: fits("embed"), decisionAvailable: fits("decide") };
 }
 
-async function load<T extends Job>(tx: Tx, scope: Scope, jobs: T[], admit: boolean) {
+export async function load<T extends Job>(tx: Tx, scope: Scope, jobs: T[], admit: boolean) {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const rows = await tx.analysis.findMany({ where: { ...scope,

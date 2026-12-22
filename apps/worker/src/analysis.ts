@@ -1,3 +1,5 @@
+import { resolveWriting } from "@backtrack/database/communication";
+import { communicationPrefix, replayWriting } from "@backtrack/intelligence";
 import { env } from "@backtrack/config";
 import { dailyAnalysisUsage, reservationTokens, lockWorkspace, resolveAI, prisma, type Prisma } from "@backtrack/database";
 import {
@@ -179,13 +181,15 @@ async function reserve(
     const gate = row.source.startsWith("maintenance/gate/");
     const profile = gate ? await tx.repository.findFirst({ where: { id:repositoryId, organizationId },
       select:{gateRequireEnvironment:true} }) : null;
-    const job = gate ? gateSamples(row,profile?.gateRequireEnvironment ?? false).find(j=>j.data.source===row.source) : maintenance ? resolveJob(row, env.AI_EMBEDDING_REVISION, row.source) : undefined;
+    const writing = row.source.startsWith(communicationPrefix) ? await resolveWriting(tx,row) : undefined;
+    if (row.source.startsWith(communicationPrefix) && !writing) return fail("configuration");
+    const job = writing ?? (gate ? gateSamples(row,profile?.gateRequireEnvironment ?? false).find(j=>j.data.source===row.source) : maintenance ? resolveJob(row, env.AI_EMBEDDING_REVISION, row.source) : undefined);
     if (maintenance && (!job || (operation === "decide" && env.SEMANTIC_DECISIONS === "off") || env.AI_PROVIDER !== "fake" ||
       !Object.entries(job.data).every(([key, value]) => row[key as keyof typeof row] === value) ||
       await tx.workspaceAI.count({ where: { organizationId } }) ||
       !await tx.repository.count({ where: { id: repositoryId, organizationId, isActive: true,
         fullName: "fixture-org/fixture-repo", installation: { status: "ACTIVE" }, isArchived: false, availability: "AVAILABLE" } }))) return fail("configuration");
-    const config = job ? { provider: gate ? syntheticGate : offline, managedRevision: null, dedupeKey: job.data.dedupeKey,
+    const config = job ? { provider: writing ? (injected?.name === "fake" ? injected : writing.provider) : gate ? syntheticGate : offline, managedRevision: null, dedupeKey: job.data.dedupeKey,
       requests: env.AI_DAILY_REQUESTS, tokens: env.AI_DAILY_TOKENS }
       : await configured(tx, row, operation, revision, injected);
     if (!config || config.dedupeKey !== row.dedupeKey) return fail("configuration");
@@ -213,7 +217,8 @@ async function reserve(
     const now = await databaseTime(tx);
     const recoverAfter = new Date(now.getTime() + handoffMs + timeoutMs + settlementMs);
     await tx.analysisUsage.update({ where: { id: usage.id }, data: { recoverAfter } });
-    return { usage, provider, timeoutMs, handoffStarted, request: {
+    return { usage, provider, timeoutMs, handoffStarted, writing: writing ? row : null, request: {
+      validateWriting: writing ? (value: unknown) => replayWriting(writing.snapshot,value) : undefined,
       task: job && "task" in job ? job.task : operation === "decide" ? previewTask(fixtures[revision], String(revision)) : undefined,
       operation: operation as Operation, text: job?.text ?? fixtures[revision],
       source: row.source + "@" + revision, maxOutput: env.AI_MAX_OUTPUT_TOKENS
@@ -252,14 +257,19 @@ export async function processAnalysis(
   const settlement = settleUsage(usage.chargedTokens, result?.usage ?? failure?.usage);
   const resolvedModel = result?.resolvedModel ?? failure?.resolvedModel ?? null;
   const category = failure?.category;
-  const retry = category === "transient" && attempt <= env.AI_MAX_RETRIES;
+  const retry = !admission.writing && category === "transient" && attempt <= env.AI_MAX_RETRIES;
   await prisma.$transaction(async tx => {
+    let stale = false;
+    if (admission.writing && result?.writing) {
+      await lockWorkspace(tx, admission.writing.organizationId);
+      stale = !await resolveWriting(tx, admission.writing);
+    }
     const changed = await tx.analysis.updateMany({
       where: { id, status: "RUNNING", attempts: attempt },
       data: {
-        status: retry ? "PENDING" : category === "cancelled" ? "CANCELLED" : category ? "FAILED" : "SUCCEEDED",
+        status: stale ? "STALE" : retry ? "PENDING" : category === "cancelled" ? "CANCELLED" : category ? "FAILED" : "SUCCEEDED",
         resolvedModel, failure: category, completedAt: retry ? null : new Date(),
-        decision: result?.decision, embedding: result?.embedding, finding: result?.finding
+        decision: result?.decision, embedding: result?.embedding, finding: stale ? undefined : result?.writing ?? result?.finding
       }
     });
     await tx.analysisUsage.update({
