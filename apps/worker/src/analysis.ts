@@ -1,7 +1,7 @@
 import { env } from "@backtrack/config";
 import { dailyAnalysisUsage, reservationTokens, lockWorkspace, resolveAI, prisma, type Prisma } from "@backtrack/database";
 import {
-  resolveJob, offline, analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, hosted, previewTask,
+  gateSamples, syntheticGate, resolveJob, offline, analyzerVersion, dimensions, fake, Failure, fingerprint, fixtures, hosted, previewTask,
   infer, settleUsage, promptVersion, type Operation, type Provider
 } from "@backtrack/intelligence";
 import type { JobPayloadMap } from "@backtrack/queue";
@@ -176,13 +176,16 @@ async function reserve(
         (operation !== "embed" && operation !== "generate" && operation !== "decide"))
       return fail("configuration");
     const maintenance = row.source.startsWith("maintenance/");
-    const job = maintenance ? resolveJob(row, env.AI_EMBEDDING_REVISION, row.source) : undefined;
+    const gate = row.source.startsWith("maintenance/gate/");
+    const profile = gate ? await tx.repository.findFirst({ where: { id:repositoryId, organizationId },
+      select:{gateRequireEnvironment:true} }) : null;
+    const job = gate ? gateSamples(row,profile?.gateRequireEnvironment ?? false).find(j=>j.data.source===row.source) : maintenance ? resolveJob(row, env.AI_EMBEDDING_REVISION, row.source) : undefined;
     if (maintenance && (!job || (operation === "decide" && env.SEMANTIC_DECISIONS === "off") || env.AI_PROVIDER !== "fake" ||
       !Object.entries(job.data).every(([key, value]) => row[key as keyof typeof row] === value) ||
       await tx.workspaceAI.count({ where: { organizationId } }) ||
       !await tx.repository.count({ where: { id: repositoryId, organizationId, isActive: true,
         fullName: "fixture-org/fixture-repo", installation: { status: "ACTIVE" }, isArchived: false, availability: "AVAILABLE" } }))) return fail("configuration");
-    const config = job ? { provider: offline, managedRevision: null, dedupeKey: job.data.dedupeKey,
+    const config = job ? { provider: gate ? syntheticGate : offline, managedRevision: null, dedupeKey: job.data.dedupeKey,
       requests: env.AI_DAILY_REQUESTS, tokens: env.AI_DAILY_TOKENS }
       : await configured(tx, row, operation, revision, injected);
     if (!config || config.dedupeKey !== row.dedupeKey) return fail("configuration");

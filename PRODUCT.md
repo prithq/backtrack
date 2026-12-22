@@ -165,3 +165,7 @@ See [DESIGN.md](DESIGN.md) and the [production review](docs/product-experience-v
 ## Future work
 
 Real-repository semantic duplicate detection and intent clustering, AI assistance, clarification requests, expertise matching, contribution gates, digests, graduated execution, release preparation and specialized agents remain future directions. Any generated findings must be identified and grounded in evidence. Preserve explicit authorization and accountability for actions.
+
+## Contribution readiness
+
+The [Contribution Gate](docs/stage15c-contribution-gate.md) previews how maintainers can check whether a contribution has enough context for triage. Only fixed synthetic examples are eligible. Missing information can prompt a question. Conflicts need human judgment. Similarity stays separate from readiness. The gate never assesses authorship or contributor worth and cannot act on GitHub.
