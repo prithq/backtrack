@@ -104,10 +104,10 @@ export async function focus(
       const now = clock();
       let row = await tx.focusSession.findFirst({
         where: owner,
-        orderBy: [{ startedAt: "desc" }, { id: "desc" }]
+        orderBy: [{ active: { sort: "desc", nulls: "last" } }, { startedAt: "desc" }, { id: "desc" }]
       });
       const requested = scope ?? null;
-      const reading = await readCare(tx, organizationId, userId, requested, now);
+      let reading = await readCare(tx, organizationId, userId, requested, now);
       if (command?.action === "start" && !row?.active) {
         if (command.previous !== (row?.id ?? null))
           throw new ApiError(409, "STALE_STATE", "Refresh the plan.");
@@ -192,6 +192,8 @@ export async function focus(
           });
         }
       }
+      if (command?.action === "defer")
+        reading = await readCare(tx, organizationId, userId, requested, now);
       return {
         version: "focus/v1",
         checkedAt: now.toISOString(),

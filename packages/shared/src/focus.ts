@@ -57,5 +57,6 @@ export type FocusView = {
   unassigned: number;
   bands: [number, number, number];
   oldest?: CareFinding;
+  oldestReview?: CareFinding;
   session: FocusSessionView | null;
 };

@@ -21,6 +21,7 @@ export function planCare(findings: CareFinding[]) {
   for (const item of ordered) if (!unique.has(item.id)) unique.set(item.id, item);
   const active = [...unique.values()];
   const selected = active.slice(0, 5);
+  const byOpening = active.slice().sort((a, b) => a.openedAt.localeCompare(b.openedAt));
   const bands: FocusView["bands"] = [0, 0, 0];
   for (const item of active) bands[item.ageDays < 14 ? 0 : item.ageDays < 30 ? 1 : 2]++;
   return {
@@ -32,7 +33,8 @@ export function planCare(findings: CareFinding[]) {
       selectedProjects: new Set(selected.map((i) => i.repository.id)).size,
       requested: active.filter((i) => i.finding === "requested-review").length,
       unassigned: active.filter((i) => i.reasons.includes("unassigned")).length,
-      oldest: active.slice().sort((a, b) => a.openedAt.localeCompare(b.openedAt))[0],
+      oldest: byOpening[0],
+      oldestReview: byOpening.find((i) => i.finding === "requested-review"),
       bands
     }
   };
@@ -82,6 +84,7 @@ export async function readCare(
       issue: { select: { ...pullSelect.issue.select, repositoryId: true, remoteUpdatedAt: true } },
       reviewDirty: true,
       reviewSyncedAt: true,
+      requestedReviewers: { select: { id: true }, orderBy: { id: "asc" }, take: 101 },
       _count: { select: { requestedReviewers: true } }
     }
   });
@@ -107,7 +110,7 @@ export async function readCare(
     const openedAt = (pull ?? byIssue.get(item.id)!).remoteCreatedAt.toISOString();
     const requested = pull?._count.requestedReviewers ?? 0;
     // Inbox age alone doesn't establish an outstanding review request.
-    if (pull && !pull.draft && !requested) continue;
+    if (pull && !pull.draft && (!requested || requested > 100)) continue;
     if (applyWorkflow(item, states.get(item.id), now).workflow.state !== "active") {
       hidden++;
       continue;
@@ -147,6 +150,7 @@ export async function readCare(
           item.severity,
           reasons,
           requested,
+          pull?.requestedReviewers.map((r) => r.id),
           item.labels.slice().sort(),
           item.assignees.slice().sort()
         ])
@@ -185,7 +189,7 @@ export async function readCare(
       partial:
         truncated ||
         repositories.some((r) => !r.lastSuccessfulSyncAt) ||
-        pulls.some((p) => p.reviewDirty || !p.reviewSyncedAt)
+        pulls.some((p) => p.reviewDirty || !p.reviewSyncedAt || p._count.requestedReviewers > 100)
     }
   };
 }

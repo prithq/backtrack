@@ -253,6 +253,16 @@ export function Focus({ workspace, slug, repository, refresh, inspect, loaded }:
                     <p>{data.oldest.next}</p>
                   </div>
                 )}
+                {data.oldestReview && data.oldestReview.id !== data.oldest?.id && (
+                  <div>
+                    <p className="font-medium">
+                      Oldest PR with a request · {data.oldestReview.repository.fullName} #
+                      {data.oldestReview.number} · {data.oldestReview.title}
+                    </p>
+                    <Evidence item={data.oldestReview} />
+                    <p>{data.oldestReview.next}</p>
+                  </div>
+                )}
                 <Button disabled={busy} onClick={() => request()}>
                   Refresh plan
                 </Button>
@@ -318,11 +328,13 @@ export function Focus({ workspace, slug, repository, refresh, inspect, loaded }:
                     >
                       Contribution insights
                     </Link>
-                    {inspect && loaded?.includes(fact.id) && (
-                      <Button className="ml-2" onClick={() => inspect(fact.id)}>
-                        Inspect queue item
-                      </Button>
-                    )}
+                    {inspect &&
+                      fact.repository.fullName !== "fixture-org/fixture-repo" &&
+                      loaded?.includes(fact.id) && (
+                        <Button className="ml-2" onClick={() => inspect(fact.id)}>
+                          Inspect queue item
+                        </Button>
+                      )}
                   </details>
                   <div className="flex flex-wrap gap-2">
                     {button("review", "Mark reviewed", true)}
