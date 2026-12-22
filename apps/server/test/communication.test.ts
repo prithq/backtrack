@@ -222,4 +222,60 @@ integration("maintenance communication", () => {
       await cleanup();
     }
   });
+  it("replaces only settled discarded executions under the restored anchor", async () => {
+    const { db, where, a, env, run, deliver, jobs, cleanup } = await setup();
+    const { communicationPlan } = await import("@backtrack/database/communication");
+    const active = (isActive: boolean) =>
+      db.repository.update({ where: { id: a.repositoryId }, data: { isActive } });
+    try {
+      await run(workspace, true);
+      for (let cycle = 1; cycle <= 2; cycle++) {
+        const pending = (await jobs()).find((row) => row.status === "PENDING")!;
+        const plan = await communicationPlan(db, a.organizationId, undefined, workspace);
+        assert.ok(plan.state === "available");
+        const provider = plan.job.provider;
+        await deliver(pending.id, {
+          ...provider,
+          async invoke(request, signal) {
+            await active(false);
+            return provider.invoke(request, signal);
+          }
+        });
+        await active(true);
+        const ledger = await db.analysisUsage.findFirstOrThrow({ where: { analysisId: pending.id } });
+        assert.equal(ledger.outcome, "success");
+        assert.equal((await run(workspace)).state, "stale");
+        assert.equal((await jobs()).length, cycle);
+        if (cycle === 1) {
+          for (const outcome of ["unknown", "reserved"]) {
+            await db.analysisUsage.update({ where: { id: ledger.id }, data: { outcome } });
+            assert.equal((await run(workspace, true)).state, "stale");
+          }
+          await db.analysisUsage.update({ where: { id: ledger.id }, data: { outcome: "success" } });
+          env.AI_DAILY_REQUESTS = 1;
+          assert.equal((await run(workspace, true)).state, "stale");
+          assert.equal((await jobs()).length, 1);
+          env.AI_DAILY_REQUESTS = 50;
+        }
+        const results = await Promise.all([run(workspace, true), run(workspace, true)]);
+        assert.deepEqual(results.map((r) => r.state), ["pending", "pending"]);
+        await deliver(pending.id);
+        const rows = await jobs();
+        assert.equal(rows.length, cycle + 1);
+        assert.equal(rows.filter((j) => j.status === "STALE" && !j.finding).length, cycle);
+        assert.equal(rows.find((j) => j.status === "PENDING")!.dedupeKey, pending.dedupeKey);
+        assert.equal(await db.outboxEvent.count({
+          where: { dedupeKey: { in: rows.map((j) => "analysis-" + j.id + "-1") } }
+        }), cycle + 1);
+        assert.equal(await db.analysisUsage.count({ where }), cycle);
+        assert.deepEqual(await db.analysisUsage.findUnique({ where: { id: ledger.id } }), ledger);
+      }
+      await deliver((await jobs()).find((j) => j.status === "PENDING")!.id);
+      assert.equal((await run(workspace, true)).state, "complete");
+      assert.equal((await jobs()).length, 3);
+      assert.equal(await db.analysisUsage.count({ where }), 3);
+    } finally {
+      await cleanup();
+    }
+  });
 });

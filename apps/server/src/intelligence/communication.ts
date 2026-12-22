@@ -1,6 +1,6 @@
 import { env } from "@backtrack/config";
 import { dailyAnalysisUsage, lockWorkspace, prisma, reservationTokens } from "@backtrack/database";
-import { communicationPlan } from "@backtrack/database/communication";
+import { communicationPlan, resolveWriting } from "@backtrack/database/communication";
 import { replayWriting, type CommunicationTarget } from "@backtrack/intelligence";
 import { parseMemberRoles } from "../auth/workspace.js";
 import { ApiError } from "../errors.js";
@@ -30,6 +30,10 @@ export function communication(
       (totals._sum.chargedTokens ?? 0) + reservationTokens("generate") <= env.AI_DAILY_TOKENS;
     const [entry] = await load(tx, scope, [job], !!admitMember && fits);
     const { row, stale, eligible } = entry;
+    // Roll back retirement, replacement and outbox together if the selected
+    // evidence changed while checking the ledger.
+    if (admitMember && fits && row?.status === "PENDING" && !(await resolveWriting(tx, row)))
+      throw new ApiError(409, "CONFLICT", "Evidence changed. Refresh before generating.");
     const prior =
       !row &&
       (await tx.analysis.findFirst({
@@ -40,6 +44,7 @@ export function communication(
       snapshot: job.snapshot,
       intents,
       eligible: eligible && fits,
+      replacement: entry.replacement && eligible,
       recoverable: eligible && !!row,
       checkedAt: new Date()
     };
@@ -53,6 +58,7 @@ export function communication(
           state: output.abstained ? "abstained" : "complete",
           output,
           provenance: {
+            execution: row.id,
             generatedAt: row.completedAt,
             model: row.model,
             provider: row.provider,

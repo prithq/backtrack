@@ -41,15 +41,32 @@ export async function load<T extends Job>(tx: Tx, scope: Scope, jobs: T[], admit
       existing[key as keyof typeof existing] === value);
     const stale = !!existing && (!matches || existing.status === "STALE");
     const recoverable = !!existing && !stale && refused.includes(existing) && !reserved.has(existing.id);
-    const eligible = !existing || recoverable;
+    // Only a discarded, terminal execution can release its active key.
+    // An interrupted call can also be stale. Require positive settlement
+    // evidence and reject retries, extra reservations and unknown outcomes.
+    let replacement = false;
+    if (existing && matches && existing.status === "STALE" && existing.completedAt &&
+        existing.failure === null && existing.finding === null && existing.decision === null &&
+        !existing.embedding.length && existing.attempts === 1) {
+      const ledger = await tx.analysisUsage.findMany({ where: { analysisId: existing.id }, take: 2 });
+      const [usage] = ledger;
+      replacement = ledger.length === 1 && usage.attempt === 1 && usage.outcome === "success" &&
+        usage.recoverAfter === null && usage.organizationId === existing.organizationId &&
+        usage.repositoryId === existing.repositoryId && usage.operation === existing.operation &&
+        usage.provider === existing.provider && usage.model === existing.model &&
+        usage.resolvedModel === existing.resolvedModel && usage.operatingMode === existing.operatingMode &&
+        usage.configurationRevision === existing.configurationRevision &&
+        usage.managedRevision === existing.managedRevision;
+    }
+    const eligible = !existing || recoverable || replacement;
     let row = stale ? undefined : existing;
     if (admit && eligible) {
       if (existing) {
-        // Under the workspace lock, retire only the identity of this refusal.
+        // Under the workspace lock, retire only the identity of this execution.
         // Old deliveries still target its terminal ID. Keep all provenance.
         await tx.analysis.update({
-          where: { ...scope, id: existing.id, dedupeKey: data.dedupeKey, status: "FAILED",
-            failure: existing.failure, attempts: 0, completedAt: existing.completedAt },
+          where: { ...scope, id: existing.id, dedupeKey: data.dedupeKey, status: existing.status,
+            failure: existing.failure, attempts: existing.attempts, completedAt: existing.completedAt },
           data: { dedupeKey: "retired-" + existing.id + "-" + existing.dedupeKey }
         });
       }
@@ -57,7 +74,7 @@ export async function load<T extends Job>(tx: Tx, scope: Scope, jobs: T[], admit
       await tx.outboxEvent.create({ data: { eventType: "analysis.synthetic.requested",
         dedupeKey: "analysis-" + row.id + "-1", payload: { analysisId: row.id, attempt: 1 } } });
     }
-    results.push({ job, row, stale, eligible: !admit && eligible,
+    results.push({ job, row, stale: stale && !row, replacement, eligible: !admit && eligible,
       retryConfiguration: !admit && recoverable && existing?.failure === "configuration" });
   }
   return results;
