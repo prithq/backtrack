@@ -29,3 +29,24 @@ test("reply intents require applicable findings", () => {
   assert.ok(supportedIntents(items[4]).includes("testing"));
   assert.deepEqual(supportedIntents(items[6]), ["acknowledge"]);
 });
+import { infer, replayWriting, writingJob } from "../dist/index.js";
+test("generation binds scope, replies and replay to approved evidence", async () => {
+  const a = project("a");
+  const plan = snapshot("org", [a], { kind: "reply", number: 1, intent: "reproduction" });
+  const job = writingJob(a, plan);
+  const result = await infer(
+    job.provider,
+    {
+      text: job.text,
+      source: job.data.source + "@1",
+      operation: "generate",
+      maxOutput: 512,
+      validateWriting: (v) => replayWriting(plan, v)
+    },
+    1000,
+    4096
+  );
+  assert.match(result.writing.items[0].text, /reproduce/);
+  assert.throws(() => replayWriting(plan, { ...result.writing, count: 42 }));
+  assert.throws(() => replayWriting(snapshot("org", [project("b")], plan.target), result.writing));
+});

@@ -7,3 +7,4 @@ export * from "./semantic.js";
 export * from "./gate.js";
 export * from "./gate-task.js";
 export * from "./communication.js";
+export * from "./writing.js";

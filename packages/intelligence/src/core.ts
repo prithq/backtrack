@@ -59,6 +59,7 @@ export function settleUsage(reservation: number, raw?: Usage) {
 export type Request = {
   operation: Operation;
   task?: DecisionTask;
+  validateWriting?: (value: unknown) => import("./writing.js").Writing;
   text: string;
   source: string;
   maxOutput: number;
@@ -125,6 +126,15 @@ export async function infer(provider: Provider, request: Request, timeoutMs: num
         throw new Failure("dimension_mismatch", usage,
           `Expected ${dimensions} embedding dimensions, received ${vector.data.length}.`, resolvedModel);
       return { usage, resolvedModel, embedding: vector.data };
+    }
+    if (request.validateWriting && provider.name === "fake") {
+      try {
+        const writing = request.validateWriting(value);
+        if (usage.output !== undefined && usage.output > request.maxOutput) throw Error("Output limit");
+        return { usage, resolvedModel, writing };
+      } catch {
+        throw new Failure("invalid", usage, "invalid", resolvedModel);
+      }
     }
     const body = syntheticInterpretation.safeParse(value);
     if (!body.success) throw new Failure("invalid", usage, "invalid", resolvedModel);
