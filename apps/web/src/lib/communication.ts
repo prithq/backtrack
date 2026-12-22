@@ -11,7 +11,7 @@ export const sections: Record<string, string> = {
   review: "Awaiting review",
   waiting: "Waiting for an owner",
   clarify: "Clarification",
-  investigate: "Conflicting reports",
+  investigate: "Conflicting statements",
   related: "Related work",
   acknowledge: "Acknowledgment"
 };

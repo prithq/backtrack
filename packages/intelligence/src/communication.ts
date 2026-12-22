@@ -6,7 +6,7 @@ import type { Assessment, Contribution, Criterion } from "./gate.js";
 import type { Scope } from "./semantic.js";
 
 export const communicationVersion = "maintenance-evidence/v1";
-export const writingTask = "maintenance-writing/v1";
+export const writingTask = "maintenance-writing/v2";
 export const replyIntent = z.enum([
   "information",
   "reproduction",

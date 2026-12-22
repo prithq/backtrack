@@ -166,7 +166,7 @@ export async function evaluateWriting() {
   check(
     "abstention",
     replayWriting(empty, {
-      version: "maintenance-writing/v1",
+      version: "maintenance-writing/v2",
       identity: empty.identity,
       intent: "workspace",
       limitation: "Synthetic snapshot only. Verify before acting.",

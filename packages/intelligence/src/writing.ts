@@ -30,7 +30,7 @@ function capture({ section, evidence: e }: Priority, intent?: ReplyIntent) {
     if (intent === "related")
       return replyCopy.related + "#" + other!.other + " and point out any differences?";
     if (intent === "follow-up" && e.conflict)
-      return "Could you clarify when the issue reproduces and when it doesn’t? That would help reconcile the two reports.";
+      return "Could you clarify when the issue reproduces and when it doesn’t? The description includes conflicting reproduction statements.";
     if (intent === "behavior" && e.missing.includes("outcome"))
       return "Could you describe the outcome you’d like and give an example of how you would use it?";
     if (intent === "acknowledge" && e.kind === "issue")
@@ -114,7 +114,7 @@ export function writingJob(scope: Scope, snapshot: Snapshot) {
     revision: 1,
     operation: "generate" as const,
     provider: "fake" as const,
-    model: "synthetic-writing-v1",
+    model: "synthetic-writing-v2",
     fingerprint: snapshot.identity,
     analyzerVersion: communicationVersion,
     promptVersion: writingTask,
