@@ -386,92 +386,188 @@ describeIntegration("maintenance inbox api", () => {
     });
   });
 
-  const focusUrl=()=>"/api/v1/workspaces/"+organizationId+"/inbox/focus";
-  const readFocus=async(cookie=owner.cookie,repositoryId?:string)=>json<FocusView>(
-    await inbox("/focus"+(repositoryId?"?repositoryId="+repositoryId:""),cookie));
-  const send=async(body:unknown,cookie=owner.cookie)=>{
-    const response=await post(focusUrl(),body,cookie);
-    assert.equal(response.status,200,await response.clone().text());
+  const focusUrl = () => "/api/v1/workspaces/" + organizationId + "/inbox/focus";
+  const readFocus = async (cookie = owner.cookie, repositoryId?: string) =>
+    json<FocusView>(
+      await inbox("/focus" + (repositoryId ? "?repositoryId=" + repositoryId : ""), cookie)
+    );
+  const send = async (body: unknown, cookie = owner.cookie) => {
+    const response = await post(focusUrl(), body, cookie);
+    assert.equal(response.status, 200, await response.clone().text());
     return json<FocusView>(response);
   };
 
-  it("care counts requested reviews only with synchronized evidence and preserves private scope",async()=>{
-    const db=modules.prisma;
-    const initial=await readFocus();
-    assert.equal(initial.requested,0);
-    assert.equal(initial.partial,true);
-    assert.deepEqual(initial.bands,[0,2,3]);
-    assert.equal(initial.oldest?.id,staleIssue.id);
-    assert.equal(initial.selected,5);
-    assert.equal((await readFocus(owner.cookie,outsiderRepository)).outstanding,0);
-    assert.equal((await readFocus(owner.cookie,repositoryB)).outstanding,1);
-    assert.equal((await inbox("/focus",outsider.cookie)).status,403);
-    const pull=await db.pullRequest.findUniqueOrThrow({where:{issueId:pullReview.id}});
-    const actor=await db.gitHubActor.findFirstOrThrow();
-    const request=await db.pullRequestRequestedReviewer.create({data:{pullRequestId:pull.id,actorId:actor.id}});
-    const changed=await readFocus();
-    assert.equal(changed.requested,1);
-    assert.equal(changed.selected,5);
-    assert.equal(changed.outstanding,6);
-    assert.equal(await db.focusSession.count({where:{organizationId}}),0);
-    await db.pullRequestRequestedReviewer.delete({where:{id:request.id}});
+  it("care-eval/v1 separates synchronized evidence from sample intelligence and reports scan bounds", async (t) => {
+    const db = modules.prisma;
+    const { readCare } = await import("../src/inbox/care.js");
+    const { installationId } = await db.repository.findUniqueOrThrow({ where: { id: repositoryA } });
+    const { id: repositoryId } = await createRepository(organizationId, installationId, "evaluation");
+    const now = new Date("2026-12-01T00:00:00Z");
+    const scan = () => readCare(db, organizationId, member.userId, repositoryId, now);
+    const rows = [
+      [8, "Documentation correction", "Change: fix link", 14, true],
+      [9, "Save fails", "Steps: Click Save. Always reproduces. Never reproduces.", 13, false],
+      [1, "Missing steps", "Observed: crash", 29, true],
+      [2, "Complete steps", "Observed: crash\nExpected: OK\nSteps: GET /", 30, true],
+      [3, "Potential duplicate", "See #2", 13, false],
+      [4, "Confirmed relation in sample only", "See #3", 14, true],
+      [5, "Dismissed comparison in sample only", "See #1", 1, false],
+      [6, "New author with incomplete history", "First contribution", 1, false]
+    ] as const;
+    const insert = (number: number, title: string, body: string, age: number) => ({
+      organizationId,
+      repositoryId,
+      githubIssueId: BigInt(80800000 + number),
+      number,
+      title,
+      body,
+      htmlUrl: "https://example.invalid/" + number,
+      remoteCreatedAt: new Date(+now - age * DAY),
+      remoteUpdatedAt: now
+    });
+    try {
+      assert.equal((await scan()).selected.length, 0);
+      await db.issue.createMany({
+        data: rows.map(([n, title, body, age]) => insert(n, title, body, age))
+      });
+      const plan = await scan();
+      for (const [number, , , age, eligible] of rows) {
+        const item = plan.selected.find((i) => i.number === number);
+        assert.equal(!!item, eligible);
+        if (!item) continue;
+        assert.equal(item.ageDays, age);
+        assert.equal(item.organizationId, organizationId);
+        assert.equal(item.repository.id, repositoryId);
+        assert.equal(item.finding, "unassigned");
+        assert.deepEqual(item.reasons, ["unassigned"]);
+        assert.equal(item.syncAt, null);
+        assert.doesNotMatch(
+          JSON.stringify(Object.keys(item)),
+          /author|reputation|relationship|assessment|firstTime/i
+        );
+      }
+      assert.deepEqual(plan.summary.bands, [0, 3, 1]);
+      assert.deepEqual(
+        plan.selected.map((i) => i.number),
+        [2, 1, 4, 8]
+      );
+      const top = plan.selected[0];
+      await db.inboxItemState.create({
+        data: {
+          organizationId,
+          userId: member.userId,
+          repositoryId,
+          issueId: top.id,
+          state: "DISMISSED",
+          dismissedSeverity: "now",
+          dismissedReasonCode: "unassigned"
+        }
+      });
+      assert.equal((await scan()).summary.hidden, 1);
+      await db.issue.createMany({
+        data: Array.from({ length: 493 }, (_, i) => insert(i + 100, "Unassigned", "", 17))
+      });
+      const limited = await scan();
+      assert.equal(limited.summary.truncated, true);
+      assert.equal(limited.summary.partial, true);
+      assert.equal(limited.selected.length, 5);
+      t.diagnostic("8 eligibility cases, 4 scoped observations, 501-row truncation control");
+    } finally {
+      await db.repository.delete({ where: { id: repositoryId } });
+    }
   });
 
-  it("serializes starts and progress, rejects foreign and future transitions and never reopens",async()=>{
-    const db=modules.prisma;
-    const start={action:"start",previous:null};
-    const sessions=await Promise.all([send(start),send(start),send(start)]);
-    const sessionId=sessions[0].session!.id;
-    assert.ok(sessions.every(s=>s.session?.id===sessionId));
-    assert.equal((await readFocus()).session?.current?.evidence?.id,securityIssue.id);
-    assert.equal((await readFocus(member.cookie)).session,null);
-    const review={action:"review",sessionId,position:1};
-    assert.equal((await post(focusUrl(),review,member.cookie)).status,404);
-    assert.equal((await post(focusUrl(),{...review,position:2})).status,409);
-    await Promise.all([send(review),send(review)]);
-    const next=(await send(review)).session!;
-    assert.equal(next.done.reviewed,1);
-    assert.equal(next.remaining,4);
-    assert.equal(next.successes,0);
-    await send({action:"skip",sessionId,position:2});
-    assert.equal(await db.inboxItemState.count({where:{organizationId}}),0);
-    const deferred=await send({action:"defer",sessionId,position:3});
-    assert.equal(deferred.session?.done.deferred,1);
-    assert.equal(await db.inboxItemState.count({where:{organizationId,state:"DEFERRED"}}),1);
-    assert.equal((await readFocus()).hidden,1);
-    await send({action:"review",sessionId,position:4});
-    const completed=(await send({action:"skip",sessionId,position:5})).session!;
-    assert.equal(completed.status,"completed");
-    assert.deepEqual((await send(review)).session,completed);
-    assert.equal((await post(focusUrl(),start)).status,409);
-    assert.equal(await db.analysis.count({where:{organizationId}}),0);
-    assert.equal(await db.maintenanceAction.count({where:{organizationId}}),0);
-    await db.inboxItemState.deleteMany({where:{organizationId}});
+  it("care counts requested reviews only with synchronized evidence and preserves private scope", async () => {
+    const db = modules.prisma;
+    const initial = await readFocus();
+    assert.equal(initial.requested, 0);
+    assert.equal(initial.partial, true);
+    assert.deepEqual(initial.bands, [0, 2, 3]);
+    assert.equal(initial.oldest?.id, staleIssue.id);
+    assert.equal(initial.selected, 5);
+    assert.equal((await readFocus(owner.cookie, outsiderRepository)).outstanding, 0);
+    assert.equal((await readFocus(owner.cookie, repositoryB)).outstanding, 1);
+    assert.equal((await inbox("/focus", outsider.cookie)).status, 403);
+    const pull = await db.pullRequest.findUniqueOrThrow({ where: { issueId: pullReview.id } });
+    const actor = await db.gitHubActor.findFirstOrThrow();
+    const request = await db.pullRequestRequestedReviewer.create({
+      data: { pullRequestId: pull.id, actorId: actor.id }
+    });
+    const changed = await readFocus();
+    assert.equal(changed.requested, 1);
+    assert.equal(changed.oldestReview?.id, pullReview.id);
+    assert.equal(changed.selected, 5);
+    assert.equal(changed.outstanding, 6);
+    assert.equal(await db.focusSession.count({ where: { organizationId } }), 0);
+    await db.pullRequestRequestedReviewer.delete({ where: { id: request.id } });
   });
 
-  it("fences changed evidence, closure and repository loss without replacing a task",async()=>{
-    const db=modules.prisma;
-    const {focus}=await import("../src/inbox/focus.js");
-    const now=new Date();
-    const session=(await send({action:"start",previous:null,repositoryId:repositoryB},member.cookie)).session!;
-    const future=await focus(organizationId,member.userId,undefined,undefined,()=>new Date(now.getTime()+700000));
-    assert.ok(future.session!.elapsed>=690);
-    assert.equal(future.session?.status,"active");
-    const id=session.current!.evidence!.id;
-    const where={id};
-    const original=await db.issue.findUniqueOrThrow({where});
-    const command={sessionId:session.id,position:1};
-    await db.issue.update({where,data:{remoteUpdatedAt:now}});
-    assert.equal((await readFocus(member.cookie)).session?.current?.state,"changed");
-    assert.equal((await post(focusUrl(),{...command,action:"review"},member.cookie)).status,409);
-    await db.issue.update({where,data:{state:"CLOSED"}});
-    assert.equal((await readFocus(member.cookie)).session?.current?.state,"unavailable");
-    await db.issue.update({where,data:{state:"OPEN",remoteUpdatedAt:original.remoteUpdatedAt}});
-    await db.repository.update({where:{id:repositoryB},data:{isActive:false}});
-    assert.equal((await readFocus(member.cookie)).session?.current?.evidence,undefined);
-    const closed=await send({...command,action:"advance"},member.cookie);
-    assert.equal(closed.session?.done.unavailable,1);
-    await db.repository.update({where:{id:repositoryB},data:{isActive:true}});
+  it("serializes starts and progress, rejects foreign and future transitions and never reopens", async () => {
+    const db = modules.prisma;
+    const start = { action: "start", previous: null };
+    const sessions = await Promise.all([send(start), send(start), send(start)]);
+    const sessionId = sessions[0].session!.id;
+    assert.ok(sessions.every((s) => s.session?.id === sessionId));
+    assert.equal((await readFocus()).session?.current?.evidence?.id, securityIssue.id);
+    assert.equal((await readFocus(member.cookie)).session, null);
+    const review = { action: "review", sessionId, position: 1 };
+    assert.equal((await post(focusUrl(), review, member.cookie)).status, 404);
+    assert.equal((await post(focusUrl(), { ...review, position: 2 })).status, 409);
+    await Promise.all([send(review), send(review)]);
+    const next = (await send(review)).session!;
+    assert.equal(next.done.reviewed, 1);
+    assert.equal(next.remaining, 4);
+    assert.equal(next.successes, 0);
+    await send({ action: "skip", sessionId, position: 2 });
+    assert.equal(await db.inboxItemState.count({ where: { organizationId } }), 0);
+    const deferred = await send({ action: "defer", sessionId, position: 3 });
+    assert.equal(deferred.session?.done.deferred, 1);
+    assert.equal(await db.inboxItemState.count({ where: { organizationId, state: "DEFERRED" } }), 1);
+    assert.equal((await readFocus()).hidden, 1);
+    await send({ action: "review", sessionId, position: 4 });
+    const completed = (await send({ action: "skip", sessionId, position: 5 })).session!;
+    assert.equal(completed.status, "completed");
+    assert.deepEqual((await send(review)).session, completed);
+    assert.equal((await post(focusUrl(), start)).status, 409);
+    assert.equal(await db.analysis.count({ where: { organizationId } }), 0);
+    assert.equal(await db.maintenanceAction.count({ where: { organizationId } }), 0);
+    await db.inboxItemState.deleteMany({ where: { organizationId } });
+  });
+
+  it("fences changed evidence, closure and repository loss without replacing a task", async () => {
+    const db = modules.prisma;
+    const { focus } = await import("../src/inbox/focus.js");
+    const now = new Date();
+    const session = (
+      await send({ action: "start", previous: null, repositoryId: repositoryB }, member.cookie)
+    ).session!;
+    const future = await focus(
+      organizationId,
+      member.userId,
+      undefined,
+      undefined,
+      () => new Date(now.getTime() + 700000)
+    );
+    assert.ok(future.session!.elapsed >= 690);
+    assert.equal(future.session?.status, "active");
+    const id = session.current!.evidence!.id;
+    const where = { id };
+    const original = await db.issue.findUniqueOrThrow({ where });
+    const command = { sessionId: session.id, position: 1 };
+    await db.issue.update({ where, data: { remoteUpdatedAt: now } });
+    assert.equal((await readFocus(member.cookie)).session?.current?.state, "changed");
+    assert.equal((await post(focusUrl(), { ...command, action: "review" }, member.cookie)).status, 409);
+    await db.issue.update({ where, data: { state: "CLOSED" } });
+    assert.equal((await readFocus(member.cookie)).session?.current?.state, "unavailable");
+    await db.issue.update({
+      where,
+      data: { state: "OPEN", remoteUpdatedAt: original.remoteUpdatedAt }
+    });
+    await db.repository.update({ where: { id: repositoryB }, data: { isActive: false } });
+    assert.equal((await readFocus(member.cookie)).session?.current?.evidence, undefined);
+    const closed = await send({ ...command, action: "advance" }, member.cookie);
+    assert.equal(closed.session?.done.unavailable, 1);
+    await db.repository.update({ where: { id: repositoryB }, data: { isActive: true } });
   });
 
   it("returns one deterministic, explainable item per open conversation", async () => {
@@ -827,41 +923,69 @@ describeIntegration("maintenance inbox api", () => {
     assert.ok(summary.actionsCompleted >= 2);
     assert.equal(summary.actionsPending, 1);
   });
-  it("shows uncertain actions and counts only personally confirmed successes during the session",async()=>{
-   const db=modules.prisma;
-   const plan=await readFocus(member.cookie);
-   const active=(await send({action:"start",repositoryId:repositoryA,previous:plan.previous},member.cookie)).session!;
-   const item=active.current!.evidence!;
-   const action=await db.maintenanceAction.create({data:{
-      organizationId,repositoryId:repositoryA,actorUserId:member.userId,action:"ISSUE_CLOSE",targetType:"ISSUE",
-      targetIssueId:item.id,targetNumber:item.number,targetTitle:item.title,targetHtmlUrl:securityIssue.htmlUrl,
-      targetStateAtRequest:"open",requestPayload:{},idempotencyKey:uniqueId("focus")
-   }});
-   const status=async()=> (await readFocus(member.cookie)).session!.current!.action;
-   assert.equal(await status(),"pending");
-   const where={id:action.id};
-   await db.maintenanceAction.update({where,data:{status:"FAILED",errorCode:"GITHUB_OUTCOME_UNKNOWN"}});
-   assert.equal(await status(),"uncertain");
-   await db.maintenanceAction.update({where,data:{errorCode:"PERMISSION_DENIED"}});
-   assert.equal(await status(),"failed");
-   await db.maintenanceAction.update({where,data:{status:"SUCCEEDED",errorCode:null,completedAt:new Date()}});
-   assert.equal(await status(),"succeeded");
-   const finished=await send({sessionId:active.id,position:1,action:"finish"},member.cookie);
-   assert.equal(finished.session?.status,"finished");
-   assert.equal(finished.session?.successes,1);
-   assert.equal(finished.session?.done.reviewed,0);
+  it("shows uncertain actions and counts only personally confirmed successes during the session", async () => {
+    const db = modules.prisma;
+    const plan = await readFocus(member.cookie);
+    const active = (
+      await send({ action: "start", repositoryId: repositoryA, previous: plan.previous }, member.cookie)
+    ).session!;
+    const item = active.current!.evidence!;
+    const action = await db.maintenanceAction.create({
+      data: {
+        organizationId,
+        repositoryId: repositoryA,
+        actorUserId: member.userId,
+        action: "ISSUE_CLOSE",
+        targetType: "ISSUE",
+        targetIssueId: item.id,
+        targetNumber: item.number,
+        targetTitle: item.title,
+        targetHtmlUrl: securityIssue.htmlUrl,
+        targetStateAtRequest: "open",
+        requestPayload: {},
+        idempotencyKey: uniqueId("focus")
+      }
+    });
+    const status = async () => (await readFocus(member.cookie)).session!.current!.action;
+    assert.equal(await status(), "pending");
+    const where = { id: action.id };
+    await db.maintenanceAction.update({
+      where,
+      data: { status: "FAILED", errorCode: "GITHUB_OUTCOME_UNKNOWN" }
+    });
+    assert.equal(await status(), "uncertain");
+    await db.maintenanceAction.update({ where, data: { errorCode: "PERMISSION_DENIED" } });
+    assert.equal(await status(), "failed");
+    await db.maintenanceAction.update({
+      where,
+      data: { status: "SUCCEEDED", errorCode: null, completedAt: new Date() }
+    });
+    assert.equal(await status(), "succeeded");
+    const finished = await send({ sessionId: active.id, position: 1, action: "finish" }, member.cookie);
+    assert.equal(finished.session?.status, "finished");
+    assert.equal(finished.session?.successes, 1);
+    assert.equal(finished.session?.done.reviewed, 0);
   });
 
-  it("keeps history without disclosing removed repositories and permits abandonment",async()=>{
-    const db=modules.prisma;
-    const active=(await send({action:"start",previous:(await readFocus(member.cookie)).previous,repositoryId:repositoryB},member.cookie)).session!;
+  it("keeps history without disclosing removed repositories and permits abandonment", async () => {
+    const db = modules.prisma;
+    const active = (
+      await send(
+        {
+          action: "start",
+          previous: (await readFocus(member.cookie)).previous,
+          repositoryId: repositoryB
+        },
+        member.cookie
+      )
+    ).session!;
     assert.ok(active.current?.evidence);
-    await db.repository.delete({where:{id:repositoryB}});
-    const view=await readFocus(member.cookie);
-    assert.deepEqual(view.session?.current,{position:1,state:"unavailable"});
-    const result=await send({sessionId:active.id,position:1,action:"abandon"},member.cookie);
-    assert.equal(result.session?.status,"abandoned");
-    assert.equal(result.session?.remaining,1);
-    assert.equal(await db.focusSession.count({where:{organizationId,userId:member.userId}}),3);
+    await db.repository.delete({ where: { id: repositoryB } });
+    const view = await readFocus(member.cookie);
+    assert.deepEqual(view.session?.current, { position: 1, state: "unavailable" });
+    const result = await send({ sessionId: active.id, position: 1, action: "abandon" }, member.cookie);
+    assert.equal(result.session?.status, "abandoned");
+    assert.equal(result.session?.remaining, 1);
+    assert.equal(await db.focusSession.count({ where: { organizationId, userId: member.userId } }), 3);
   });
 });
