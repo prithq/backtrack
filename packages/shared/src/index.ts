@@ -52,3 +52,4 @@ export {
   type NotificationType
 } from "./notifications.js";
 export * from "./ai.js";
+export type * from "./focus.js";
