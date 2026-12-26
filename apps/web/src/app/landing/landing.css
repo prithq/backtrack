@@ -123,3 +123,188 @@
       0 2px 6px #102a481c;
   }
 }
+.landing {
+  & nav,
+  & #links,
+  & .intro div,
+  & .inbox div,
+  & .inbox p {
+    display: flex;
+    align-items: center;
+  }
+  & nav {
+    height: 90px;
+    gap: 24px;
+    position: relative;
+    z-index: 3;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  & nav button {
+    display: none;
+  }
+  & #links {
+    flex: 1;
+    gap: clamp(18px, 2.6vw, 42px);
+  }
+  & #links a:first-child,
+  & #links a:last-child {
+    margin-left: auto;
+  }
+  & #links a:hover,
+  & footer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+  & .intro {
+    margin: clamp(48px, 5vw, 80px) auto 46px;
+  }
+  & h1 {
+    font-size: clamp(33px, 7vw, 86px);
+    line-height: 1.01;
+  }
+  & .intro p {
+    max-width: 470px;
+    margin: 20px auto 24px;
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  & .intro div {
+    justify-content: center;
+    gap: 10px;
+  }
+  & .sky {
+    min-height: clamp(416px, 39vw, 500px);
+    padding: 48px 12px;
+  }
+  & .inbox {
+    width: min(100%, 540px);
+    padding: 0 22px;
+    font-size: 15px;
+    font-weight: 550;
+    outline: 6px solid #ffffff50;
+  }
+  & .inbox div,
+  & .inbox p {
+    gap: 10px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  & .inbox div:first-child {
+    font-size: 18px;
+    padding: 17px 0;
+  }
+  & .inbox small {
+    color: #656565;
+    font-weight: 400;
+    margin-left: 4px;
+  }
+  & .inbox div:first-child small,
+  & .inbox em {
+    margin-left: auto;
+  }
+  & .inbox em {
+    font-style: normal;
+    font-size: 12px;
+    background: var(--soft);
+    padding: 3px 7px;
+    border-radius: 5px;
+  }
+  & .inbox div:nth-child(2) em {
+    background: #eaf3ff;
+    color: #215699;
+  }
+  & .inbox div:nth-child(4) em {
+    background: #fff3df;
+    color: #87551a;
+  }
+  & .inbox p {
+    font-size: 13px;
+    border: 0;
+    font-weight: 450;
+  }
+  @media (max-width: 860px) {
+    & nav {
+      height: 72px;
+      gap: 10px;
+    }
+    & nav .brand {
+      margin-right: auto;
+      width: 120px;
+    }
+    & nav button {
+      display: grid;
+      place-items: center;
+      order: 3;
+      width: 38px;
+      height: 40px;
+    }
+    & #links {
+      display: none;
+      position: absolute;
+      top: 100%;
+      width: 100%;
+      background: white;
+      padding: 12px;
+      border-radius: 12px;
+      box-shadow: var(--shadow-overlay);
+    }
+    & #links[data-open="true"] {
+      display: grid;
+      gap: 0;
+    }
+    & #links a {
+      margin: 0 !important;
+      padding: 12px;
+    }
+    & nav .start {
+      padding: 7px 13px;
+      font-size: 14px;
+    }
+  }
+  @media (max-width: 600px) {
+    & h1 {
+      font-size: 9.8vw;
+    }
+    & .intro p {
+      font-size: 16px;
+    }
+    & .intro div {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    & .intro :is(.secondary, .start) {
+      font-size: 14px;
+      padding: 10px 12px;
+    }
+    & .inbox {
+      padding: 0 10px;
+      font-size: 13px;
+    }
+    & .inbox div {
+      gap: 6px;
+    }
+    & .inbox small {
+      display: block;
+      font-size: 11px;
+      margin: 0;
+    }
+    & .inbox em {
+      max-width: 38%;
+      font-size: 11px;
+      text-align: center;
+    }
+    & .inbox div:first-child {
+      font-size: 15px;
+    }
+    & .inbox p {
+      font-size: 12px;
+    }
+    & .sky {
+      padding-block: 70px;
+    }
+    & .sky .scene {
+      object-position: 85% center;
+    }
+  }
+}

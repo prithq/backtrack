@@ -1,0 +1,72 @@
+import { Icon, type IconName } from "@/components/icons";
+import { Art, Start } from "./elements";
+import { Navigation } from "./menu";
+import { sans, mono } from "./fonts";
+import path from "./path.webp";
+import "./landing.css";
+
+const items: [IconName, string, string, string][] = [
+  ["pulls", "Fix cache invalidation", "core #248", "Awaiting review"],
+  ["issues", "Export fails on retry", "cli #132", "Possible duplicate"],
+  ["alert", "Update config parser", "core #224", "Changes requested"],
+  ["autopilot", "Crash on startup", "cli #86", "Suggest needs-info"],
+];
+function Hero() {
+  return (
+    <>
+      <header className="intro">
+        <span className="tag">Built for open source</span>
+        <h1>
+          Less maintenance.
+          <br />
+          More maintaining.
+        </h1>
+        <p>
+          A calmer way to manage open-source projects. Less noise, clearer
+          priorities, and automation you control.
+        </p>
+        <div>
+          <Start>Connect GitHub</Start>
+          <a className="secondary" href="#product">
+            Explore Backtrack
+          </a>
+        </div>
+      </header>
+      <div className="art sky">
+        <Art src={path} hero />
+        <div className="sheet inbox">
+          <div>
+            <Icon name="inbox" />
+            Maintenance inbox <small>Sample project</small>
+          </div>
+          {items.map(([icon, name, id, signal]) => (
+            <div key={id}>
+              <Icon name={icon} />
+              <span>
+                {name} <small>{id}</small>
+              </span>
+              <em>{signal}</em>
+            </div>
+          ))}
+          <p>
+            <Icon name="clock" size={15} /> #248 has waited 4 days for a first
+            review.
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
+export function Landing() {
+  return (
+    <div id="top" className={`landing ${sans.className} ${mono.variable}`}>
+      <a className="sr-only focus:not-sr-only" href="#main">
+        Skip to content
+      </a>
+      <Navigation />
+      <main id="main">
+        <Hero />
+      </main>
+    </div>
+  );
+}
