@@ -1,0 +1,61 @@
+import panels from "./panels.webp";
+import Image, { type StaticImageData } from "next/image";
+import { Wordmark } from "@/components/shell/wordmark";
+
+export function Brand() {
+  return <Wordmark href="#top" />;
+}
+
+export function Start({ children = "Get started" }: { children?: string }) {
+  return (
+    <a href="/sign-in" className="start">
+      {children}
+      <span aria-hidden>↗</span>
+    </a>
+  );
+}
+export function Title({
+  label,
+  lead,
+  end,
+}: {
+  label: string;
+  lead: string;
+  end: string;
+}) {
+  return (
+    <header>
+      <span className="tag">{label}</span>
+      <h2>
+        {lead}
+        <br />
+        <strong>{end}</strong>
+      </h2>
+    </header>
+  );
+}
+export function Art({
+  src,
+  hero = false,
+}: {
+  src: StaticImageData;
+  hero?: boolean;
+}) {
+  return (
+    <Image
+      alt=""
+      className="scene"
+      src={src}
+      fill
+      sizes="100vw"
+      preload={hero}
+    />
+  );
+}
+export function Panel({ index }: { index: number }) {
+  return (
+    <div className="panel" data-index={index}>
+      <Image alt="" src={panels} fill sizes="(max-width:760px) 300vw, 1300px" />
+    </div>
+  );
+}

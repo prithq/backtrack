@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { body } from "@/lib/fonts";
+import { body, mono } from "@/lib/fonts";
 
 import "./globals.css";
 
@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={body.variable}
+      className={`${body.variable} ${mono.variable}`}
     >
       <body>{children}</body>
     </html>
