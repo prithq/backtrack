@@ -1,0 +1,125 @@
+.landing {
+  background: #fafaf8;
+  color: var(--color-ink);
+  padding: 0 max(5%, (100% - 1160px)/2);
+  --line: #e8e8e5;
+  --soft: #f1f1ef;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+  & p {
+    color: var(--color-ink-muted);
+  }
+  & code,
+  & pre,
+  & small {
+    font: 400 12px/1.6 var(--plex);
+    letter-spacing: 0;
+  }
+  & section {
+    margin-top: clamp(84px, 10vw, 148px);
+    scroll-margin-top: 40px;
+  }
+  & header {
+    text-align: center;
+    margin-bottom: clamp(32px, 4vw, 58px);
+  }
+  & h1,
+  & h2 {
+    font-weight: 530;
+    letter-spacing: -0.062em;
+    line-height: 1.08;
+    margin-top: 18px;
+  }
+  & h2 {
+    font-size: clamp(30px, 3.85vw, 54px);
+    color: #777773;
+  }
+  & strong {
+    font-weight: inherit;
+    color: var(--color-ink);
+  }
+  & h3 {
+    font-weight: 580;
+    font-size: 23px;
+    letter-spacing: -0.04em;
+    line-height: 1.15;
+  }
+  & .brand {
+    display: block;
+    width: 148px;
+    aspect-ratio: 5.53;
+    overflow: hidden;
+    mix-blend-mode: multiply;
+  }
+  & .brand img {
+    width: 161%;
+    max-width: none;
+    transform: translate(-19%, -33%);
+  }
+  & .tag,
+  & .start,
+  & .secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 9px;
+    padding: 10px 17px;
+    font-weight: 550;
+    font-size: 15px;
+    transition:
+      transform 0.22s,
+      box-shadow 0.22s;
+  }
+  & .tag,
+  & .start {
+    background: #151515;
+    color: white;
+  }
+  & .tag {
+    font-size: 13px;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 6px;
+  }
+  & .tag:before {
+    content: "✳";
+    font: 17px Arial;
+  }
+  & .start span {
+    background: #3979c6;
+    line-height: 24px;
+    width: 24px;
+    text-align: center;
+    border-radius: 5px;
+    font-size: 18px;
+    margin-right: -7px;
+  }
+  & .secondary {
+    background: white;
+    border: 1px solid #dededb;
+  }
+  & :is(.start, .secondary):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 9px #0002;
+  }
+  & .art {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    background: #3979c6;
+  }
+  & .scene {
+    object-fit: cover;
+    z-index: -1;
+  }
+  & .sheet {
+    background: white;
+    border-radius: 12px;
+    box-shadow:
+      0 16px 45px #0b254637,
+      0 2px 6px #102a481c;
+  }
+}

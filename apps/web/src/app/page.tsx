@@ -22,7 +22,7 @@ export default async function HomePage() {
 
   const preferred =
     workspaces.find(
-      (workspace) => workspace.id === session.session.activeOrganizationId
+      (workspace) => workspace.id === session.session.activeOrganizationId,
     ) ?? workspaces[0];
 
   redirect(`/${preferred.slug}`);
