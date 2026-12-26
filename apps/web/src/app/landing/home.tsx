@@ -1,3 +1,4 @@
+import { Workflow, Intelligence } from "./demos";
 import { Title, Panel } from "./elements";
 import { Icon, type IconName } from "@/components/icons";
 import { Art, Start } from "./elements";
@@ -68,6 +69,8 @@ export function Landing() {
       <main id="main">
         <Hero />
         <Capabilities />
+        <Workflow />
+        <Intelligence />
       </main>
     </div>
   );
