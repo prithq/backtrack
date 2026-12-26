@@ -155,14 +155,14 @@ export function SidebarContents({
                       aria-current={active ? "page" : undefined}
                       className={`relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors duration-150 ${
                         active
-                          ? "bg-paper-inset font-medium text-ink"
+                          ? "bg-ink font-medium text-paper"
                           : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
                       }`}
                     >
                       <Icon
                         name={item.icon}
                         size={19}
-                        className={active ? "text-blue" : "text-ink-muted"}
+                        className={active ? "text-paper" : "text-ink-muted"}
                       />
                       {item.label}
                     </Link>
@@ -198,14 +198,14 @@ export function SidebarContents({
             aria-current={isActivePath(pathname, settingsHref) ? "page" : undefined}
             className={`flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors ${
               isActivePath(pathname, settingsHref)
-                ? "bg-paper-inset font-medium text-ink"
+                ? "bg-ink font-medium text-paper"
                 : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
             }`}
           >
             <Icon
               name="settings"
               size={19}
-              className={isActivePath(pathname, settingsHref) ? "text-blue" : "text-ink-muted"}
+              className={isActivePath(pathname, settingsHref) ? "text-paper" : "text-ink-muted"}
             />
             Settings
           </Link>

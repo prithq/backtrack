@@ -26,7 +26,7 @@ export function Topbar({
         <MobileNav user={user} workspaces={workspaces} />
 
         <div className="lg:hidden">
-          <Wordmark href={slug ? route.workspace(slug) : "/"} />
+          <Wordmark className="w-[112px] sm:w-[138px]" href={slug ? route.workspace(slug) : "/"} />
         </div>
 
         <div className="hidden min-w-0 items-center gap-2 text-xs lg:flex">

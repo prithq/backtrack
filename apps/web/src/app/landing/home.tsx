@@ -5,7 +5,6 @@ import { Title, Panel } from "./elements";
 import { Icon, type IconName } from "@/components/icons";
 import { Art, Start } from "./elements";
 import { Navigation } from "./menu";
-import { sans, mono } from "./fonts";
 import path from "./path.webp";
 import "./landing.css";
 
@@ -63,7 +62,7 @@ function Hero() {
 }
 export function Landing() {
   return (
-    <div id="top" className={`landing ${sans.className} ${mono.variable}`}>
+    <div id="top" className="landing">
       <a className="sr-only focus:not-sr-only" href="#main">
         Skip to content
       </a>

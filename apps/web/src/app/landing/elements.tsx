@@ -1,14 +1,11 @@
 import panels from "./panels.webp";
 import Image, { type StaticImageData } from "next/image";
-import logo from "./wordmark.png";
+import { Wordmark } from "@/components/shell/wordmark";
 
 export function Brand() {
-  return (
-    <a href="#top" className="brand" aria-label="Backtrack home">
-      <Image src={logo} alt="Backtrack" width={260} priority />
-    </a>
-  );
+  return <Wordmark href="#top" />;
 }
+
 export function Start({ children = "Get started" }: { children?: string }) {
   return (
     <a href="/sign-in" className="start">

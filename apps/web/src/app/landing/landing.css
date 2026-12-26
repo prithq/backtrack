@@ -1,9 +1,10 @@
 .landing {
-  background: #fafaf8;
+  background: var(--color-paper-sunk);
   color: var(--color-ink);
-  padding: 0 max(5%, (100% - 1160px)/2);
-  --line: #e8e8e5;
-  --soft: #f1f1ef;
+  --gutter: max(5vw, (100vw - 1160px)/2);
+  padding-inline: var(--gutter);
+  --line: var(--color-rule);
+  --soft: var(--color-paper-inset);
   font-size: 16px;
   letter-spacing: -0.015em;
   & p {
@@ -15,9 +16,13 @@
     font: 400 12px/1.6 var(--plex);
     letter-spacing: 0;
   }
+  & main,
+  & :focus-visible {
+    scroll-margin-top: 100px;
+  }
   & section {
     margin-top: clamp(84px, 10vw, 148px);
-    scroll-margin-top: 40px;
+    scroll-margin-top: 108px;
   }
   & header {
     text-align: center;
@@ -43,18 +48,6 @@
     font-size: 23px;
     letter-spacing: -0.04em;
     line-height: 1.15;
-  }
-  & .brand {
-    display: block;
-    width: 148px;
-    aspect-ratio: 5.53;
-    overflow: hidden;
-    mix-blend-mode: multiply;
-  }
-  & .brand img {
-    width: 161%;
-    max-width: none;
-    transform: translate(-19%, -33%);
   }
   & .tag,
   & .start,
@@ -133,10 +126,15 @@
     align-items: center;
   }
   & nav {
-    height: 90px;
+    height: 80px;
     gap: 24px;
-    position: relative;
-    z-index: 3;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--color-paper-sunk);
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    border-bottom: 1px solid var(--line);
     font-size: 15px;
     font-weight: 500;
   }
@@ -243,7 +241,9 @@
       display: none;
       position: absolute;
       top: 100%;
-      width: 100%;
+      inset-inline: var(--gutter);
+      max-height: calc(100dvh - 84px);
+      overflow-y: auto;
       background: white;
       padding: 12px;
       border-radius: 12px;

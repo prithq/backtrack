@@ -4,9 +4,9 @@
   /* Surfaces */
   --color-paper: #ffffff;
   --color-paper-raised: #ffffff;
-  --color-paper-sunk: #fafafa;
-  --color-paper-inset: #f1f1f1;
-  --color-rule: #e5e5e5;
+  --color-paper-sunk: #fafaf8;
+  --color-paper-inset: #f1f1ef;
+  --color-rule: #e8e8e5;
   --color-rule-soft: #eaeaea;
   --color-rule-strong: #c2c2c2;
 
@@ -18,9 +18,9 @@
   --color-ink-invert: #ffffff;
 
   /* Legacy aliases used by the shell. Shared with the mobile drawer. */
-  --color-spine: #fafafa;
+  --color-spine: #fafaf8;
   --color-spine-raised: #ffffff;
-  --color-spine-rule: #e5e5e5;
+  --color-spine-rule: #e8e8e5;
 
   /* Functional colour. `blue` is the historical token for the single accent. */
   --color-blue: #171717;
@@ -44,8 +44,8 @@
   --color-purple-soft: #f3eefa;
   --color-purple-strong: #8a6cae;
 
-  --font-sans: var(--font-geist), Arial, sans-serif;
-  --font-mono: var(--font-sans);
+  --font-sans: var(--instrument), Arial, sans-serif;
+  --font-mono: var(--plex), monospace;
   --font-display: var(--font-sans);
 
   --text-2xs: 0.875rem;
@@ -63,7 +63,7 @@
   --radius-xs: 4px;
   --radius-sm: 8px;
   --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
 
   /* One elevation token, used only for popovers and dialogs. */
@@ -131,6 +131,19 @@
 }
 
 @layer components {
+  .brand {
+    display: block;
+    width: 148px;
+    aspect-ratio: 5.53;
+    overflow: hidden;
+    mix-blend-mode: multiply;
+  }
+  .brand img {
+    width: 161%;
+    max-width: none;
+    transform: translate(-19%, -33%);
+  }
+
   .tabular {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;

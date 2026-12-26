@@ -5,13 +5,13 @@ type Variant = "primary" | "accent" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const base =
-  "inline-flex max-w-full text-center select-none items-center justify-center gap-1.5 rounded-sm border font-medium transition-[background-color,border-color,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex max-w-full text-center select-none items-center justify-center gap-1.5 rounded-sm border font-[550] transition-[background-color,border-color,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
   primary:
-    "border-blue bg-blue text-paper hover:border-blue-deep hover:bg-blue-deep",
+    "border-blue bg-blue text-paper hover:border-blue-deep hover:bg-blue-deep hover:shadow-sm",
   accent:
-    "border-blue bg-blue text-paper hover:border-blue-deep hover:bg-blue-deep",
+    "border-blue bg-blue text-paper hover:border-blue-deep hover:bg-blue-deep hover:shadow-sm",
   secondary:
     "border-rule bg-paper text-ink hover:border-rule-strong hover:bg-paper-sunk",
   ghost: "border-transparent text-ink-soft hover:bg-paper-sunk hover:text-ink",
