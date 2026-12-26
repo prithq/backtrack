@@ -1,3 +1,4 @@
+import panels from "./panels.webp";
 import Image, { type StaticImageData } from "next/image";
 import logo from "./wordmark.png";
 
@@ -49,12 +50,11 @@ export function Art({
       className="scene"
       src={src}
       fill
-      sizes={hero ? "100vw" : "(max-width: 760px) 100vw, 55vw"}
+      sizes="100vw"
       preload={hero}
     />
   );
 }
-import panels from "./panels.webp";
 export function Panel({ index }: { index: number }) {
   return (
     <div className="panel" data-index={index}>

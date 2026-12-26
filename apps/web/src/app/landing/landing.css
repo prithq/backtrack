@@ -743,3 +743,182 @@
     }
   }
 }
+
+.landing {
+  & .features article {
+    grid-template-rows: 1fr minmax(150px, auto);
+  }
+  & .sky .scene {
+    transform: scale(1.035);
+  }
+  & .sky:before,
+  & .sky:after {
+    content: "";
+    position: absolute;
+    left: 9%;
+    top: 43%;
+    width: 10px;
+    height: 10px;
+    background: #fff9e8;
+    box-shadow:
+      32px -52px #fffffa,
+      56px -24px #b2d3ff,
+      -28px 38px #fff9e8;
+    rotate: 32deg;
+    z-index: -1;
+  }
+  & .sky:after {
+    top: 24%;
+    left: 23%;
+    scale: 0.45;
+  }
+  & .code span {
+    transition: background 0.35s;
+  }
+  & .steps button:hover,
+  & .scale button:hover {
+    box-shadow: inset 0 0 0 1px #aaa;
+  }
+  @media (max-width: 600px) {
+    & .sky .scene,
+    & .final .scene {
+      object-position: right;
+    }
+    & .sky {
+      padding-block: 90px;
+    }
+    & .steps button {
+      min-height: 64px;
+    }
+    & .steps p {
+      font-size: 15px;
+    }
+    & .code {
+      padding: 16px 10px;
+    }
+    & .code pre {
+      font-size: clamp(11px, 3.35vw, 13px);
+    }
+  }
+  @media (max-width: 370px) {
+    & nav {
+      gap: 5px;
+    }
+    & nav .brand {
+      width: 104px;
+    }
+    & nav .start {
+      white-space: nowrap;
+      gap: 5px;
+      font-size: 13px;
+    }
+    & .intro div {
+      display: grid;
+    }
+    & .intro div a {
+      justify-content: center;
+    }
+    & .inbox div:first-child small {
+      font-size: 10px;
+      width: 55px;
+      line-height: 1.25;
+    }
+    & .inbox div:first-child {
+      font-size: 14px;
+    }
+    & .inbox em {
+      font-size: 11px;
+      padding: 3px;
+    }
+    & .policy .sheet {
+      padding: 15px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & .sky:before,
+    & .sky:after {
+      animation: bt-drift 4s ease-in-out both;
+    }
+    & .inbox {
+      animation: bt-float 4s ease-out;
+    }
+    & .example .sheet,
+    & .report [aria-live] > div,
+    & .trust [aria-live] p,
+    & .policy [aria-live] p,
+    & #links[data-open="true"] {
+      animation: bt-enter 0.35s ease-out;
+    }
+    @supports (animation-timeline: view()) {
+      & section > header {
+        animation: bt-enter linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 75%;
+      }
+      & .sky .scene {
+        animation: bt-pan linear both;
+        animation-timeline: view();
+        animation-range: entry 0% exit 100%;
+      }
+    }
+    @supports (interpolate-size: allow-keywords) {
+      & details {
+        interpolate-size: allow-keywords;
+      }
+      & details::details-content {
+        height: 0;
+        overflow: hidden;
+        transition:
+          height 0.28s,
+          content-visibility 0.28s allow-discrete;
+      }
+      & details[open]::details-content {
+        height: auto;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & *,
+    & *::before,
+    & *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+@keyframes bt-enter {
+  from {
+    opacity: 0.25;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bt-drift {
+  from {
+    translate: -32px 24px;
+    rotate: -15deg;
+  }
+  to {
+    translate: 0;
+    rotate: 32deg;
+  }
+}
+@keyframes bt-float {
+  0% {
+    transform: translateY(8px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes bt-pan {
+  from {
+    transform: scale(1.06) translateY(-2%);
+  }
+  to {
+    transform: scale(1.06) translateY(2%);
+  }
+}
