@@ -54,3 +54,11 @@ export function Art({
     />
   );
 }
+import panels from "./panels.webp";
+export function Panel({ index }: { index: number }) {
+  return (
+    <div className="panel" data-index={index}>
+      <Image alt="" src={panels} fill sizes="(max-width:760px) 300vw, 1300px" />
+    </div>
+  );
+}

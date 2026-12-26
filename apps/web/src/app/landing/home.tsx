@@ -1,3 +1,4 @@
+import { Title, Panel } from "./elements";
 import { Icon, type IconName } from "@/components/icons";
 import { Art, Start } from "./elements";
 import { Navigation } from "./menu";
@@ -66,7 +67,58 @@ export function Landing() {
       <Navigation />
       <main id="main">
         <Hero />
+        <Capabilities />
       </main>
     </div>
+  );
+}
+
+const features = [
+  [
+    "Cut through the noise",
+    "Bring issues, pull requests and review requests from your projects into one maintenance inbox.",
+    "Today",
+    "2 reviews · 3 issues",
+  ],
+  [
+    "Understand what matters",
+    "See who’s waiting, what changed and which events explain why an item needs attention.",
+    "Review pending",
+    "4 days without a review",
+  ],
+  [
+    "Automate with confidence",
+    "Define rules and preview their effects in Shadow Mode. Automated actions are planned.",
+    "Shadow Mode",
+    "1 suggestion · 0 changes",
+  ],
+];
+function Capabilities() {
+  return (
+    <section id="product">
+      <Title
+        label="Capabilities"
+        lead="Open source is complicated."
+        end="Maintaining it shouldn’t be."
+      />
+      <div className="features">
+        {features.map(([name, copy, label, value], i) => (
+          <article className="art" key={name}>
+            <Panel index={i} />
+            <div className="sheet specimen">
+              <Icon
+                name={i === 0 ? "inbox" : i === 1 ? "clock" : "autopilot"}
+              />
+              {label}
+              <small>{value}</small>
+            </div>
+            <div>
+              <h3>{name}</h3>
+              <p>{copy}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
