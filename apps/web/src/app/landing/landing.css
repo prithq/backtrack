@@ -626,3 +626,120 @@
     }
   }
 }
+.landing {
+  & #source,
+  & .final {
+    text-align: center;
+  }
+  & #source header {
+    margin-bottom: 22px;
+  }
+  & #source p {
+    max-width: 530px;
+    margin: auto;
+    font-size: 18px;
+  }
+  & #source > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+  }
+  & #source a:not(.start) {
+    text-decoration: underline;
+    text-decoration-color: #aaa;
+    text-underline-offset: 5px;
+  }
+  & #faq {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+  & details {
+    border-bottom: 1px solid #dededb;
+  }
+  & summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 22px 0;
+    font-size: 18px;
+    font-weight: 550;
+    list-style: none;
+  }
+  & summary::-webkit-details-marker {
+    display: none;
+  }
+  & summary:after {
+    content: "+";
+    font: 22px Arial;
+  }
+  & details[open] summary:after {
+    content: "−";
+  }
+  & details p {
+    max-width: 640px;
+    padding-bottom: 24px;
+  }
+  & .final {
+    padding: 64px 18px;
+  }
+  & .final .sheet {
+    width: min(550px, 100%);
+    padding: 44px 20px;
+  }
+  & .final .brand {
+    margin: auto;
+    width: 120px;
+  }
+  & .final h2 {
+    color: inherit;
+    font-size: clamp(30px, 4vw, 48px);
+    margin: 24px auto 16px;
+  }
+  & .final p {
+    margin-bottom: 24px;
+  }
+  & footer {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 64px 9%;
+    margin-top: 80px;
+    padding: 64px 0 34px;
+    border-top: 1px solid var(--line);
+    font-size: 15px;
+  }
+  & footer div {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+  }
+  & footer p {
+    max-width: 220px;
+    margin-top: 10px;
+  }
+  & footer aside {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: #616161;
+    font-size: 14px;
+  }
+  @media (max-width: 650px) {
+    & footer {
+      grid-template-columns: 1fr 1fr;
+      gap: 36px 12px;
+    }
+    & footer div:first-child {
+      grid-column: 1/-1;
+    }
+    & #source > div {
+      gap: 16px;
+      font-size: 14px;
+    }
+  }
+}

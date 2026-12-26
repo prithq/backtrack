@@ -1,3 +1,4 @@
+import { Closing, Footer } from "./closing";
 import { Policy, Trust } from "./policy";
 import { Workflow, Intelligence } from "./demos";
 import { Title, Panel } from "./elements";
@@ -74,7 +75,9 @@ export function Landing() {
         <Intelligence />
         <Policy />
         <Trust />
+        <Closing />
       </main>
+      <Footer />
     </div>
   );
 }
