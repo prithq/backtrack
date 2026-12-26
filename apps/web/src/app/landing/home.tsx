@@ -1,3 +1,4 @@
+import { Policy, Trust } from "./policy";
 import { Workflow, Intelligence } from "./demos";
 import { Title, Panel } from "./elements";
 import { Icon, type IconName } from "@/components/icons";
@@ -71,6 +72,8 @@ export function Landing() {
         <Capabilities />
         <Workflow />
         <Intelligence />
+        <Policy />
+        <Trust />
       </main>
     </div>
   );

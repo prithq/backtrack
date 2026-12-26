@@ -508,3 +508,121 @@
     }
   }
 }
+.landing {
+  & .policy {
+    max-width: 1020px;
+    margin: auto;
+  }
+  & .code {
+    background: #141820;
+    color: #eaf2ff;
+    border-radius: 16px;
+    padding: 28px;
+  }
+  & .code code {
+    color: #b5ccee;
+  }
+  & .code pre {
+    margin-top: 22px;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  & [data-match="true"] {
+    color: #b0d7ff;
+    background: #25416a;
+  }
+  & .policy .art {
+    padding: 32px 16px;
+  }
+  & .policy .sheet {
+    padding: 26px;
+    width: min(100%, 330px);
+  }
+  & .policy h3 {
+    margin: 14px 0;
+  }
+  & .policy button {
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+    background: var(--soft);
+  }
+  & .policy button:before {
+    content: "○";
+    margin-right: 6px;
+  }
+  & .policy button[aria-pressed="true"] {
+    background: #1e4879;
+  }
+  & .policy button[aria-pressed="true"]:before {
+    content: "✓";
+  }
+  & .policy p {
+    min-height: 4.5em;
+    margin: 20px 0;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+  & .trust {
+    text-align: center;
+    max-width: 860px;
+    margin-inline: auto;
+  }
+  & .scale {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  & .scale button {
+    padding: 14px 8px;
+    border-radius: 10px;
+    font-weight: 550;
+  }
+  & .scale small {
+    display: block;
+    margin-top: 4px;
+  }
+  & .scale span {
+    display: flex;
+    height: 92px;
+    align-items: end;
+    gap: 4px;
+    margin-bottom: 16px;
+  }
+  & .scale i {
+    flex: 1;
+    background: #dcdcd9;
+    transition: background 0.35s;
+  }
+  & .scale [data-lit="true"] {
+    background: #3979c6;
+  }
+  & .scale button[aria-pressed="true"] i {
+    background: #a7c9ed;
+  }
+  & .trust p {
+    margin: 32px auto 10px;
+    max-width: 490px;
+    font-size: 19px;
+    min-height: 3em;
+  }
+  @media (max-width: 960px) {
+    & .code {
+      padding: 18px;
+    }
+    & .code pre {
+      font-size: 12px;
+    }
+  }
+  @media (max-width: 600px) {
+    & .scale {
+      grid-template-columns: 1fr 1fr;
+    }
+    & .scale span {
+      height: 52px;
+      transform: scaleY(0.55);
+      transform-origin: bottom;
+    }
+  }
+}
