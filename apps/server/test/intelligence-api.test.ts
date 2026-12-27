@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { z } from "zod";
 
 import {
   assertIntegrationPrerequisites,
@@ -584,5 +585,96 @@ describeIntegration("maintenance intelligence api", () => {
     } finally {
       await modules.prisma.user.deleteMany({ where: { id: outsider.userId } });
     }
+  });
+
+  it("pages by event time even when an older issue closes or a long-running pull merges", async (t) => {
+    const since = new Date(Date.now() + DAY);
+    const closed = new Date(since.getTime() + DAY);
+    const merged = new Date(closed.getTime() + DAY);
+    const author = await modules.prisma.gitHubActor.create({
+      data: { githubId: BigInt(Date.now()) * 1000n + 303n, login: "sample-author" }
+    });
+    t.after(async () => {
+      await modules.prisma.gitHubActor.delete({ where: { id: author.id } });
+    });
+    const common = {
+      authorId: author.id,
+      organizationId,
+      repositoryId,
+      remoteCreatedAt: new Date(since.getTime() - 90 * DAY),
+      remoteUpdatedAt: closed,
+      htmlUrl: "https://example.test/activity"
+    };
+    for (const number of [301, 302, 303]) {
+      const issue = await modules.prisma.issue.create({
+        data: {
+          ...common,
+          githubIssueId: BigInt(number),
+          title: "Activity sample",
+          number,
+          state: "CLOSED",
+          remoteClosedAt: number === 303 ? merged : closed
+        }
+      });
+      if (number === 303) {
+        const pull = await modules.prisma.pullRequest.create({
+          data: {
+            ...common,
+            issueId: issue.id,
+            githubPullRequestId: 303n,
+            baseRef: "main",
+            headRef: "activity",
+            state: "MERGED",
+            merged: true,
+            mergedAt: merged,
+            remoteUpdatedAt: merged
+          }
+        });
+        await modules.prisma.pullRequestReview.create({
+          data: {
+            organizationId, repositoryId, pullRequestId: pull.id,
+            githubReviewId: 304n, state: "PENDING", submittedAt: null
+          }
+        });
+      }
+    }
+
+    const page = async (kind: string, offset = 0) => {
+      const query = new URLSearchParams({
+        since: since.toISOString(), kind, limit: "1", offset: String(offset)
+      });
+      const response = await get(
+        `/api/v1/workspaces/${organizationId}/repositories/${repositoryId}/activity?${query}`
+      );
+      assert.equal(response.status, 200);
+      return z.object({
+        data: z.object({
+          total: z.number(),
+          hasMore: z.boolean(),
+          items: z.array(z.object({
+            kind: z.string(), actorLogin: z.string().nullable(), subject: z.object({ number: z.number() })
+          }))
+        })
+      }).parse(await response.json()).data;
+    };
+
+    const first = await page("all");
+    assert.equal(first.total, 3);
+    assert.equal(first.hasMore, true);
+    assert.equal(first.items[0]?.kind, "pull_request_merged");
+    assert.equal(first.items[0]?.actorLogin, null);
+    assert.equal((await page("issue_opened")).total, 0);
+    const reviews = await get(
+      `/api/v1/workspaces/${organizationId}/repositories/${repositoryId}/activity?kind=review`
+    );
+    assert.equal(reviews.status, 200);
+    assert.equal(z.object({ data: z.object({ total: z.number() }) }).parse(await reviews.json()).data.total, 0);
+    const a = await page("issue_closed");
+    const b = await page("issue_closed", 1);
+    assert.equal(a.total, 2);
+    assert.equal(a.items[0]?.actorLogin, null);
+    assert.equal(a.hasMore, true);
+    assert.equal(b.hasMore, false);
+    assert.deepEqual([a.items[0]?.subject.number, b.items[0]?.subject.number].sort(), [301, 302]);
   });
 });
