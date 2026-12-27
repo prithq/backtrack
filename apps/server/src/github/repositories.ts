@@ -13,40 +13,36 @@ import {
   type NormalizedRepository
 } from "./app.js";
 
-export interface SerializedRepository {
-  id: string;
-  githubRepositoryId: string;
-  installationId: string;
-  organizationId: string;
-  name: string;
-  fullName: string;
-  ownerLogin: string;
-  defaultBranch: string;
-  isPrivate: boolean;
-  isArchived: boolean;
-  htmlUrl: string;
-  isActive: boolean;
-  lastSyncedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
+// Keep internal gate settings and worker checkpoints outside the public response.
+const repositoryMetadata = {
+  id: true,
+  githubRepositoryId: true,
+  installationId: true,
+  organizationId: true,
+  name: true,
+  fullName: true,
+  ownerLogin: true,
+  defaultBranch: true,
+  isPrivate: true,
+  isArchived: true,
+  htmlUrl: true,
+  isActive: true,
+  availability: true,
+  availableAt: true,
+  removedAt: true,
+  wasActiveBeforeRemoval: true,
+  lastSyncedAt: true,
+  lastSuccessfulSyncAt: true,
+  syncCheckpointAt: true,
+  reconcileAttemptedAt: true,
+  createdAt: true,
+  updatedAt: true
+} satisfies Prisma.RepositorySelect;
 
-type RepositoryRow = {
-  id: string;
-  githubRepositoryId: bigint;
-  installationId: string;
-  organizationId: string;
-  name: string;
-  fullName: string;
-  ownerLogin: string;
-  defaultBranch: string;
-  isPrivate: boolean;
-  isArchived: boolean;
-  htmlUrl: string;
-  isActive: boolean;
-  lastSyncedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
+type RepositoryRow = Prisma.RepositoryGetPayload<{ select: typeof repositoryMetadata }>;
+
+export type SerializedRepository = Omit<RepositoryRow, "githubRepositoryId"> & {
+  githubRepositoryId: string;
 };
 
 const serializeRepository = (row: RepositoryRow): SerializedRepository => ({
@@ -63,7 +59,8 @@ export const listRepositories = async (
 
   const repositories = await prisma.repository.findMany({
     where: { organizationId },
-    orderBy: { fullName: "asc" }
+    orderBy: { fullName: "asc" },
+    select: repositoryMetadata
   });
 
   return repositories.map(serializeRepository);
@@ -78,7 +75,8 @@ export const getRepository = async (
   await requireMembership(context.user.id, organizationId);
 
   const repository = await prisma.repository.findFirst({
-    where: { id: repositoryId, organizationId }
+    where: { id: repositoryId, organizationId },
+    select: repositoryMetadata
   });
 
   if (!repository) {
@@ -300,7 +298,8 @@ export const setRepositoryActive = async (
 
   const updated = await prisma.repository.update({
     where: { id: repository.id },
-    data: { isActive }
+    data: { isActive },
+    select: repositoryMetadata
   });
 
   return serializeRepository(updated);

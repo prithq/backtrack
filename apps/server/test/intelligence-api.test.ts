@@ -169,6 +169,45 @@ describeIntegration("maintenance intelligence api", () => {
     });
   };
 
+  it("limits repository responses to the workspace metadata contract", async () => {
+    const path = `/api/v1/workspaces/${organizationId}/repositories`;
+    const keys = [
+      "id",
+      "githubRepositoryId",
+      "installationId",
+      "organizationId",
+      "name",
+      "fullName",
+      "ownerLogin",
+      "defaultBranch",
+      "isPrivate",
+      "isArchived",
+      "htmlUrl",
+      "isActive",
+      "availability",
+      "availableAt",
+      "removedAt",
+      "wasActiveBeforeRemoval",
+      "lastSyncedAt",
+      "lastSuccessfulSyncAt",
+      "syncCheckpointAt",
+      "reconcileAttemptedAt",
+      "createdAt",
+      "updatedAt",
+    ].sort();
+
+    for (const endpoint of [path, `${path}/${repositoryId}`]) {
+      const response = await get(endpoint);
+      assert.equal(response.status, 200);
+      const body: unknown = await response.json();
+      assert.ok(body && typeof body === "object" && "data" in body);
+      const row: unknown = endpoint === path && Array.isArray(body.data) ? body.data[0] : body.data;
+      assert.ok(row && typeof row === "object" && "id" in row);
+      assert.equal(row.id, repositoryId);
+      assert.deepEqual(Object.keys(row).sort(), keys);
+    }
+  });
+
   it("returns an explicit empty health response before any snapshot", async () => {
     const response = await get(
       `/api/v1/workspaces/${organizationId}/repositories/${repositoryId}/health?window=30d`
