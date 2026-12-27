@@ -12,19 +12,32 @@ interface Tab {
 
 export function Tabs({ items, label }: { items: Tab[]; label: string }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
   const activeRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({
-      block: "nearest",
-      inline: "center"
+    const nav = navRef.current;
+    const active = activeRef.current;
+    if (!nav || !active) return;
+
+    // Keep the current tab visible on rotation without scrolling the page.
+    const observer = new ResizeObserver(() => {
+      const bounds = nav.getBoundingClientRect();
+      const tab = active.getBoundingClientRect();
+      if (tab.left < bounds.left || tab.right > bounds.right) {
+        nav.scrollLeft += tab.left - bounds.left + (tab.width - bounds.width) / 2;
+      }
     });
+    observer.observe(nav);
+    observer.observe(active);
+    return () => observer.disconnect();
   }, [pathname]);
 
   return (
     <nav
+      ref={navRef}
       aria-label={label}
-      className="scrollbar-none -mb-px -mx-4 overflow-x-auto border-b border-rule px-4 sm:mx-0 sm:px-0"
+      className="scrollbar-none -mb-px -mx-4 overflow-x-auto bg-paper border-b border-rule px-4 sm:mx-0 sm:px-0"
     >
       <ul className="flex items-stretch gap-x-6 whitespace-nowrap">
         {items.map((item) => {
