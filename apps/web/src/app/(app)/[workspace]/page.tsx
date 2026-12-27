@@ -8,11 +8,7 @@ import {
   ProjectPicker
 } from "@/components/dashboard/controls";
 import { MetricGrid } from "@/components/ui/metric-grid";
-import {
-  getInbox,
-  listRepositories,
-  getWorkspaceHealth
-} from "@/lib/api/queries";
+import { getInbox, getWorkspaceHealth } from "@/lib/api/queries";
 import { getSession } from "@/lib/auth";
 import { inboxHref } from "@/lib/inbox";
 import { route } from "@/lib/navigation";
@@ -29,12 +25,12 @@ export default async function WorkspaceIndex({
 }) {
   const { workspace: slug } = await params;
   const workspace = await resolveWorkspace(slug);
-  const [session, query, repos, health] = await Promise.all([
+  const [session, query, health] = await Promise.all([
     getSession(),
     searchParams,
-    listRepositories(workspace.id),
     getWorkspaceHealth(workspace.id).catch(() => null)
   ]);
+  const repos = health?.repositories.map((row) => row.repository) ?? [];
   const selected = repos.find((r) => r.id === query.project);
   const project = selected ?? repos.find((r) => r.isActive) ?? repos[0];
   const rows = selected ? [selected] : repos;
@@ -111,7 +107,7 @@ export default async function WorkspaceIndex({
         {repos.length > 0 &&
           (!inbox?.summaryComplete ||
             health?.status !== "ready" ||
-            rows.some((r) => !r.isActive || !r.lastSuccessfulSyncAt)) && (
+            rows.some((r) => r.state !== "current")) && (
             <p className="mt-3 text-xs text-amber">
               Coverage is incomplete.{" "}
               <Link className="underline" href={route.settings(slug)}>
@@ -169,7 +165,7 @@ export default async function WorkspaceIndex({
             ) : (
               !inbox.items.length && (
                 <p>
-                  {repos.length
+                  {!health || repos.length
                     ? "No active items in this reading."
                     : "Connect a repository to fill your inbox."}
                 </p>
@@ -177,7 +173,14 @@ export default async function WorkspaceIndex({
             )}
           </section>
           <Suspense fallback={<p role="status">Loading activity…</p>}>
-            <Activity workspace={workspace} project={project} />
+            {health ? (
+              <Activity workspace={workspace} project={project} />
+            ) : (
+              <section className="dash-card">
+                <h2>Contribution activity</h2>
+                <p>Project data is unavailable.</p>
+              </section>
+            )}
           </Suspense>
         </div>
         <section className="dash-card mt-5">
@@ -188,13 +191,22 @@ export default async function WorkspaceIndex({
                 Latest synchronized project metrics
               </p>
             </div>
-            <ProjectPicker
-              slug={slug}
-              selected={selected?.id ?? ""}
-              projects={repos.map(({ id, fullName }) => ({ id, fullName }))}
-            />
+            {health && (
+              <ProjectPicker
+                slug={slug}
+                selected={selected?.id ?? ""}
+                projects={repos.map(({ id, fullName }) => ({ id, fullName }))}
+              />
+            )}
           </div>
-          {rows.length ? (
+          {!health ? (
+            <p role="status">
+              Repository data is unavailable.{" "}
+              <a className="underline" href={route.workspace(slug)}>
+                Retry
+              </a>
+            </p>
+          ) : rows.length ? (
             <div className="mt-4 overflow-x-auto">
               <table className="project-summary">
                 <thead>
@@ -221,15 +233,13 @@ export default async function WorkspaceIndex({
                           </Link>
                         </th>
                         <td data-label="Collection">
-                          {repo.availability !== "AVAILABLE"
+                          {repo.state === "removed"
                             ? "Unavailable"
-                            : repo.isArchived
-                              ? "Archived"
-                              : !repo.isActive
-                                ? "Paused"
-                                : !repo.lastSuccessfulSyncAt
-                                  ? "Pending"
-                                  : "Active"}
+                            : repo.state === "paused"
+                              ? "Paused"
+                              : repo.state === "never-synced"
+                                ? "Pending"
+                                : "Active"}
                         </td>
                         <td data-label="Open PRs">
                           {row?.openPullRequests ?? "—"}

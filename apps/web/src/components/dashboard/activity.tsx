@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { listActivity } from "@/lib/api/queries";
 import { route } from "@/lib/navigation";
-import type { Repository, Workspace } from "@/lib/api/types";
+import type { HealthRepositoryRef, Workspace } from "@/lib/api/types";
 
 const date = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -14,7 +14,7 @@ export async function Activity({
   project
 }: {
   workspace: Workspace;
-  project?: Repository;
+  project?: HealthRepositoryRef;
 }) {
   const page = project
     ? await listActivity(workspace.id, project.id, {
