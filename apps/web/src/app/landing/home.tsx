@@ -85,7 +85,7 @@ const features = [
   [
     "Cut through the noise",
     "Bring issues, pull requests and review requests from your projects into one maintenance inbox.",
-    "Today",
+    "Inbox",
     "2 reviews · 3 issues",
   ],
   [
