@@ -188,3 +188,5 @@ Migration order — auth_workspaces_github, part3_github_pipeline, repair1_canon
 ## Verification ledger
 
 **BT01 resolved for metadata.** In apps/server, `REQUIRE_INTEGRATION=1 pnpm exec tsx --test test/intelligence-api.test.ts` initially passed 10 and failed the new key-set assertion on the two extra fields gateRequireEnvironment and attentionScannedAt. After explicit Prisma selection, 11/11 passed. The isolated 14-migration probe used a schema-compatible SQL fixture, a real member and service calls for list, detail and activation. One row returned, ID matched and activation returned true. A Prisma create on that schema still failed with P2022. Full migration remains mandatory. No shared database was used to verify this.
+
+**BT02 resolved.** Built route smoke now verifies anonymous copy and sign-in href, plus same-origin sign-in destinations and 307 status on all four protected requests. Passed locally.
