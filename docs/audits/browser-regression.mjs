@@ -12,7 +12,7 @@ export async function verifyPublicPage(page) {
   assert.equal(await menu.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("Escape");
   assert.equal(await menu.getAttribute("aria-expanded"), "false");
-  assert.ok(await menu.evaluate((node) => node === document.activeElement));
+  assert.ok(await menu.evaluate((node) => node === node.ownerDocument.activeElement));
   const step = page.getByRole("button", { name: /See what needs attention/ });
   await step.focus();
   await step.press("Enter");
@@ -30,22 +30,22 @@ export async function verifyWorkspace(page) {
   for (const width of [1920, 1440, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.waitForFunction(() => {
-      const link = document.querySelector("nav.overflow-x-auto a[aria-current=page]");
+      const link = globalThis.document.querySelector("nav.overflow-x-auto a[aria-current=page]");
       const bounds = link?.closest("nav")?.getBoundingClientRect();
       const tab = link?.getBoundingClientRect();
       return bounds && tab && tab.left >= bounds.left && tab.right <= bounds.right;
     });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth), width);
   }
   for (const path of ["/actions/missing", "/repositories/missing"]) {
     await page.goto(workspace + path);
     await page.getByRole("heading", { name: "Page not found", exact: true }).waitFor();
   }
   await page.goto(workspace + "/notifications");
-  const mark = page.getByRole("button", { name: "Mark as read: Audit inbox probe", exact: true });
+  const mark = page.getByRole("button", { name: "Mark as read: Audit regression probe", exact: true });
   await mark.click();
   await mark.waitFor({ state: "detached" });
   await page.reload();
-  await page.getByText("Audit inbox probe", { exact: true }).waitFor();
+  await page.getByText("Audit regression probe", { exact: true }).waitFor();
   assert.equal(await mark.count(), 0);
 }
