@@ -1,0 +1,186 @@
+# Backtrack end-to-end audit · 27 December 2026
+
+**Release hold.** See the verification matrix below. Scope is the checked-out product, including the workspace redesign. No deployment, shared migration, remote write or automation enablement.
+
+## Baseline
+
+Started on feat/workspace-design at dffa20a, five commits ahead and zero behind the fetched origin/main cb7b2ba. The pre-existing generated apps/web/next-env.d.ts edit stayed outside the audit. Work proceeded on audit/end-to-end-production-readiness. Tests ran in a clean git archive with Node 24, frozen pnpm install, isolated loopback PostgreSQL 16 and Redis 7.2 noeviction. The offline install lacked packages. Online install recovered with registry latency warnings. No developer environment file entered that build. Separate databases held tests, browser data and a disposable legacy schema.
+
+CI reproduction commands in order, plus schema validation and intelligence evaluations
+
+```sh
+pnpm install --frozen-lockfile
+pnpm db:generate
+pnpm db:validate
+pnpm --filter @backtrack/database exec prisma migrate deploy
+pnpm db:check-drift
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm --filter @backtrack/intelligence test
+pnpm --filter @backtrack/web test
+pnpm --filter @backtrack/server test:unit
+pnpm --filter @backtrack/server test:integration
+node packages/intelligence/test/gate-evaluation.mjs
+node packages/intelligence/test/gate-regression-evaluation.mjs
+node packages/intelligence/test/maintenance-evaluation.mjs
+node packages/intelligence/test/writing-evaluation.mjs
+node apps/server/dist/server.js
+node apps/web/node_modules/next/dist/bin/next start apps/web --hostname 127.0.0.1 -p 3395
+node scripts/smoke-routes.mjs
+```
+
+All 20 migrations applied from empty, drift, validation, generation, lint, typecheck and build exited zero. Intelligence 61/61, web 38/38, server unit 128/128, required integration run 367/367, zero skipped or failed. Integration globs include the unit tests. Do not sum these as unique tests. Four evaluation programs exited zero. The readiness score contains misses despite successful exit. Smoke failed once on root.
+
+## Confirmed findings at discovery
+
+- **BT01 · P1 · repository contract.** apps/server/src/github/repositories.ts:16–88,292–308 (baseline), packages/database/prisma/migrations/20261221090000_contribution_gate/migration.sql:1. List and detail should return workspace repository metadata. Implicit full-row reads require an unrelated gate column and spread it into JSON, beyond apps/web/src/lib/api/types.ts Repository. On the first 14 migrations, prisma.repository.findMany reproduced P2022 repository.gateRequireEnvironment even for an empty workspace. This can break dependent pages. The supplied Home error alone cannot identify its cause. Project the declared wire fields on all three responses, verify both schemas and require migration alignment for release.
+- **BT02 · P1 · CI smoke.** scripts/smoke-routes.mjs:41–46 expects anonymous 307 despite apps/web/src/app/page.tsx:14–17 intentionally serving the public page. Production smoke observed 200 and stopped before checking protected pages. Assert real public content, authentication link and protected destinations. Repeat against the built app.
+- **BT03 · P2 · readiness classification.** packages/intelligence/test/gate-evaluation.mjs, packages/intelligence/src/gate.ts prepareGate. Both deterministic and synthetic assisted runs returned 20/22 expected outcomes, one false clarification (informal) and one false ready (unclear purpose). Triage may mislead a maintainer. Inspect source evidence and rerun both gate evaluations without changing fixture expectations.
+
+## Source inventory
+
+Route templates below identify entry points, not successful executions. Web paths correspond to apps/web/src/app, with (app) omitted. API mounts are in apps/server/src/app.ts:39–68. Better Auth handles /api/auth/* before JSON parsing. Public webhook input uses raw signed bytes. Workspace requests depend on authenticated membership and operation-specific permissions in apps/server/src/auth/workspace.ts:68–131. Installation callbacks have a separate state check.
+
+- **apps/server** — @backtrack/config, @backtrack/database, @backtrack/github, @backtrack/intelligence, @backtrack/logger, @backtrack/shared, @octokit/app, @octokit/rest, better-auth, cors, express, helmet, yaml, zod
+- **apps/web** — @backtrack/shared, better-auth, next, react, react-dom
+- **apps/worker** — @backtrack/config, @backtrack/database, @backtrack/github, @backtrack/intelligence, @backtrack/logger, @backtrack/queue, @backtrack/shared, bullmq, ioredis, zod
+- **packages/config** — dotenv, zod
+- **packages/database** — @backtrack/intelligence, @backtrack/shared, @backtrack/config, @prisma/adapter-neon, @prisma/adapter-pg, @prisma/client, pg
+- **packages/github** — @backtrack/config, @backtrack/database, @backtrack/logger, @octokit/app, @octokit/rest, zod
+- **packages/intelligence** — @ai-sdk/anthropic, @ai-sdk/google, @ai-sdk/openai, @backtrack/shared, ai, zod
+- **packages/logger** — @backtrack/config, pino, pino-pretty
+- **packages/queue** — @backtrack/config, bullmq, ioredis, zod
+- **packages/shared** — zod
+
+### Web
+
+- `/[workspace]/actions/[actionId]`
+- `/[workspace]/actions`
+- `/[workspace]/activity`
+- `/[workspace]/autopilot`
+- `/[workspace]/comparison`
+- `/[workspace]/contributors`
+- `/[workspace]/inbox`
+- `/[workspace]/insights`
+- `/[workspace]/issues`
+- `/[workspace]/notifications`
+- `/[workspace]/overview`
+- `/[workspace]`
+- `/[workspace]/pull-requests`
+- `/[workspace]/repositories/[repo]/contributors`
+- `/[workspace]/repositories/[repo]/health`
+- `/[workspace]/repositories/[repo]/issues`
+- `/[workspace]/repositories/[repo]`
+- `/[workspace]/repositories/[repo]/policy`
+- `/[workspace]/repositories/[repo]/pulls`
+- `/[workspace]/repositories`
+- `/[workspace]/settings`
+- `/[workspace]/views`
+- `/states`
+- `/onboarding`
+- `/`
+- `/sign-in`
+
+### API · apps/server/src/routes
+
+- `GET /api/v1/workspaces/:organizationId/actions` — actions.routes.ts L41
+- `GET /api/v1/workspaces/:organizationId/actions/:actionId` — actions.routes.ts L59
+- `POST /api/v1/workspaces/:organizationId/actions/:actionId/undo` — actions.routes.ts L77
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/bulk/preview` — actions.routes.ts L106
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/bulk` — actions.routes.ts L129
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/capabilities` — actions.routes.ts L154
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions` — actions.routes.ts L172
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions` — actions.routes.ts L190
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/:actionId` — actions.routes.ts L221
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/actions/:actionId/undo` — actions.routes.ts L239
+- `POST /api/v1/workspaces/:organizationId/github/installations/start` — github.routes.ts L39
+- `GET /api/v1/workspaces/:organizationId/github/installations` — github.routes.ts L58
+- `DELETE /api/v1/workspaces/:organizationId/github/installations/:installationId` — github.routes.ts L77
+- `GET /api/v1/workspaces/:organizationId/github/installations/:installationId/reconciliation` — github.routes.ts L101
+- `POST /api/v1/workspaces/:organizationId/github/installations/:installationId/reconcile` — github.routes.ts L128
+- `GET /api/v1/github/installations/callback` — github.routes.ts L160
+- `GET /api/v1/health/` — health.routes.ts L7
+- `GET /api/v1/workspaces/:organizationId/inbox` — inbox.routes.ts L25
+- `GET /api/v1/workspaces/:organizationId/inbox/session` — inbox.routes.ts L46
+- `POST /api/v1/workspaces/:organizationId/inbox/items/:issueId/defer` — inbox.routes.ts L63
+- `POST /api/v1/workspaces/:organizationId/inbox/items/:issueId/dismiss` — inbox.routes.ts L80
+- `DELETE /api/v1/workspaces/:organizationId/inbox/items/:issueId` — inbox.routes.ts L97
+- `GET /api/v1/workspaces/:organizationId/intelligence/items/:issueId` — intelligence-evidence.routes.ts L27
+- `POST /api/v1/workspaces/:organizationId/intelligence/items/:issueId/decisions` — intelligence-evidence.routes.ts L42
+- `GET /api/v1/workspaces/:organizationId/intelligence/insights` — intelligence-evidence.routes.ts L71
+- `GET /api/v1/workspaces/:organizationId/health` — intelligence.routes.ts L41
+- `GET /api/v1/workspaces/:organizationId/attention` — intelligence.routes.ts L59
+- `GET /api/v1/workspaces/:organizationId/intelligence/metadata` — intelligence.routes.ts L77
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/health` — intelligence.routes.ts L95
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/attention` — intelligence.routes.ts L121
+- `GET /api/v1/workspaces/:organizationId/notifications` — notifications.routes.ts L30
+- `GET /api/v1/workspaces/:organizationId/notifications/unread-count` — notifications.routes.ts L48
+- `GET /api/v1/workspaces/:organizationId/notifications/preferences` — notifications.routes.ts L66
+- `PATCH /api/v1/workspaces/:organizationId/notifications/preferences` — notifications.routes.ts L84
+- `POST /api/v1/workspaces/:organizationId/notifications/read-all` — notifications.routes.ts L106
+- `PATCH /api/v1/workspaces/:organizationId/notifications/:notificationId/read` — notifications.routes.ts L124
+- `DELETE /api/v1/workspaces/:organizationId/notifications/:notificationId` — notifications.routes.ts L146
+- `GET /api/v1/workspaces/:organizationId/operations/status` — operations.routes.ts L12
+- `POST /api/v1/workspaces/:organizationId/operations/actions/:actionId/recover` — operations.routes.ts L25
+- `POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recover` — operations.routes.ts L42
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy` — policy.routes.ts L26
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/sync` — policy.routes.ts L40
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/validate` — policy.routes.ts L54
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/evaluations` — policy.routes.ts L73
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/policy/evaluate` — policy.routes.ts L92
+- `GET /api/v1/workspaces/:organizationId/repositories` — repository.routes.ts L32
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId` — repository.routes.ts L51
+- `POST /api/v1/workspaces/:organizationId/github/installations/:installationId/sync` — repository.routes.ts L76
+- `PATCH /api/v1/workspaces/:organizationId/repositories/:repositoryId` — repository.routes.ts L102
+- `GET /api/v1/workspaces/:organizationId/saved-views` — saved-views.routes.ts L30
+- `POST /api/v1/workspaces/:organizationId/saved-views` — saved-views.routes.ts L43
+- `GET /api/v1/workspaces/:organizationId/saved-views/:viewId` — saved-views.routes.ts L56
+- `PATCH /api/v1/workspaces/:organizationId/saved-views/:viewId` — saved-views.routes.ts L73
+- `DELETE /api/v1/workspaces/:organizationId/saved-views/:viewId` — saved-views.routes.ts L90
+- `POST /api/v1/workspaces/:organizationId/saved-views/:viewId/duplicate` — saved-views.routes.ts L107
+- `PUT /api/v1/workspaces/:organizationId/saved-views/:viewId/default` — saved-views.routes.ts L124
+- `DELETE /api/v1/workspaces/:organizationId/saved-views/:viewId/default` — saved-views.routes.ts L141
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/relationships` — semantic.routes.ts L17
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/relationships` — semantic.routes.ts L23
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/gate` — semantic.routes.ts L45
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/gate` — semantic.routes.ts L52
+- `GET POST /api/v1/workspaces/:organizationId/communication` — semantic.routes.ts L78
+- `POST /api/v1/workspaces/:organizationId/repositories/:repositoryId/sync` — sync.routes.ts L44
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/sync-runs` — sync.routes.ts L69
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/sync-runs/:syncRunId` — sync.routes.ts L88
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/issues` — sync.routes.ts L113
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/pulls` — sync.routes.ts L138
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/contributors` — sync.routes.ts L163
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/activity` — sync.routes.ts L188
+- `GET /api/v1/workspaces/:organizationId/repositories/:repositoryId/metrics` — sync.routes.ts L213
+- `POST /api/v1/github/webhooks` — webhook.routes.ts L17
+- `GET /api/v1/workspaces/:organizationId/ai` — workspace-ai.routes.ts L13
+- `PUT /api/v1/workspaces/:organizationId/ai` — workspace-ai.routes.ts L20
+- `POST /api/v1/workspaces/` — workspace.routes.ts L27
+- `GET /api/v1/workspaces/` — workspace.routes.ts L47
+- `GET /api/v1/workspaces/:organizationId` — workspace.routes.ts L63
+- `GET /api/v1/workspaces/:organizationId/membership` — workspace.routes.ts L95
+
+### Persistence · packages/database/prisma/schema.prisma
+
+44 models — User, Session, Account, Verification, Organization, Member, Invitation, GitHubInstallation, Repository, GitHubInstallationState, GitHubActor, WebhookDelivery, OutboxEvent, Issue, IssueAssignee, PullRequest, PullRequestRequestedReviewer, IssueComment, PullRequestReview, PullRequestReviewComment, RepositoryLabel, Milestone, IssueLabel, RepositoryCommit, RepositoryContributor, SyncRun, RepositoryMetricSnapshot, MaintenanceAction, SavedView, SavedViewDefault, Notification, NotificationPreference, AttentionNotificationState, InboxItemState, IntelligenceDecision, RepositoryPolicy, PolicyRevision, PolicyEvaluationRun, PolicyEvaluation, Analysis, AnalysisUsage, WorkspaceAI, RelationshipReview, GateReview 
+
+32 enums — GitHubInstallationStatus, GitHubAccountType, RepositoryAvailability, GitHubActionType, GitHubActionTargetType, GitHubActionStatus, SavedViewSurface, SavedViewVisibility, NotificationCategory, AttentionNotificationSubjectKind, AttentionNotificationSeverity, WebhookDeliveryStatus, OutboxEventStatus, GitHubActorType, IssueState, IssueStateReason, PullRequestState, PullRequestReviewState, SyncType, SyncStatus, SyncPhase, InboxItemWorkflowState, IntelligenceDecisionKind, IntelligenceDecisionValue, RepositoryPolicyStatus, PolicyRevisionStatus, PolicyMode, PolicyResourceKind, PolicyEvaluationTrigger, PolicyEvaluationRunStatus, PolicyEvaluationStatus, AnalysisStatus 
+
+Migration order — auth_workspaces_github, part3_github_pipeline, repair1_canonical_conversation_identity, repair2_reconciliation_fairness, repair2_review_sync_state, repair21_reconciliation_active_run, repair21_review_retry_state, part7_safe_actions, part7b_saved_views, part7c_notifications, stage8_production_reliability, stage9_maintenance_inbox, stage10_evidence_intelligence, stage11_policy_shadow, analysis, workspace_ai, analysis_provenance, analysis_recovery, relationship_review, contribution_gate
+
+### Queue routing · packages/queue/src/names.ts
+
+- analysis — analyze
+- githubWebhooks — dispatchOutbox, processWebhookDelivery
+- githubSync — initialRepositorySync, incrementalRepositorySync, reconcileRepository, executeGitHubAction
+- repositoryMetrics — calculateRepositoryMetrics, pruneWebhookPayloads
+- notifications — processNotificationEvent, scanAttention
+
+### Test inventory
+
+- apps/server — actions-api.test.ts, actions-policy.test.ts, actions-reconciliation.test.ts, ai-settings.test.ts, analysis.test.ts, api.test.ts, communication.test.ts, gate.test.ts, inbox-ranking.test.ts, inbox.test.ts, installation-state.test.ts, installations.test.ts, integration-gating.test.ts, intelligence-api.test.ts, intelligence-attention.test.ts, intelligence-evidence-api.test.ts, intelligence-evidence.test.ts, intelligence-health.test.ts, metrics.test.ts, notifications-unit.test.ts, notifications.test.ts, operations.test.ts, outbox-dispatch.test.ts, outbox-tenancy.test.ts, policy-api.test.ts, policy-schema-evaluator.test.ts, queue.test.ts, reconciliation.test.ts, repository-sync.test.ts, retention.test.ts, saved-views.test.ts, semantic.test.ts, sync.test.ts, webhook-ingestion.test.ts, webhook-signature.test.ts, workspace.test.ts
+- apps/web — ai-settings.test.ts, communication.test.ts, format.test.ts, gate.test.ts, inbox-view.test.ts, inbox.test.ts, notifications.test.ts, policy-view.test.ts
+- packages/intelligence — communication.test.mjs, decision.test.mjs, gate-corrections.test.mjs, gate-extraction.test.mjs, gate-validation.test.mjs, gate.test.mjs, provider.test.mjs, semantic.test.mjs, writing-grounding.test.mjs
+- apps/worker — see server integration tests
