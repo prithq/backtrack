@@ -202,3 +202,93 @@ Migration order — auth_workspaces_github, part3_github_pipeline, repair1_canon
 **BT08 · P2 · nested error state · resolved.** apps/web/src/app/(app)/[workspace]/not-found.tsx:11–18 displayed “Workspace not found” inside a valid signed-in workspace for an absent action, implying membership was lost. Both actions/[actionId]/page.tsx:32–36 and repositories/[repo]/page.tsx:47 use this boundary. Replaced the copy with neutral page availability guidance. Playwright verified the new heading on both missing targets. A second account received a 404 on the first workspace.
 
 **BT09 · P3 · roadmap · resolved.** docs/roadmap.md:24–25 said there was no AI endpoint. The mounted workspace settings and bounded preview routes in apps/server/src/app.ts:46–50, routes/workspace-ai.routes.ts:13–20 and routes/semantic.routes.ts:17–65 contradict that description. Operators could miss consent and budget configuration. Updated the checkout description and verified links against stage documents, route inventory and passing ai-settings, semantic, gate and communication suites. No provider was enabled.
+
+## Final assessment
+
+**Not ready for release.** Isolated CI and local workflows support continued testing. An authenticated comparison to the designated installation is still blocked. Verify the target migration history separately before rollout. An HTTP 200 on Home or a healthy database connection cannot establish schema compatibility.
+
+|Severity|Confirmed|Resolved|Open|Blocked verification outside those counts|
+|---|---:|---:|---:|---|
+|P0|0|0|0|Live repository safety and deployment parity remain release gates|
+|P1|3|3|0|GitHub App lifecycle, synchronized totals and remote mutation/undo|
+|P2|4|3|1|BT03 lacks independent real-world validation|
+|P3|2|2|0|Manual assistive technology testing outstanding|
+
+**BT03 remains open as a documented preview limitation.** See docs/stage15c-contribution-gate.md:20–30,46–52, packages/intelligence/src/gate.ts:192–315 and test/gate-held-out.mjs:81,95–100 in that package. The extractor looks for structural evidence. It misses a free-form description and accepts a populated but vague purpose. Neither a string match on the held-out text nor changing the gold labels would validate generalization. Keep human review, define an independent validation corpus for vague intent and informal reports before changing this preview. The separate regression set matched 19/19 in both modes with 51/51 supported references. Writing evaluation reported 42/42 intents and 46/46 references. No real provider accuracy is inferred.
+
+### Journey and feature matrix
+
+Verified means observed within the stated scope. API tests with controlled GitHub responses do not establish live behavior. Paths below are relative to apps/web/src, apps/server/src or the explicitly named package. Server tests are under apps/server/test.
+
+|Journey / capability|UI and implementation|Backend, persistence and evidence|Result and limits|
+|---|---|---|---|
+|1. Public visit and sign-in|Landing → sign-in → email form|Better Auth cookie, User, Account and Session. Browser signup, invalid password 401, valid returning sign-in, protected redirect|Verified for email. GitHub OAuth Blocked|
+|2. Onboarding|Workspace name and slug → settings|Workspace POST, Organization and owner Member. Browser and api.test.ts|Verified locally|
+|3. Installation|Settings exposes install and sync|github/installations.ts and installation-state.ts, state consumption, callback, admin permission, soft removal, suspension and reconnect tests|Partially verified. Live installation Blocked|
+|4. Ingestion|Projects, issues, pulls, contributors and activity|Signed raw webhook → WebhookDelivery and OutboxEvent → sync worker → Issue, PullRequest, comments, reviews, commits and SyncRun. Webhook, sync, reconciliation, metrics and retention tests|Partially verified. Browser rows seeded directly. No remote count comparison|
+|5. Home and Inbox|Home reads getWorkspaceHealth and getInbox in app/(app)/[workspace]/page.tsx:27–50|inbox/service.ts:117–208 bounds each scan to 1,000. ranking.ts:59–172 orders evidence and reconsiders changed dismissals. Stable cursor tests in inbox.test.ts|Verified on four synthetic conversations. Active count changed from four to three after deferral. Missing health showed dashes|
+|6. Evidence|Opened issue detail, observed owner gap, age and insufficient description|Intelligence evidence API and tests cover quality, blocked labels, review wait, staleness, backlog, confidence, missing facts and changed evidence|Partially verified. No live ground truth|
+|7. Workflow|Tomorrow → defer POST 200 → reload → Deferred 1 and Restore control|InboxItemState scoped by member, workspace and issue. Filtering, expiry, dismissal, escalation, session progress and bulk partial skips tested|Verified for local deferral. Other transitions Partially verified through API tests|
+|8. Views|Issues → Save view → manage → Set default → reload|201 create, 200 default, Clear default visible. SavedView and SavedViewDefault. saved-views.test.ts covers visibility, edits and deletion|Verified for creation and default, other management Partially verified|
+|9. Metrics and history|Overview, per-project health, activity chart and event list|Metric snapshots, freshness and partial data, groupBy in intelligence/service.ts:244. BT06 regression and metrics.test.ts|Partially verified. No production scale baseline. Dashboard covers latest 100 events with truncation notice|
+|10–11. Policy and Shadow Mode|Policy page and Autopilot show unavailable state without a synced file|policy/schema.ts, service.ts:830–951, evaluator.ts and policy-api tests cover revision binding, permissions, invalid and disabled inputs, limits, history and zero actions/outbox writes|Verified for fixture simulation. Live default-branch refresh Blocked|
+|12. Recommendations|Trust selector describes planned levels in components/dashboard/controls.tsx:66–90|policy/actions.ts:35–50,90–94,153–184 caps execution. Matching is simulated. Evidence feedback fingerprints and analysis identities are separate from execution authority|Partially verified for review. Automatic execution Not implemented|
+|13–14. Actions and audit|Action list and missing detail rendered. Success path simulated at API/worker level|actions-api, actions-policy and actions-reconciliation tests cover assignment, reversal, request keys, duplicate requests, authorization, stale targets and outcome recording|Partially verified. No live write, undo or browser inspection of a successful remote action|
+|15. Notifications|Page, preferences, bell and read controls|Worker tests cover recipients, actor exclusion, dedupe, bulk, defaults, transition and recovery. Browser read-one/read-all persisted|Partially verified. Cross-tab timing and live webhook delivery unverified|
+|16. Switching and sign-out|Created second workspace through API, switched via sidebar, first workspace item absent. Sign-out returned to login|Outside account got 404, workspace and tenant tests cover role boundaries. Session resolved in middleware/auth.middleware.ts|Verified locally for switching and sign-out. Natural expiry and active revocation Partially verified|
+|Optional intelligence|Settings, sample relationships, readiness and writing previews|WorkspaceAI, Analysis, AnalysisUsage and review rows. Consent, spending, recovery and review tests with offline adapters|Partially verified. BT03 Failed on two outcomes. Hosted provider Not applicable to offline run|
+|Operations|Health and role-restricted operations API, no separate operations page required|operations.test.ts, outbox tests, queue tests and real disposable worker startup|Verified for controlled scenarios. Production failure recovery Blocked|
+
+### Safety and operations review
+
+- Better Auth consumes the raw stream before Express JSON. Webhook authenticity is independent of cookies. Workspace membership is checked server-side. Role parsing distinguishes owner from admin. Repository access also requires the organization key. Missing and invalid webhook signatures, duplicated delivery, deleted or suspended installations and cross-tenant reads have controlled negative coverage. No exhaustive proof of every endpoint or session interleaving is claimed.
+- Database evidence includes schema.prisma:223–289,988–1023,1078,1094–1150,1228,1291,1426. Repository identity is unique within an organization. Composite foreign keys bind installations and repositories. Per-user defaults, inbox records and preferences have distinct keys. Notification read and dismissal timestamps are nullable. Action idempotency keys are unique within a workspace. Checkpoints are separate from last successful sync. Fresh migration and drift checks passed. The older-schema probe reproduced the gap. Upgrade under live traffic, lock duration, production cardinality and full query plans remain untested.
+- GitHub retries depend on classified responses and retry headers in packages/github/src/client.ts:104–166 and errors.ts:64 onward. Sync tests cover overlap, stale updates, bounded review batches, dirty retries and checkpoint behavior. API rate-limit responses at real scale and discussion parity were not verified. No dedicated discussion model or route was found. Do not expect parity for unsupported content.
+- Manual actions are issue close/reopen, assign/unassign, add/remove label and pull close/reopen per actions/policy.ts:18–38. Reversals use linked actions. See actions/service.ts:367–444 and apps/worker/src/processors/actions.processor.ts:98–168,261–435. Claims, token-conditional settlement, state and permission checks, remote reconciliation and bounded retries have tests, including lost responses. operations/service.ts:94–152 restricts recovery and increments recoveryCount. No change to these paths. There is no verified autonomous execution chain binding recommendation fingerprints, fresh evidence, switches, risk budgets, scheduler and compensation. Full Act, autonomous undo and execution UI are Not implemented on this branch. Analysis usage limits do not authorize repository writes.
+- Five worker pools and eleven job names are listed above. apps/worker/src/schedulers.ts:19–54 schedules dispatch, reconciliation, metrics, pruning and attention scans. lifecycle.ts:63–92,146–154 covers concurrency, stalled tasks and bounded shutdown. outbox-dispatch.ts:299–494 handles publication and retry. Tests verified competing claims, duplicate jobs, stale owners and failed outbox states. An empty worker run with `node apps/worker/dist/index.js` verified both connections, started BullMQ and exited 0 after SIGTERM. Soak tests, Redis failover and shutdown while holding remote work remain unverified.
+- Use the direct URL for migrations and a correctly selected adapter for runtime. packages/database/src/client.ts:17–39 defaults to Neon and uses a singleton. Tests explicitly selected postgres. packages/config/src/index.ts:57–160 validates auth URLs, secret, adapter, Redis and GitHub settings. Verify public API URL at frontend build time, origin agreement, valid signing material, migration status, noeviction, separate worker supervision and protected operations access before release. Health routes use SELECT 1, which cannot prove worker readiness. Error middleware logs error objects while mapping 500 responses to generic text. No credential disclosure was established. Production log redaction for third-party failures remains unverified.
+- The browser build used local Instrument Sans, Newsreader and IBM Plex Mono. Baseline static output occupied 3.7 MiB on disk. One 1024px Home sample summed 800,337 bytes in resource timing with browser routing enabled. These are different measures, not a performance delta. Notification polling deduplicates timers per key and skips hidden tabs (lib/notification-store.ts:46,155–184). A health query-count regression passed. No general N+1 absence, bundle improvement, load capacity or Web Vitals claim is justified.
+
+### Verification record and artifacts
+
+Final checks used the command list above. Frozen offline reinstall succeeded after initial dependency retrieval. Node 24.22.0 and pnpm 11.1.1 were used. The first integration rerun with the metadata assertion and the subsequent run after workspace fixes passed 368/368 each. The final run including BT06 passed 369/369 across 44 suites. All reported test runs below had zero cancellations and skips.
+
+|Check|Baseline|Final|
+|---|---|---|
+|Generate, validate, deploy, drift|Passed|Passed on a second empty database, no schema difference|
+|Lint and types|Passed|Passed, 17/17 Turbo type tasks|
+|Production build|Passed|Passed, 10/10 tasks including seven cache hits|
+|Intelligence|61 passed|61 passed|
+|Web|38 passed|38 passed|
+|Server unit|128 passed|128 passed|
+|Required server integration including unit files|367 passed|369 passed|
+|Built route smoke|Failed at root|Passed|
+|Playwright public and workspace regressions|Defects in ledger|Both passed|
+
+One intermediate build exited 1 when Turbo attempted git ls-files in a temporary archive without Git metadata. Repeated install, lint, typecheck, build and web tests in a fresh temporary git init checkout with the final application files. Compared changed application files byte-for-byte. The browser helper initially caused three no-undef lint errors. Corrected browser references, repeated pnpm lint and both browser checks successfully. Prisma displayed a major version update notice. The legacy fixture import also emitted existing-schema and long identifier notices. No dependency upgrade or migration change was made.
+
+The maintenance evaluation file only exports a function. Running it as a script alone produced no metrics. Explicit execution used `node --input-type=module -e 'import {evaluate} from "./packages/intelligence/test/maintenance-evaluation.mjs";console.log(JSON.stringify(await evaluate()))'`. Across 36 offline pairs and eight positives the classified results had precision 1 and recall at 12 of 0.625. Three relevant pairs were not retrieved. This is a small synthetic sample, not an estimate for real repositories.
+
+#### Browser protocol
+
+Used external Playwright Chromium, a production Next build and compiled Express API, loopback ports 3395 and 4395, synthetic Better Auth users and disconnected synthetic repository data. Browser requests outside these two origins were blocked. No repository API responses were mocked in the browser. Direct fixture inserts into a dedicated database supplied three issues, a PR and notifications. This does not test remote ingestion.
+
+All 26 page templates listed above were opened at 1920, 1440, 1280, 1024, 768, 390 and 320 CSS pixels by resizing the same page. Final 182 observations had no document-width overflow, one h1 each and no unexpected route changes. The state gallery intentionally contains error examples. The action detail used a missing identifier. Captured 78 full-page screenshots in the final matrix and inspected desktop/mobile overviews plus selected details. Only a synthetic subset is retained. Horizontal tab scrolling is intentional. Native mobile navigation restored focus on Escape, Ctrl+K focused search, and landing keyboard navigation, workflow and FAQ interactions passed under reduced motion. A preliminary innerText heuristic counted hidden menu items, so those counts were discarded. Accessibility tree spot checks do not replace manual screen-reader, zoom, contrast, touch, animation or cross-browser checks. Every control combination, stale response race, modal, live loading state and concurrent submission was not exhaustively exercised.
+
+The [browser regression helper](browser-regression.mjs) exports verifyPublicPage and verifyWorkspace. Supply separate Playwright pages for the local addresses above, first anonymous and then signed into a disposable audit-lab workspace with repository core, no target named missing and one unread notice titled Audit regression probe with no destination. The check marks this fixture read. Use a fresh fixture per run. No saved login, real IDs or credentials are included.
+
+- [Landing desktop](screenshots/landing.webp) and [mobile](screenshots/landing-mobile.webp)
+- [Home desktop](screenshots/home.webp) and [mobile](screenshots/home-mobile.webp)
+- [Inbox desktop](screenshots/inbox.webp), [mobile](screenshots/inbox-mobile.webp) and [evidence](screenshots/evidence.webp)
+- [Activity](screenshots/activity.webp), [navigation](screenshots/navigation.webp) and [missing action](screenshots/not-found.webp)
+- [Policy before](screenshots/policy-before.webp) and [after](screenshots/policy-after.webp)
+
+#### External release gate
+
+At discovery and again after local regression, `gh api repos/pritpnow/backtrack-playground` returned 404. A noninteractive read of HEAD could not resolve the private repository. A read-only App installation check via apps/server/src/github/app.ts:13–56 raised DataError before an authenticated response. These results cannot establish repository existence, permission level or installation status. No playground contents were retrieved and no remote changes were attempted. User-provided counts remain unverified. Supply authorized CLI access and valid local App configuration before the next session.
+
+For the next check, keep automatic actions disabled, confirm the exact installation grant, capture the paginated issue and pull sets separately at one cutoff, distinguish open, closed, draft and merged states, and match by repository and number. Compare labels, comments, reviews, freshness and supported metrics against a clean sync. Inspect evidence and ledger rows before testing any permitted playground-only action and reversal. Stop on an ambiguous outcome. Do not change fixture expectations. Confirm deployment migration status and complete the licensing, asset and third-party notice review from docs/roadmap.md before release.
+
+### Diff review
+
+Relative to dffa20a, the implementation commits are 2761b19 (repository select and test), b94bf96 (smoke), 07cd5db (tabs), 66aab9c (notification fallback), 879229a (activity and test), eac7978 (copy and browser checks), eac3262 (test globals). Documentation started at 4c0b3a3 and roadmap corrections are in db6be96. Reviewed the changed files and ran git diff --check. No auth, migration, worker execution, schema, production fixture or dependency changes. The generated next-env.d.ts edit remains outside commits. No merge, push, infrastructure deployment or hosted database change.
