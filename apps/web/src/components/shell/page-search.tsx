@@ -39,10 +39,13 @@ export function PageSearch({ pages }: { pages: NavItem[] }) {
         onClick={open}
         aria-label="Search pages"
         aria-haspopup="dialog"
-        className="flex h-9 items-center gap-2 rounded-sm px-2 text-xs text-ink-muted hover:bg-paper-inset sm:w-60 whitespace-nowrap sm:bg-paper-sunk sm:px-3"
+        className="flex h-10 min-w-0 items-center gap-2 rounded-[11px] border border-rule px-3 text-sm text-ink-muted hover:bg-paper-inset w-full max-w-[490px] whitespace-nowrap sm:bg-paper-sunk sm:px-3"
       >
         <Icon name="search" size={17} />
-        <span className="hidden sm:inline">Search pages</span>
+        <span className="truncate">
+          Search
+          <span className="hidden sm:inline"> workspace pages</span>…
+        </span>
         <kbd className="ml-auto hidden font-mono text-[11px] sm:inline">
           Ctrl / ⌘ K
         </kbd>

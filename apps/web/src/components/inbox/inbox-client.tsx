@@ -301,7 +301,7 @@ export function InboxClient({
         onDismiss={() => current && void dismiss(current,"")}
         onDefer={() => current && void defer(current,"tomorrow")}
       /> : <>
-      <PageHeader title="Today" breadcrumbs={[]}
+      <PageHeader title="Inbox" breadcrumbs={[]}
         actions={filters.state==="active" && items.length ? <button ref={startRef} disabled={!!busyId}
           className={buttonClass({variant:"primary",className:"w-full sm:w-auto"})}
           onClick={()=>setReview({ids:items.map(item=>item.id),position:0})}>

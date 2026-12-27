@@ -24,7 +24,7 @@ export function AppShell({
         <main
           id="main"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1240px] wrap-anywhere px-4 pb-24 pt-0 sm:px-6 lg:px-8"
+          className="mx-auto w-full max-w-[1490px] wrap-anywhere px-4 pb-24 pt-0 sm:px-6 lg:px-6"
         >
           {children}
         </main>

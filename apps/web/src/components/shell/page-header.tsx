@@ -26,7 +26,7 @@ export function PageHeader({
   children
 }: PageHeaderProps) {
   return (
-    <header className="enter relative z-20 pt-5 sm:pt-6">
+    <header className="page-heading enter relative z-20 pt-5 sm:pt-6">
       <nav aria-label="Breadcrumb" className={breadcrumbs.length < 3 ? "sr-only focus-within:not-sr-only" : ""}>
         <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-2xs text-ink-muted">
           {breadcrumbs.map((crumb, index) => {

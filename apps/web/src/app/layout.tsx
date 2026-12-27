@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { body, mono } from "@/lib/fonts";
+import { body, mono, editorial } from "@/lib/fonts";
 
 import "./globals.css";
+import "./workspace.css";
 
 export const metadata: Metadata = {
   title: {
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${body.variable} ${mono.variable}`}
+      className={`${body.variable} ${mono.variable} ${editorial.variable}`}
     >
       <body>{children}</body>
     </html>
