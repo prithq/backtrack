@@ -291,6 +291,8 @@ export function InboxClient({
 
   return (
     <>
+      <div className={!review && !disconnected ? "today-layout" : undefined}>
+      <div className="min-w-0">
       {review ? <FocusedReview key={review.position} item={current} position={review.position}
         total={review.ids.length} busy={!!busyId}
         onNext={() => advance()}
@@ -352,8 +354,7 @@ export function InboxClient({
         </div>
       ) : null}
 
-      {!review && <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
-      <div className="min-w-0">
+      {!review && <section className="mt-7 min-w-0" aria-label="Maintenance queue">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Maintenance queue</h2>
           <Link href={route.issues(workspace.slug)} className="text-xs font-medium">Triage →</Link>
@@ -458,8 +459,9 @@ export function InboxClient({
         </p>
       ) : null}
 
+      </section>}
       </div>
-      <aside className="min-w-0 self-start rounded-lg border border-rule p-5">
+      {!review && <aside className="today-context min-w-0" aria-label="Project context">
         {!disconnected && context}
         <details>
           <summary className="flex items-center gap-2 py-2 text-sm font-medium"><Icon name="chevronDown" size={16}/>Session summary</summary>
@@ -470,7 +472,8 @@ export function InboxClient({
           refreshToken={sessionToken}
         />
         </details>
-      </aside></div>}
+      </aside>}
+      </div>
       {visibleItem ? (
         <InboxDetail
           item={visibleItem}

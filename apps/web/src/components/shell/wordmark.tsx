@@ -16,7 +16,7 @@ export function Wordmark({ href = "/", className = "" }: {
 export function BrandMark({ href }: { href: string }) {
   return (
     <Link href={href} aria-label="Backtrack home" className="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-paper-inset">
-      <svg viewBox="0 0 32 28" width="30" height="27" fill="currentColor" aria-hidden="true">
+      <svg viewBox="0 0 32 28" width="21" height="19" fill="currentColor" aria-hidden="true">
         <path d="M8 4H17L6 15Q5 17 7 19L10 22H14L18 26H8L0 19V11Z" />
         <g stroke="currentColor" strokeWidth="3.2" fill="none" strokeLinejoin="round">
           <path d="M25 7 13 16H17L25 21" />
