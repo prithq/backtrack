@@ -111,7 +111,6 @@ export default async function WorkspaceOverviewPage({
               {
                 label: "Portfolio health",
                 value: medianHealth,
-                tone: "green",
                 icon: "health",
                 detail: scored
                   ? `Median out of 100 · ${scored} scored`
@@ -123,7 +122,6 @@ export default async function WorkspaceOverviewPage({
                   dashboard.health.status === "empty"
                     ? null
                     : dashboard.openIssues,
-                tone: "blue",
                 icon: "issues",
                 detail: "Latest project snapshots"
               },
@@ -133,14 +131,12 @@ export default async function WorkspaceOverviewPage({
                   dashboard.health.status === "empty"
                     ? null
                     : dashboard.openPullRequests,
-                tone: "violet",
                 icon: "pulls",
                 detail: "Latest project snapshots"
               },
               {
                 label: "Needs attention",
                 value: counts.total,
-                tone: "orange",
                 icon: "clock",
                 detail: `${counts.now} now · ${counts.soon} soon · ${counts.watch} watch`
               }

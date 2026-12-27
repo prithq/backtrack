@@ -15,7 +15,7 @@ import {
 } from "@/lib/navigation";
 import { PageSearch } from "./page-search";
 import { MobileNav } from "./mobile-nav";
-import { Wordmark } from "./wordmark";
+import { BrandMark } from "./wordmark";
 
 export function Topbar({
   user,
@@ -51,15 +51,14 @@ export function Topbar({
         <MobileNav user={user} workspaces={workspaces} />
 
         <div className="lg:hidden">
-          <Wordmark
-            className="w-[112px] sm:w-[138px]"
+          <BrandMark
             href={slug ? route.workspace(slug) : "/"}
           />
         </div>
 
         <div className="hidden min-w-0 items-center gap-2 text-xs lg:flex">
           <span className="truncate text-ink-muted">
-            {current?.name ?? "Backtrack"}
+            {current?.name ?? "Workspace"}
           </span>
           {page && (
             <>

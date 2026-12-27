@@ -308,10 +308,10 @@ export function InboxClient({
       {incomplete && !disconnected && !syncing && <p className="mt-3 text-sm text-amber">Coverage is incomplete. Some projects may be paused, unsynced or missing data. <Link className="underline" href={route.settings(workspace.slug)}>Check synchronization</Link></p>}
       {!disconnected && !syncing && summary.totalActive > 0 && (
         <MetricGrid metrics={[
-          { label: "Active items", value: summary.totalActive, icon: "inbox", tone: "blue" },
-          { label: "Needs attention", value: summary.needsAttention, icon: "alert", tone: "orange" },
-          { label: "Up next", value: summary.upNext, icon: "clock", tone: "violet" },
-          { label: "Watch", value: summary.watch, icon: "activity", tone: "green" }
+          { label: "Active items", value: summary.totalActive, icon: "inbox" },
+          { label: "Needs attention", value: summary.needsAttention, icon: "alert" },
+          { label: "Up next", value: summary.upNext, icon: "clock" },
+          { label: "Watch", value: summary.watch, icon: "activity" }
         ]} />
       )}
       </>}

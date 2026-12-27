@@ -10,7 +10,7 @@ import { initials } from "@/lib/format";
 import { activeWorkspace, isActivePath, route, workspaceNav } from "@/lib/navigation";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { useDisclosureMenu } from "@/components/ui/use-disclosure-menu";
-import { Wordmark } from "./wordmark";
+import { BrandMark } from "./wordmark";
 
 function WorkspaceSwitcher({
   activeSlug,
@@ -123,8 +123,8 @@ export function SidebarContents({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-[76px] shrink-0 items-center justify-between px-6">
-        <Wordmark href={activeSlug ? route.workspace(activeSlug) : "/"} />
+      <div className="flex h-[76px] shrink-0 items-center justify-between px-4">
+        <BrandMark href={activeSlug ? route.workspace(activeSlug) : "/"} />
         {closeButton}
       </div>
 
@@ -140,7 +140,7 @@ export function SidebarContents({
       >
         {groups.map((group, groupIndex) => (
           <div key={group.label} className={groupIndex === 0 ? "" : "mt-5"}>
-            <p className="mb-2 px-3 font-mono text-[11px] uppercase tracking-[0.13em] text-ink-muted">{group.label}</p>
+            <p className="mb-2 px-3 text-xs font-medium text-ink-muted">{group.label}</p>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active =
@@ -156,14 +156,14 @@ export function SidebarContents({
                       aria-current={active ? "page" : undefined}
                       className={`relative flex h-10 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors duration-150 ${
                         active
-                          ? "bg-[#e9e8e5] font-semibold text-ink"
+                          ? "bg-ink font-medium text-paper"
                           : "text-ink-soft hover:bg-paper-inset hover:text-ink"
                       }`}
                     >
                       <Icon
                         name={item.icon}
                         size={19}
-                        className={active ? "text-ink" : "text-ink-muted"}
+                        className={active ? "text-paper" : "text-ink-muted"}
                       />
                       {item.label}
                     </Link>
@@ -199,14 +199,14 @@ export function SidebarContents({
             aria-current={isActivePath(pathname, settingsHref) ? "page" : undefined}
             className={`flex h-10 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors ${
               isActivePath(pathname, settingsHref)
-                ? "bg-[#e9e8e5] font-semibold text-ink"
+                ? "bg-ink font-medium text-paper"
                 : "text-ink-soft hover:bg-paper-inset hover:text-ink"
             }`}
           >
             <Icon
               name="settings"
               size={19}
-              className={isActivePath(pathname, settingsHref) ? "text-ink" : "text-ink-muted"}
+              className={isActivePath(pathname, settingsHref) ? "text-paper" : "text-ink-muted"}
             />
             Settings
           </Link>
@@ -235,7 +235,7 @@ export function SidebarContents({
 
 export function Sidebar({ user, workspaces }: { user: AuthUser | null; workspaces: Workspace[] }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[236px] bg-[#f7f6f4] lg:block">
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[236px] bg-paper-sunk lg:block">
       <SidebarContents user={user} workspaces={workspaces} />
     </aside>
   );

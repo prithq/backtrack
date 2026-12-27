@@ -46,7 +46,7 @@
 
   --font-sans: var(--instrument), Arial, sans-serif;
   --font-mono: var(--plex), monospace;
-  --font-display: var(--newsreader), Georgia, serif;
+  --font-display: var(--font-sans);
 
   --text-2xs: 0.875rem;
   --text-xs: 0.875rem;
@@ -348,7 +348,7 @@ progress::-webkit-progress-bar { background: var(--color-rule); }
 
 @media screen and (min-width: 1024px) {
   .workspace-shell {
-    background: #f7f6f4;
+    background: var(--color-paper-sunk);
     padding-top: 10px;
     padding-right: 10px;
   }
@@ -369,14 +369,8 @@ progress::-webkit-progress-bar { background: var(--color-rule); }
   scroll-margin-top: 84px;
 }
 
-.metric::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto auto;
-  width: 92px;
-  height: 84px;
-  background: radial-gradient(circle, #dededa 1.2px, transparent 1.5px) 0 0 / 7px 7px;
-  mask-image: radial-gradient(ellipse at top right, black, transparent 74%);
-  border-radius: inherit;
-  pointer-events: none;
+.metric-landscape {
+  background-image: url("./landing/path.webp");
+  background-size: cover;
+  background-position: center 60%;
 }

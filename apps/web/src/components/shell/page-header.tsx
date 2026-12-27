@@ -61,7 +61,7 @@ export function PageHeader({
 
       <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
         <div className="min-w-0">
-          <h1 className="font-display text-[31px] font-medium leading-[1.12] tracking-[-0.04em] text-ink sm:text-[38px]">
+          <h1 className="font-display text-[31px] font-[530] leading-[1.08] tracking-[-0.058em] text-ink sm:text-[38px]">
             {title}
           </h1>
           {description ? (
