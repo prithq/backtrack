@@ -14,17 +14,17 @@ export function AppShell({
   workspaces: Workspace[];
 }) {
   return (
-    <div className="min-h-dvh bg-paper-sunk">
+    <div className="workspace-shell min-h-dvh bg-paper">
       <a href="#main" className="skip-link">
         Skip to content
       </a>
       <Sidebar user={user} workspaces={workspaces} />
-      <div className="lg:pl-[230px]">
+      <div className="workspace-body lg:ml-[236px]">
         <Topbar user={user} workspaces={workspaces} />
         <main
           id="main"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1164px] wrap-anywhere px-4 pb-24 pt-0 sm:px-6 lg:px-8"
+          className="mx-auto w-full max-w-[1240px] wrap-anywhere px-4 pb-24 pt-0 sm:px-6 lg:px-8"
         >
           {children}
         </main>

@@ -1,3 +1,4 @@
+import { MetricGrid } from "@/components/ui/metric-grid";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -19,13 +20,21 @@ import { resolveWorkspace } from "@/lib/workspace";
 
 type Params = { workspace: string };
 
-export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
+export async function generateMetadata({
+  params
+}: {
+  params: Promise<Params>;
+}): Promise<Metadata> {
   const { workspace: slug } = await params;
   const workspace = await findWorkspaceBySlug(slug);
   return { title: workspace?.name ?? "Workspace" };
 }
 
-export default async function WorkspaceOverviewPage({ params }: { params: Promise<Params> }) {
+export default async function WorkspaceOverviewPage({
+  params
+}: {
+  params: Promise<Params>;
+}) {
   const { workspace: slug } = await params;
   const workspace = await resolveWorkspace(slug);
   const [dashboard, insights] = await Promise.all([
@@ -40,41 +49,38 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
     (installation) => installation.status === "SUSPENDED"
   );
   const connected = dashboard.repositories.length;
-  const active = dashboard.repositories.filter((repository) => repository.isActive).length;
+  const active = dashboard.repositories.filter(
+    (repository) => repository.isActive
+  ).length;
   const scored = dashboard.scores.length;
   const medianHealth =
     scored === 0
       ? null
-      : [...dashboard.scores].sort((a, b) => a - b)[Math.floor(scored / 2)] ?? null;
+      : ([...dashboard.scores].sort((a, b) => a - b)[Math.floor(scored / 2)] ??
+        null);
 
   return (
     <>
       <PageHeader
         breadcrumbs={[{ label: workspace.name }]}
-        title={workspace.name}
+        title="Overview"
         description={
           connected === 0
             ? "No repositories are connected yet. Install the GitHub App and activate the ones you want Backtrack to read."
-            : `${connected} ${connected === 1 ? "repository" : "repositories"}, ${active} collecting data. ${dashboard.attentionSummary.total} ${dashboard.attentionSummary.total === 1 ? "item needs" : "items need"} a decision or an owner.`
+            : `${active} of ${connected} ${connected === 1 ? "project" : "projects"} collecting data.`
         }
         meta={
           <>
-            {workspace.memberRole ? <MetaItem>{workspace.memberRole}</MetaItem> : null}
-            <MetaItem>
-              {dashboard.installations.length}{" "}
-              {dashboard.installations.length === 1 ? "installation" : "installations"}
-            </MetaItem>
             <MetaItem>
               <Icon name="clock" size={13} />
-              Last successful sync {formatRelativeTime(dashboard.lastSyncedAt)}
+              {dashboard.lastSyncedAt
+                ? `Last sync ${formatRelativeTime(dashboard.lastSyncedAt)}`
+                : "No successful sync yet"}
             </MetaItem>
           </>
         }
         actions={
           <>
-            <ButtonLink href={route.settings(workspace.slug)} variant="secondary">
-              Workspace settings
-            </ButtonLink>
             <ButtonLink href={route.settings(workspace.slug)} variant="accent">
               Connect repository
             </ButtonLink>
@@ -88,7 +94,10 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
             title="No repositories yet"
             description="Backtrack needs a GitHub App installation before it can read issues, pull requests, and activity. Nothing is collected until you choose which repositories to activate."
             action={
-              <ButtonLink href={route.settings(workspace.slug)} variant="accent">
+              <ButtonLink
+                href={route.settings(workspace.slug)}
+                variant="accent"
+              >
                 Open workspace settings
               </ButtonLink>
             }
@@ -97,64 +106,71 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
         </div>
       ) : (
         <>
-          <dl className="mt-6 grid grid-cols-2 overflow-hidden rounded-md border border-rule bg-paper lg:grid-cols-4">
-            <div className="border-b border-rule px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
-              <dt className="text-2xs text-ink-muted">Portfolio health</dt>
-              <dd className="mt-1.5 flex items-baseline gap-1.5">
-                <span className="text-2xl font-semibold leading-none tracking-[-0.03em] text-ink tabular">
-                  {medianHealth ?? "—"}
-                </span>
-                <span className="text-2xs text-ink-muted">/ 100</span>
-              </dd>
-              <p className="mt-2 text-2xs text-ink-muted">
-                Median across {scored} scored {scored === 1 ? "repository" : "repositories"}
-              </p>
-            </div>
-            <div className="border-b border-rule px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
-              <dt className="text-2xs text-ink-muted">Open issues</dt>
-              <dd className="mt-1.5 text-2xl font-semibold leading-none tracking-[-0.03em] text-ink tabular">
-                {dashboard.openIssues}
-              </dd>
-              <p className="mt-2 text-2xs text-ink-muted">
-                Latest metric snapshot per repository
-              </p>
-            </div>
-            <div className="px-4 py-4 sm:px-5 lg:border-r">
-              <dt className="text-2xs text-ink-muted">Open pull requests</dt>
-              <dd className="mt-1.5 text-2xl font-semibold leading-none tracking-[-0.03em] text-ink tabular">
-                {dashboard.openPullRequests}
-              </dd>
-              <p className="mt-2 text-2xs text-ink-muted">
-                Across every repository with a snapshot
-              </p>
-            </div>
-            <div className="px-4 py-4 sm:px-5">
-              <dt className="text-2xs text-ink-muted">Needs attention</dt>
-              <dd className="mt-1.5 flex items-baseline gap-1.5">
-                <span className="text-2xl font-semibold leading-none tracking-[-0.03em] text-amber tabular">
-                  {dashboard.attentionSummary.total}
-                </span>
-                <span className="text-2xs text-ink-muted">items</span>
-              </dd>
-              <p className="mt-2 text-2xs text-ink-muted">
-                {counts.now} act now · {counts.soon} this week · {counts.watch} watch
-              </p>
-            </div>
-          </dl>
+          <MetricGrid
+            metrics={[
+              {
+                label: "Portfolio health",
+                value: medianHealth,
+                tone: "green",
+                icon: "health",
+                detail: scored
+                  ? `Median out of 100 · ${scored} scored`
+                  : "No scores yet"
+              },
+              {
+                label: "Open issues",
+                value:
+                  dashboard.health.status === "empty"
+                    ? null
+                    : dashboard.openIssues,
+                tone: "blue",
+                icon: "issues",
+                detail: "Latest project snapshots"
+              },
+              {
+                label: "Open pull requests",
+                value:
+                  dashboard.health.status === "empty"
+                    ? null
+                    : dashboard.openPullRequests,
+                tone: "violet",
+                icon: "pulls",
+                detail: "Latest project snapshots"
+              },
+              {
+                label: "Needs attention",
+                value: counts.total,
+                tone: "orange",
+                icon: "clock",
+                detail: `${counts.now} now · ${counts.soon} soon · ${counts.watch} watch`
+              }
+            ]}
+          />
+          {dashboard.health.status !== "ready" && (
+            <p className="mt-3 text-xs text-amber">
+              Project coverage is {dashboard.health.status}. Totals reflect
+              available snapshots only.
+            </p>
+          )}
 
-          <section aria-labelledby="repositories-heading" className="mt-12">
+          <section aria-labelledby="repositories-heading" className="mt-9">
             <SectionHeading
               id="repositories-heading"
               title="Repositories"
               aside={`${connected} connected · ${connected - active} not collecting`}
-              description="Health appears after the first metric snapshot. Open counts are the latest known state."
             />
-            <div className="mt-6">
-              <PortfolioList repositories={dashboard.views} workspaceSlug={workspace.slug} />
+            <div className="mt-3">
+              <PortfolioList
+                repositories={dashboard.views}
+                workspaceSlug={workspace.slug}
+              />
             </div>
           </section>
 
-          <MaintenanceSignals insights={insights} workspaceSlug={workspace.slug} />
+          <MaintenanceSignals
+            insights={insights}
+            workspaceSlug={workspace.slug}
+          />
 
           <div className="mt-14 grid gap-12 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] xl:gap-16">
             <section aria-labelledby="attention-heading" className="min-w-0">
@@ -197,8 +213,8 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                       </Link>
                     }
                   >
-                    The GitHub App installation was suspended. Health history is kept,
-                    but no new data is collected.
+                    The GitHub App installation was suspended. Health history is
+                    kept, but no new data is collected.
                   </Notice>
                 ) : dashboard.installations.length === 0 ? (
                   <Notice
@@ -213,8 +229,8 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                       </Link>
                     }
                   >
-                    No repository can be read until the app is installed for this
-                    workspace.
+                    No repository can be read until the app is installed for
+                    this workspace.
                   </Notice>
                 ) : null}
 
@@ -241,7 +257,10 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                       value: "Derived from open work"
                     }
                   ].map((row) => (
-                    <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
+                    <div
+                      key={row.label}
+                      className="flex items-baseline justify-between gap-4 py-2.5"
+                    >
                       <dt className="text-xs text-ink-soft">{row.label}</dt>
                       <dd className="text-xs text-ink">{row.value}</dd>
                     </div>
@@ -256,7 +275,8 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                   </p>
                 ) : null}
                 <p className="mt-2 text-2xs leading-relaxed text-ink-muted">
-                  Synchronization times vary by project. Check project settings if an update is missing.
+                  Synchronization times vary by project. Check project settings
+                  if an update is missing.
                 </p>
               </div>
             </aside>

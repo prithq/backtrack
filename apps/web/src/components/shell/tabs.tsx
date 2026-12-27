@@ -26,7 +26,7 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
       aria-label={label}
       className="scrollbar-none -mb-px -mx-4 overflow-x-auto border-b border-rule px-4 sm:mx-0 sm:px-0"
     >
-      <ul className="flex flex-wrap items-stretch gap-x-5">
+      <ul className="flex items-stretch gap-x-6 whitespace-nowrap">
         {items.map((item) => {
           const active = item.exact
             ? pathname === item.href
@@ -38,7 +38,7 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
                 ref={active ? activeRef : undefined}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative inline-flex min-h-11 items-center gap-1.5 text-xs transition-colors ${
+                className={`relative inline-flex min-h-11 items-center gap-1.5 text-sm transition-colors ${
                   active ? "font-medium text-ink" : "text-ink-muted hover:text-ink"
                 }`}
               >

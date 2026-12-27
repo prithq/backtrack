@@ -46,7 +46,7 @@
 
   --font-sans: var(--instrument), Arial, sans-serif;
   --font-mono: var(--plex), monospace;
-  --font-display: var(--font-sans);
+  --font-display: var(--newsreader), Georgia, serif;
 
   --text-2xs: 0.875rem;
   --text-xs: 0.875rem;
@@ -321,13 +321,17 @@ progress::-webkit-progress-value { background: var(--color-ink); }
 progress::-webkit-progress-bar { background: var(--color-rule); }
 
 /* Reflow conversation metadata, keeping selection and menus in reach. */
-.triage-table { background: white; }
+.triage-table { background: var(--color-paper); }
+.triage-table thead { background: var(--color-paper-sunk); }
+.triage-table tbody tr:last-child { border-bottom: 0; }
+.triage-table :is(th, td):first-child { padding-left: 16px; }
+.triage-table :is(th, td):last-child { padding-right: 16px; }
 .triage-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--color-ink); }
 @media (max-width: 820px), (min-width: 1024px) and (max-width: 1080px) {
   .triage-table { min-width: 0; display: block; }
   .triage-table thead, .triage-table tbody { display: block; }
   .triage-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
-  .triage-table td, .triage-table th { padding: 0; max-width: 100%; }
+  .triage-table tr :is(td, th):is(:first-child, :last-child), .triage-table td, .triage-table th { padding: 0; max-width: 100%; }
   .triage-table td:has(a[target="_blank"]) { width: 100%; }
   .triage-table td:last-child { margin-left: auto; }
   .triage-table th:not(:has(input)) { position: absolute; clip-path: inset(50%); width: 1px; }
@@ -340,4 +344,39 @@ progress::-webkit-progress-bar { background: var(--color-rule); }
   .access-table th, .access-table td { padding: 0; min-width: 0; }
   .access-table th[scope="row"] { width: 100%; }
   .access-table td:last-child { margin-left: auto; }
+}
+
+@media screen and (min-width: 1024px) {
+  .workspace-shell {
+    background: #f7f6f4;
+    padding-top: 10px;
+    padding-right: 10px;
+  }
+
+  .workspace-body {
+    background: var(--color-paper);
+    border: 1px solid var(--color-rule);
+    border-radius: 18px 18px 0 0;
+    min-height: calc(100dvh - 10px);
+  }
+
+  .workspace-body > header {
+    border-radius: 18px 18px 0 0;
+  }
+}
+
+.workspace-body main :where(h2, h3, section)[id] {
+  scroll-margin-top: 84px;
+}
+
+.metric::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 92px;
+  height: 84px;
+  background: radial-gradient(circle, #dededa 1.2px, transparent 1.5px) 0 0 / 7px 7px;
+  mask-image: radial-gradient(ellipse at top right, black, transparent 74%);
+  border-radius: inherit;
+  pointer-events: none;
 }

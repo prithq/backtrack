@@ -75,7 +75,7 @@ function WorkspaceSwitcher({
                 event.currentTarget.closest("details")?.removeAttribute("open");
                 onNavigate?.();
               }}
-              className="flex items-center gap-2.5 rounded-xs px-2 py-2 text-xs text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink"
+              className="flex items-center gap-2.5 rounded-xs px-2 py-2 text-xs text-ink-soft transition-colors hover:bg-paper-inset hover:text-ink"
             >
               <span className="grid size-6 place-items-center rounded-xs border border-rule bg-paper-sunk text-xs font-medium text-ink-soft">
                 {initials(workspace.name).slice(0, 2)}
@@ -123,7 +123,7 @@ export function SidebarContents({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-20 shrink-0 items-center justify-between px-6">
+      <div className="flex h-[76px] shrink-0 items-center justify-between px-6">
         <Wordmark href={activeSlug ? route.workspace(activeSlug) : "/"} />
         {closeButton}
       </div>
@@ -140,6 +140,7 @@ export function SidebarContents({
       >
         {groups.map((group, groupIndex) => (
           <div key={group.label} className={groupIndex === 0 ? "" : "mt-5"}>
+            <p className="mb-2 px-3 font-mono text-[11px] uppercase tracking-[0.13em] text-ink-muted">{group.label}</p>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active =
@@ -153,16 +154,16 @@ export function SidebarContents({
                       href={item.href}
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
-                      className={`relative flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors duration-150 ${
+                      className={`relative flex h-10 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors duration-150 ${
                         active
-                          ? "bg-ink font-medium text-paper"
-                          : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
+                          ? "bg-[#e9e8e5] font-semibold text-ink"
+                          : "text-ink-soft hover:bg-paper-inset hover:text-ink"
                       }`}
                     >
                       <Icon
                         name={item.icon}
                         size={19}
-                        className={active ? "text-paper" : "text-ink-muted"}
+                        className={active ? "text-ink" : "text-ink-muted"}
                       />
                       {item.label}
                     </Link>
@@ -196,16 +197,16 @@ export function SidebarContents({
             href={settingsHref}
             onClick={onNavigate}
             aria-current={isActivePath(pathname, settingsHref) ? "page" : undefined}
-            className={`flex h-11 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors ${
+            className={`flex h-10 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors ${
               isActivePath(pathname, settingsHref)
-                ? "bg-ink font-medium text-paper"
-                : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
+                ? "bg-[#e9e8e5] font-semibold text-ink"
+                : "text-ink-soft hover:bg-paper-inset hover:text-ink"
             }`}
           >
             <Icon
               name="settings"
               size={19}
-              className={isActivePath(pathname, settingsHref) ? "text-paper" : "text-ink-muted"}
+              className={isActivePath(pathname, settingsHref) ? "text-ink" : "text-ink-muted"}
             />
             Settings
           </Link>
@@ -214,7 +215,7 @@ export function SidebarContents({
         {user ? (
           <details {...account.menuProps} className="relative">
             <summary className="flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm hover:bg-paper-sunk">
-              <span className="rounded-full bg-paper-inset p-1.5 text-xs">{initials(user.name)}</span>
+              <span className="grid size-8 place-items-center rounded-full bg-[#dfebff] text-[#254a89] text-xs">{initials(user.name)}</span>
               <span className="min-w-0 flex-1 truncate">{user.name}</span>
               <Icon name="chevronDown" size={16} />
             </summary>
@@ -234,7 +235,7 @@ export function SidebarContents({
 
 export function Sidebar({ user, workspaces }: { user: AuthUser | null; workspaces: Workspace[] }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[230px] border-r border-rule bg-paper lg:block">
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[236px] bg-[#f7f6f4] lg:block">
       <SidebarContents user={user} workspaces={workspaces} />
     </aside>
   );

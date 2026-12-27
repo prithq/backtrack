@@ -20,9 +20,9 @@ export function SectionHeading({
   className = ""
 }: SectionHeadingProps) {
   return (
-    <div className={`border-b border-rule pb-2.5 ${className}`}>
+    <div className={`pb-1 ${className}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1">
-        <h2 id={id} className="text-lg font-[560] tracking-[-0.035em] text-ink">
+        <h2 id={id} className="text-[20px] font-[570] tracking-[-0.035em] text-ink">
           {title}
         </h2>
         {aside ? <div className="text-2xs text-ink-muted">{aside}</div> : null}

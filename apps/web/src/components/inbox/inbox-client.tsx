@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { MetricGrid } from "@/components/ui/metric-grid";
 import { Icon } from "@/components/icons";
 import { FocusedReview } from "./focused-review";
 import { buttonClass, ButtonLink } from "@/components/ui/button";
@@ -45,9 +46,6 @@ const sectionDescription: Record<string, string> = {
   deferred: "Reminders you set. They return automatically.",
   dismissed: "Hidden until the reading materially changes."
 };
-
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
 
 export function InboxClient({
   context, incomplete, disconnected, workspace,
@@ -291,14 +289,6 @@ export function InboxClient({
     }
   };
 
-  const description =
-    summary.totalActive === 0 || items.length === 0
-      ? undefined
-      : `${plural(summary.totalActive, "item")} in your queue. ${plural(
-          summary.needsAttention,
-          "item"
-        )} ${summary.needsAttention === 1 ? "needs" : "need"} attention now.`;
-
   return (
     <>
       {review ? <FocusedReview key={review.position} item={current} position={review.position}
@@ -309,13 +299,21 @@ export function InboxClient({
         onDismiss={() => current && void dismiss(current,"")}
         onDefer={() => current && void defer(current,"tomorrow")}
       /> : <>
-      <PageHeader title="Today" breadcrumbs={[]} description={description}
+      <PageHeader title="Today" breadcrumbs={[]}
         actions={filters.state==="active" && items.length ? <button ref={startRef} disabled={!!busyId}
           className={buttonClass({variant:"primary",className:"w-full sm:w-auto"})}
           onClick={()=>setReview({ids:items.map(item=>item.id),position:0})}>
           Start review <Icon name="arrowRight" size={17}/>
         </button> : undefined} />
       {incomplete && !disconnected && !syncing && <p className="mt-3 text-sm text-amber">Coverage is incomplete. Some projects may be paused, unsynced or missing data. <Link className="underline" href={route.settings(workspace.slug)}>Check synchronization</Link></p>}
+      {!disconnected && !syncing && summary.totalActive > 0 && (
+        <MetricGrid metrics={[
+          { label: "Active items", value: summary.totalActive, icon: "inbox", tone: "blue" },
+          { label: "Needs attention", value: summary.needsAttention, icon: "alert", tone: "orange" },
+          { label: "Up next", value: summary.upNext, icon: "clock", tone: "violet" },
+          { label: "Watch", value: summary.watch, icon: "activity", tone: "green" }
+        ]} />
+      )}
       </>}
       {notice ? (
         <div
@@ -354,7 +352,7 @@ export function InboxClient({
         </div>
       ) : null}
 
-      {!review && <div className="mt-8 grid gap-8 xl:grid-cols-[minmax(0,1fr)_264px]">
+      {!review && <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Maintenance queue</h2>
@@ -461,7 +459,7 @@ export function InboxClient({
       ) : null}
 
       </div>
-      <aside className="min-w-0 xl:border-l xl:border-rule xl:pl-6">
+      <aside className="min-w-0 self-start rounded-lg border border-rule p-5">
         {!disconnected && context}
         <details>
           <summary className="flex items-center gap-2 py-2 text-sm font-medium"><Icon name="chevronDown" size={16}/>Session summary</summary>
@@ -544,7 +542,7 @@ export function EmptyInbox({
   const copy = getCopy();
 
   return (
-    <div role="status" className="mt-12 max-w-[52ch]">
+    <div role="status" className="mt-5 rounded-lg border border-rule p-6">
       <span className="grid size-8 place-items-center rounded-sm border border-rule bg-paper-sunk text-ink-muted">
         <Icon name="inbox" size={16} />
       </span>

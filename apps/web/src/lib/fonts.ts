@@ -12,3 +12,10 @@ export const mono = localFont({
   variable: "--plex",
   display: "swap"
 });
+
+export const editorial = localFont({
+  src: "../app/fonts/Newsreader-Variable.woff2",
+  weight: "200 800",
+  variable: "--newsreader",
+  display: "swap"
+});
