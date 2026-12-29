@@ -25,7 +25,7 @@ export function MobileNav({
         type="button"
         onClick={() => dialogRef.current?.showModal()}
         aria-label="Open navigation"
-        className="grid size-9 place-items-center rounded-sm border border-rule bg-paper text-ink transition-colors hover:bg-paper-sunk lg:hidden"
+        className="grid size-9 shrink-0 place-items-center rounded-sm border border-rule bg-paper text-ink transition-colors hover:bg-paper-sunk lg:hidden"
       >
         <Icon name="menu" size={18} />
       </button>

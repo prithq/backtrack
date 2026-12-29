@@ -14,9 +14,12 @@ export async function TodayContext({workspace,health}:{workspace:Workspace;healt
     <p className="mb-2 text-xs text-ink-muted">Latest index out of 100</p>
     {!health && <p className="text-sm">Health is unavailable.</p>}
     {health?.repositories.slice(0,4).map(({repository,score,status})=>
-      <Link key={repository.id} href={route.health(workspace.slug,repository.name)} className="flex items-center justify-between gap-3 rounded-sm py-2 text-sm hover:underline">
+      <Link key={repository.id} href={route.health(workspace.slug,repository.name)} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-sm py-2.5 text-sm hover:underline">
         <span>{repository.name}</span>
         <span className="shrink-0 text-right">{status!=="ready" && <span className="text-xs text-ink-muted">{status} </span>}{score??"—"}</span>
+        {score !== null && <span aria-hidden="true" className="score-strip col-span-2">
+          <span className="block h-full bg-[#346de0]" style={{width: score + "%"}} />
+        </span>}
       </Link>)}
     <div className="my-5 border-y border-rule py-5">
       <h2 className="font-semibold">Maintenance guidance</h2>

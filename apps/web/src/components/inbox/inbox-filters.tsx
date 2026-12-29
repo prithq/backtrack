@@ -40,7 +40,7 @@ export function InboxViewTabs({
           >
             {viewLabel(view.state)}
             <span
-              className={`tabular text-2xs ${current ? "text-ink-muted" : "text-ink-faint"}`}
+              className={`tabular rounded-xs bg-paper-inset px-1.5 text-[12px] font-medium ${current ? "text-ink" : "text-ink-muted"}`}
             >
               {view.count}
             </span>

@@ -115,7 +115,19 @@ export function NotificationItem({
           </Link>
         )
       ) : (
-        <div className="flex items-start gap-2 py-3 pl-3 pr-8">{body}</div>
+        <div className="py-3 pl-3 pr-8">
+          {body}
+          {!notification.read && onOpen ? (
+            <button
+              type="button"
+              aria-label={`Mark as read: ${notification.title}`}
+              onClick={() => onOpen(notification)}
+              className="ml-3.5 mt-1 min-h-7 text-xs text-blue hover:underline"
+            >
+              Mark as read
+            </button>
+          ) : null}
+        </div>
       )}
 
       {onDismiss ? (

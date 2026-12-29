@@ -75,7 +75,7 @@ export function SignInForm() {
     <div className="w-full">
       <div className="rounded-b-lg border border-rule bg-paper p-5 sm:p-7">
         <div className="flex items-baseline justify-between gap-4">
-          <h1 className="text-[27px] font-[550] leading-tight tracking-[-0.05em] text-ink">
+          <h1 className="font-display text-[31px] font-[530] leading-tight tracking-[-0.045em] text-ink">
             {mode === "signin" ? "Sign in to Backtrack" : "Create your account"}
           </h1>
         </div>

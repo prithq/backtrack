@@ -39,37 +39,25 @@ const main = async () => {
   assert(statesHtml.includes("Interface states"), "/states did not render");
 
   const root = await fetch(`${base}/`, { redirect: "manual" });
-  assert(root.status === 307, `/ expected 307, got ${root.status}`);
-  assert(
-    root.headers.get("location")?.endsWith("/sign-in"),
-    `/ did not redirect to /sign-in (${root.headers.get("location")})`
-  );
+  assert(root.status === 200, `/ expected 200, got ${root.status}`);
+  const landing = await root.text();
+  assert(landing.includes("Less maintenance."), "/ did not render the landing page");
+  assert(landing.includes('href="/sign-in"'), "/ has no sign-in link");
 
-  const workspace = await fetch(`${base}/harbor-labs`, { redirect: "manual" });
-  assert(
-    workspace.status === 307,
-    `/harbor-labs expected 307, got ${workspace.status}`
-  );
-
-  const inbox = await fetch(`${base}/harbor-labs/inbox`, { redirect: "manual" });
-  assert(
-    inbox.status === 307,
-    `/harbor-labs/inbox should require a session (got ${inbox.status})`
-  );
-
-  const policy = await fetch(`${base}/harbor-labs/repositories/core/policy`, {
-    redirect: "manual"
-  });
-  assert(
-    policy.status === 307,
-    `/harbor-labs/repositories/core/policy should require a session (got ${policy.status})`
-  );
-
-  const missing = await fetch(`${base}/does-not-exist`, { redirect: "manual" });
-  assert(
-    missing.status === 307,
-    `/does-not-exist should require a session (got ${missing.status})`
-  );
+  for (const path of [
+    "/harbor-labs",
+    "/harbor-labs/inbox",
+    "/harbor-labs/repositories/core/policy",
+    "/does-not-exist"
+  ]) {
+    const response = await fetch(base + path, { redirect: "manual" });
+    assert(response.status === 307, `${path} expected 307, got ${response.status}`);
+    const location = response.headers.get("location");
+    assert(
+      location && new URL(location, base).href === new URL("/sign-in", base).href,
+      `${path} did not redirect to sign-in (${location})`
+    );
+  }
 
   console.log("route smoke passed");
 };

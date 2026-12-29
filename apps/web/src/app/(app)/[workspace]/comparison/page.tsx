@@ -49,24 +49,24 @@ export default async function InsightsPage({ params }: { params: Promise<Params>
         <div className="border-b border-rule px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
           <dt className="text-2xs text-ink-muted">Act now</dt>
           <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">{counts.now}</dd>
-          <p className="mt-2 text-2xs text-ink-muted">Security or unowned for 30+ days</p>
+          <dd className="mt-2 text-2xs text-ink-muted">Security or unowned for 30+ days</dd>
         </div>
         <div className="border-b border-rule px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
           <dt className="text-2xs text-ink-muted">This week</dt>
           <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">{counts.soon}</dd>
-          <p className="mt-2 text-2xs text-ink-muted">Unowned for 14+ days or waiting 7+</p>
+          <dd className="mt-2 text-2xs text-ink-muted">Unowned for 14+ days or waiting 7+</dd>
         </div>
         <div className="px-4 py-4 sm:px-5 lg:border-r">
           <dt className="text-2xs text-ink-muted">Watch</dt>
           <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">{counts.watch}</dd>
-          <p className="mt-2 text-2xs text-ink-muted">Idle 60+ days or stale drafts</p>
+          <dd className="mt-2 text-2xs text-ink-muted">Idle 60+ days or stale drafts</dd>
         </div>
         <div className="px-4 py-4 sm:px-5">
           <dt className="text-2xs text-ink-muted">Scored repositories</dt>
           <dd className="mt-1.5 text-2xl font-semibold text-ink tabular">
             {dashboard.scores.length}
           </dd>
-          <p className="mt-2 text-2xs text-ink-muted">Have at least one metric snapshot</p>
+          <dd className="mt-2 text-2xs text-ink-muted">Have at least one metric snapshot</dd>
         </div>
       </dl>
 

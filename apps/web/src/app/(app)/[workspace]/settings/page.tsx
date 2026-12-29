@@ -107,7 +107,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                 return (
                   <div
                     key={installation.id}
-                    className="rounded-sm border border-rule bg-paper px-4 py-3"
+                    className="rounded-lg border border-rule bg-paper p-5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="flex min-w-0 flex-wrap items-center gap-3">

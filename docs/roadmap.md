@@ -2,7 +2,7 @@
 
 These are directions for discussion, without release dates or commitments.
 
-## Available on main
+## Implemented in this checkout
 
 The [maintenance inbox](part9-maintenance-inbox.md) combines repository
 activity, evidence and personal workflow. Confirmed triage, saved views,
@@ -21,7 +21,10 @@ bulk issue actions, action history and in-app notifications are implemented.
 - **Automation.** Graduated Autopilot is experimental work outside this
   baseline. Any initial execution proposal is limited to adding or removing
   issue labels. Full Act is unsupported.
-- **Longer term.** AI-assisted summaries remain a product idea. The current
-  evidence engine is deterministic and exposes no AI endpoint.
+- **Intelligence.** Repository evidence and inbox ranking remain deterministic.
+  The [workspace settings](stage15a1-workspace-intelligence.md) and bounded
+  [relationship](stage15b-semantic-maintenance.md), [readiness](stage15c-contribution-gate.md)
+  and [writing](stage15d-maintenance-writing.md) previews have API routes.
+  Treat synthetic examples separately from live GitHub analysis.
 
 Use the [contribution guide](../CONTRIBUTING.md) to propose a specific workflow.

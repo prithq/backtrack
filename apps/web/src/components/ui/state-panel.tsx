@@ -36,7 +36,7 @@ export function StatePanel({
   detail?: ReactNode;
 }) {
   return (
-    <div className={`overflow-hidden rounded-md border bg-paper ${frame[tone]}`}>
+    <div className={`overflow-hidden rounded-lg border bg-paper ${frame[tone]}`}>
       <div
         className={`grid gap-5 p-5 sm:p-6 ${
           detail ? "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-8" : ""

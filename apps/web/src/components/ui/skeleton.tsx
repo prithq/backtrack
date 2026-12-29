@@ -14,7 +14,7 @@ export function TextSkeleton({ lines = 3 }: { lines?: number }) {
 
 export function PageSkeleton() {
   return (
-    <div className="pt-6 sm:pt-8" aria-busy="true" aria-label="Loading repository">
+    <div className="pt-6 sm:pt-8" role="status" aria-busy="true" aria-label="Loading repository">
       <Skeleton className="h-3 w-40" />
       <div className="mt-4 flex items-start justify-between gap-8">
         <div className="w-full max-w-xl space-y-3">
