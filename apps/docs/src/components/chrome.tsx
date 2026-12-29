@@ -15,7 +15,7 @@ export function Header({menu}:{menu?:React.ReactNode}){
     <div className={menu ? "bar" : "bar wrap"}>
       {menu}<Brand/>
       {menu ? <Search/> : <nav aria-label="Primary">
-        <a href="#guides">Guides</a><a href="#library">Browse docs</a>
+        <a href="/#guides">Guides</a><a href="/#library">Browse docs</a>
         <Link href="/project/availability">Availability</Link>
       </nav>}
       <div className="tools">
@@ -29,7 +29,7 @@ export function Header({menu}:{menu?:React.ReactNode}){
 export function Footer(){
   return <footer className="wrap">
     <div><Brand/><p>Built for the people who keep open source moving.</p></div>
-    <nav aria-label="Footer"><Link href="/project/changelog">Changelog</Link>
+    <nav aria-label="Footer"><a href={repo}>GitHub</a><Link href="/project/changelog">Changelog</Link>
       <Link href="/developers/contributing">Contribute</Link>
       <a href={repo+"/issues"}>Report an issue <ArrowUpRight size={14}/></a>
     </nav>

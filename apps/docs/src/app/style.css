@@ -23,21 +23,21 @@ button:hover,a:hover,summary:hover {color:var(--color-link)}
 svg {flex:none}
 .wrap {width:min(1160px,90%);margin-inline:auto}
 .mast {background:var(--color-paper);position:sticky;top:0;z-index:10;border-bottom:1px solid var(--color-rule)}
-.bar,footer,.tools,.brand,.bar nav,footer nav,.tools a,footer nav a {display:flex;align-items:center}
+.bar,footer,.tools,.brand,.bar>nav,footer nav,.tools a,footer nav a {display:flex;align-items:center}
 .bar,footer {justify-content:space-between;gap:22px}
 .bar {height:76px;font-size:14px;font-weight:520}
 .bar:not(.wrap) {max-width:1460px;padding-inline:3%;margin:auto}
 .brand {letter-spacing:-.055em;font-size:22px;font-weight:700;gap:6px;line-height:1;color:var(--color-ink)}
 .brand span {margin-left:8px;padding-left:14px;border-left:1px solid #ccccc9;font:500 15px/1.25 var(--sans);color:#555;letter-spacing:-.02em}
 .tools,footer nav {gap:24px}
-.bar nav {gap:34px;color:#484846}
+.bar>nav {gap:34px;color:#484846}
 .tools a,footer nav a {gap:6px}
 .visit {padding:9px 14px;background:#171717;color:white;border-radius:9px}
 .visit:hover {transform:translateY(-2px);background:#383838;color:white}
 footer {padding-block:42px 60px;border-top:1px solid var(--color-rule);font-size:14px}
 footer p {color:var(--color-muted);margin-top:14px}
 @media(max-width:900px){
- .bar nav,.tools span {display:none}
+ .bar>nav,.tools span {display:none}
  .bar {height:64px;gap:12px}
  .tools {gap:14px}
  footer {align-items:flex-start;flex-direction:column}

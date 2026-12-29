@@ -59,7 +59,7 @@ export default async function Article({params}:Props){
     <a className="edit" href={repo+"/edit/main/apps/docs/content/"+file}><Pencil size={14}/> Edit on GitHub</a>
     <nav className="siblings" aria-label="More guides">{[pages[index-1],pages[index+1]].map((p,i)=>p&&<Link className={i?"next":"previous"} key={p.href} href={p.href}><small>{i?"Next →":"← Previous"}</small>{p.title}</Link>)}</nav>
    </main>
-   <aside className="outline"><strong>On this page</strong>{toc}</aside>
+   <aside className="page-toc"><strong>On this page</strong>{toc}</aside>
   </div>
   <Footer/>
  </>

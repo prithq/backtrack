@@ -1,13 +1,13 @@
 .reader{display:grid;grid-template-columns:228px minmax(0,680px) 190px;gap:4%;justify-content:center;max-width:1460px;padding:54px 3% 95px;margin:auto}
-.sidebar,.outline{position:sticky;top:110px;align-self:start;max-height:calc(100dvh - 140px);overflow:auto;scrollbar-width:thin}
-.sidebar,.drawer,.outline,.compact,.crumb,.edit{font-size:14px}
+.sidebar,.page-toc{position:sticky;top:110px;align-self:start;max-height:calc(100dvh - 140px);overflow:auto;scrollbar-width:thin}
+.sidebar,.drawer,.page-toc,.compact,.crumb,.edit{font-size:14px}
 .reader summary,.drawer summary{display:flex;align-items:center;gap:6px;font-weight:590;padding:9px 3px}
 details[open]>summary svg{transform:rotate(90deg)}
-.reader details a,.drawer a,.outline a{display:block;padding:6px 10px;color:var(--color-muted);border-radius:7px}
+.reader details a,.drawer a,.page-toc a{display:block;padding:6px 10px;color:var(--color-muted);border-radius:7px}
 .reader details a,.drawer a{margin-left:14px}
-.reader details a:hover,.drawer a:hover,.outline a:hover{color:var(--color-link)}
+.reader details a:hover,.drawer a:hover,.page-toc a:hover{color:var(--color-link)}
 .reader details [aria-current],.drawer [aria-current]{background:#e5effc;color:#114f9f;font-weight:600}
-.outline strong{display:block;padding:9px 10px;font-weight:590}
+.page-toc strong{display:block;padding:9px 10px;font-weight:590}
 .menu,.compact{display:none}
 .crumb,.edit{display:flex;align-items:center;gap:9px;color:var(--color-muted);padding-block:9px}
 .reader h1{font-size:clamp(40px,4.4vw,58px);margin:22px 0 12px;overflow-wrap:anywhere}
@@ -35,7 +35,7 @@ details[open]>summary svg{transform:rotate(90deg)}
 .siblings .next{text-align:right;grid-column:2}
 @media(max-width:1120px){
 .reader{grid-template-columns:219px minmax(0,680px)}
-.outline{display:none}
+.page-toc{display:none}
 .compact{display:block;border-bottom:1px solid var(--color-rule);padding-block:6px}
 .reader .compact summary{display:list-item}
 }
