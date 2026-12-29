@@ -1,0 +1,20 @@
+---
+title: "Shadow Mode"
+description: "Shadow Mode evaluates a policy against repository evidence and records what would happen without changing GitHub."
+order: 5
+---
+
+## Inspect a run
+
+Open the project’s **Policy** tab. Confirm that the revision is valid, current and in `shadow` mode. Review the evaluated resource, rule ID, evidence and safety decision together.
+
+<Diagram label="A policy revision and contribution evidence feed evaluation, which produces a read-only record" chart="graph TD
+A[Policy revision] --> C[Evaluate rule]
+B[Evidence] --> C
+C --> D[Record decision]" />
+
+## Explain a missing suggestion
+
+For a bug rule, check the label, confidence and enabled flag. With read-only App permissions the intended action may also be blocked. Disabled policies do not produce an active recommendation.
+
+The database constrains recorded evaluations to remain unexecuted. See [understanding recommendations](/policies/recommendations).

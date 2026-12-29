@@ -1,0 +1,15 @@
+---
+title: "Understanding recommendations"
+description: "A recommendation explains a match between a policy revision and observed evidence. It helps you decide whether to intervene."
+order: 6
+---
+
+## Reconstruct the decision
+
+Read the rule ID and revision. Check the repository and item number, then compare the matched finding with the source. Look at effective trust and any safety restrictions separately.
+
+For example, a rule can identify an issue missing details while the installation lacks permission to label it. Both facts can be true.
+
+## Recheck before acting
+
+A later edit can invalidate the original finding. Refresh the source and policy before considering a separate [manual action](/concepts/actions). Historical evaluations cannot authorize a new write.

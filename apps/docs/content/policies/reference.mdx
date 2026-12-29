@@ -1,0 +1,27 @@
+---
+title: "Policy configuration reference"
+description: "Version 1 accepts a strict YAML document. Unknown keys and unsupported values fail validation."
+order: 3
+---
+
+## Document fields
+
+- `version` must be the number `1`. Set `mode` to `shadow` or `disabled`.
+- Optional `defaults.trust` starts at `observe`. A rule can override it with its own [trust level](/policies/trust).
+- `rules` defaults to an empty list. Supply at most 50 rules.
+
+```yaml
+version: 1
+mode: disabled
+rules: []
+```
+
+## Rule fields
+
+Give each rule a unique `id` of 2–64 lowercase letters, numbers or hyphens, starting with a letter or number. Include a `description` of 1–300 characters. Optional `enabled` defaults to true.
+
+Supply `when.intelligence` and optionally `when.resource`, `trust` and `action`. See [condition types](/policies/conditions) for required arguments.
+
+## File limits
+
+Keep the file within 64 KiB and eight nesting levels. Avoid aliases, merge keys and custom tags. Fix parser errors before interpreting a missing evaluation.

@@ -1,0 +1,15 @@
+---
+title: "Semantic relationships"
+description: "The offline preview retrieves similar sample conversations and can classify possible links. It does not process live repositories."
+order: 4
+---
+
+## Prepare a disposable fixture
+
+Use the server’s synthetic test setup with an active installation and the available, opted-in, unarchived `fixture-org/fixture-repo`. Use an owner or administrator account in a workspace without a WorkspaceAI record. Set `AI_PROVIDER=fake` on the API and worker and leave hosted credentials unset. An ordinary fresh installation has no such fixtures.
+
+## Compare candidates
+
+In **Contributions**, filter to the fixture and choose **Analyze sample**. Refresh after the worker runs. If decisions are enabled, choose **Classify pairs** and refresh again. Compare the source revisions, dates and error codes.
+
+Two reports can mention the same library while describing unrelated problems. Check [duplicate evidence](/intelligence/duplicates) before reviewing a pair.

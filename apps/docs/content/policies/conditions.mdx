@@ -1,0 +1,25 @@
+---
+title: "Conditions and supported actions"
+description: "Each rule selects one intelligence condition. Optional resource filters narrow which conversations qualify."
+order: 4
+---
+
+## Select evidence
+
+Under `when.intelligence` choose one `type` and its corresponding field.
+
+- `contribution_quality` requires `finding`, for example `missing_testing_information` or `missing_reproduction_steps`.
+- `waiting_context` requires `state` such as `waiting_for_review` or `blocked`. Optional `inactive_days` accepts 0–3650 whole days.
+- `relationship` requires `relationship`, one of `potential_duplicate`, `same_underlying_bug`, `related`, `possible_resolution` or `follow_up`.
+
+Optional `min_confidence` accepts `low`, `moderate` or `high`. In `when.resource` set `kind` to `issue` or `pull`. Supply up to ten labels in `labels_any`.
+
+## Describe an action
+
+Use `action.type` with one of the following combinations.
+
+- `issue.assign` or `issue.unassign` requires `login`.
+- `issue.add_label` or `issue.remove_label` requires `label`.
+- `issue.close`, `issue.reopen`, `pull.close` and `pull.reopen` take neither argument.
+
+A rule can omit the action entirely. The [writing example](/policies/writing) shows a complete suggestion. Target compatibility and permissions are checked separately.
