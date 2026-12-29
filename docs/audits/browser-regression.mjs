@@ -49,3 +49,28 @@ export async function verifyWorkspace(page) {
   await page.getByText("Audit regression probe", { exact: true }).waitFor();
   assert.equal(await mark.count(), 0);
 }
+
+// Use the disposable workspace with an active reminder and the non-selectable
+// cross-project issue list. These checks leave source conversations untouched.
+export async function verifyCompactWorkspace(page) {
+  const workspace = origin + "/audit-lab";
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(workspace + "/issues");
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  await menu.click();
+  await page.getByRole("dialog", { name: "Navigation" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.ok(await menu.evaluate((button) => button.ownerDocument.activeElement === button));
+
+  const header = page.locator(".triage-table thead");
+  assert.equal(await header.count(), 1);
+  assert.ok(await header.evaluate((el) => el.getBoundingClientRect().height <= 1));
+
+  await page.goto(workspace + "/repositories/core/issues");
+  await page.locator(".triage-table thead input").waitFor({ state: "visible" });
+  await page.goto(workspace + "/inbox");
+  const start = page.getByRole("button", { name: "Start review" });
+  await start.click();
+  await page.getByRole("button", { name: "← Inbox" }).click();
+  await start.waitFor();
+}
