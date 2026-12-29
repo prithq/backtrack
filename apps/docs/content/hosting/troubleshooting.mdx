@@ -1,0 +1,21 @@
+---
+title: "Troubleshooting"
+description: "Locate the first failing service before retrying an import or changing credentials."
+order: 10
+---
+
+## Sign-in fails
+
+Check the browser origin against `FRONTEND_URL` and `CORS_ORIGIN`. Use localhost consistently instead of switching to a numeric host halfway through sign-in. Restart after [configuration changes](/hosting/environment).
+
+## API returns 503
+
+For `/api/v1/health`, check PostgreSQL readiness, the runtime URL and driver. Verify migrations separately. A healthy database probe alone cannot establish queue health.
+
+## Projects stay empty
+
+Check installation selection, access and worker logs. Verify [Redis](/hosting/redis) and inspect failed jobs. For policy-only failures, check Contents read access and the file location on the default branch.
+
+## A write timed out
+
+Check Activity and GitHub state. Preserve request identifiers for investigation and redact credentials. Repeating an uncertain write can create unexpected changes.

@@ -1,0 +1,21 @@
+---
+title: "Running the applications"
+description: "Build shared packages first. The API serves data, the web app renders the workspace and the worker handles asynchronous processing."
+order: 7
+---
+
+## Start separate terminals
+
+After [installation](/hosting/installation), run one command per terminal from the repository root.
+
+```sh
+pnpm --filter @backtrack/server dev
+pnpm --filter @backtrack/web dev
+pnpm --filter @backtrack/worker dev
+```
+
+## Verify each process
+
+Visit `http://localhost:4000/api/v1/health` for database health. Open `http://localhost:3000/sign-in` and choose **Create one** to register locally. A new account starts without imported projects.
+
+The worker can perform real operations with configured credentials. Leave them blank for local UI checks. Check [queue connectivity](/hosting/redis) separately before diagnosing a delayed import.

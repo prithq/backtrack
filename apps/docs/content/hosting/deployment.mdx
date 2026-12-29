@@ -1,0 +1,19 @@
+---
+title: "Deployment"
+description: "Plan the web application, API and worker as separate processes sharing a compatible build and data model."
+order: 9
+---
+
+## Prepare a candidate
+
+Install from the frozen lockfile and build from one revision. Review pending migrations on a disposable copy first. Arrange database backups, Redis availability, TLS and private secret injection. Align browser origins, callback URLs and the API address before building the web bundle.
+
+## Verify each boundary
+
+Check API database health, sign-in and worker progress separately. Compare a read-only test import with GitHub and inspect webhook delivery before trusting ongoing synchronization. Keep write capabilities restricted until verified.
+
+## Publish only documentation
+
+For a docs-only host, use the monorepo root, run `pnpm install --frozen-lockfile` then `pnpm --filter @backtrack/docs build` and `pnpm --filter @backtrack/docs start`. Route the docs domain to port 3001. Include the shared web artwork and fonts at build time. No API or data service is required.
+
+Read [known limitations](/project/limitations) before release.

@@ -1,0 +1,15 @@
+---
+title: "Data handling"
+description: "Backtrack stores synchronized records to support local queries, historical comparisons and review decisions."
+order: 4
+---
+
+## Inventory stored information
+
+Treat issue bodies, comments, pull request metadata, user identities, webhook deliveries and action records as potentially sensitive. PostgreSQL holds persistent records. Redis carries background work. Protect database backups and worker access alongside the web service.
+
+## Plan retention
+
+Review `WEBHOOK_PAYLOAD_RETENTION_DAYS` for raw delivery cleanup. This setting covers a different lifecycle from synchronized issues and audit history. For example, an issue can remain available after its original event payload expires.
+
+Disconnecting an installation does not promise erasure. Document retention obligations separately and review [AI consent](/security/consent).

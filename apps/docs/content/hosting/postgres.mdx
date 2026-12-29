@@ -1,0 +1,20 @@
+---
+title: "PostgreSQL and Prisma"
+description: "PostgreSQL stores workspace membership, synchronized records and durable work. Prisma exposes the schema to the application packages."
+order: 4
+---
+
+## Verify the target
+
+Inspect `packages/database/prisma/schema.prisma` and the sibling migrations directory. For the local setup, both database URLs should point to the same disposable database. Select the driver explicitly with `DATABASE_ADAPTER=postgres`.
+
+```sh
+pnpm db:validate
+pnpm db:generate
+```
+
+## Interpret the checks
+
+Validation checks the schema and generation builds a matching client. Neither applies a table change. For example, a generated client can expect a column missing from an older database.
+
+Check [migration status](/hosting/migrations) before starting the API and worker.

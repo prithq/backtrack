@@ -1,0 +1,15 @@
+---
+title: "GitHub App permissions"
+description: "The installation limits which repositories Backtrack can reach and what operations it can request."
+order: 1
+---
+
+## Start read-only
+
+Use Metadata read for discovery, Issues read for issues and comments, Pull requests read for review data and Contents read for commit metadata and policy refresh. Select only the projects being evaluated.
+
+## Diagnose a blocked operation
+
+If imports work but a label change is unavailable, inspect the installation’s Issues permission. Manual triage checks for Issues write. A read-only trial should leave those controls unavailable.
+
+A rule cannot expand these grants. Review [action safety](/security/actions) separately before considering any permission change.
