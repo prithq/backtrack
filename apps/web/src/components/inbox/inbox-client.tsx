@@ -227,7 +227,7 @@ export function InboxClient({
       setSessionToken((value) => value + 1);
       setNotice({
         tone: "success",
-        message: "Dismissed from Today. The GitHub issue was not changed.",
+        message: "Dismissed from Inbox. The GitHub issue was not changed.",
         undo: () => void restore(item)
       });
       router.refresh();
