@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function PolicyLoading() {
   return (
-    <div className="pt-6 sm:pt-8" aria-busy="true" aria-label="Loading policy">
+    <div className="pt-6 sm:pt-8" role="status" aria-busy="true" aria-label="Loading policy">
       <Skeleton className="h-3 w-48" />
       <div className="mt-4 flex items-start justify-between gap-8">
         <div className="space-y-3">
