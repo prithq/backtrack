@@ -1,6 +1,4 @@
 .workspace-shell {
-  --color-rule: #e6e6e7;
-  --color-paper-sunk: #f8f8f8;
   --sky: #e8f3ff;
   --hill: url("../components/dashboard/hill.webp");
   font-size: 15px;
@@ -25,9 +23,15 @@
 }
 .workspace-body .page-heading {
   background:
-    linear-gradient(90deg, #fff 40%, #ffffffdf 60%, #ffffff33),
+    linear-gradient(90deg, #fff 40%, #ffffffed 63%, #ffffff55),
     var(--hill) right 65% / cover;
   min-height: 112px;
+}
+/* Keep scrolling project tabs on the same surface as their content. */
+.workspace-body .page-heading:has(nav.overflow-x-auto) {
+  background: var(--color-paper);
+  padding: 12px 0 0;
+  border-radius: 0;
 }
 .workspace-body .page-heading :is(p, nav) {
   color: var(--color-ink-soft);
@@ -254,6 +258,11 @@
       linear-gradient(90deg, #fff 12%, #fffe 44%, #fff5),
       var(--hill) 91% center / cover;
     padding: 20px 12px;
+  }
+  .workspace-body .page-heading {
+    background-image:
+      linear-gradient(90deg, #fff 10%, #ffffffed 60%, #ffffffb8),
+      var(--hill);
   }
   .welcome :is(h1, p) {
     max-width: 85%;
