@@ -12,16 +12,20 @@ export const sections = [
 ];
 
 export const groups = sections.map(([key, title]) => ({
-  key, title,
-  links: articles.entries.filter(page => page.info.path.startsWith(key + "/"))
-    .sort((a,b) => a.order - b.order)
-    .map(page => ({
-      title: page.title, section: title,
+  key,
+  title,
+  links: articles.entries
+    .filter((page) => page.info.path.startsWith(key + "/"))
+    .sort((a, b) => a.order - b.order)
+    .map((page) => ({
+      title: page.title,
+      section: title,
       href: "/" + page.info.path.replace(/\.mdx$/, "")
     }))
 }));
 
-export const pages = groups.flatMap(group => group.links);
-if (pages.length !== articles.entries.length) throw Error("Unmapped MDX section");
+export const pages = groups.flatMap((group) => group.links);
+if (pages.length !== articles.entries.length)
+  throw Error("Unmapped MDX section");
 export const repo = "https://github.com/prithq/backtrack";
 export const site = "https://docs.backtracks.in";

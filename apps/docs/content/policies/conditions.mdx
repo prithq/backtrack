@@ -14,6 +14,18 @@ Under `when.intelligence` choose one `type` and its corresponding field.
 
 Optional `min_confidence` accepts `low`, `moderate` or `high`. In `when.resource` set `kind` to `issue` or `pull`. Supply up to ten labels in `labels_any`.
 
+## Contribution findings
+
+Use the exact finding code recorded in the evidence. For instance, a report can include a description but omit the expected behavior. Matching only `missing_description` would miss that case.
+
+Version 1 accepts `missing_description`, `missing_reproduction_steps`, `missing_expected_behavior`, `missing_actual_behavior`, `missing_environment`, `missing_error_details`, `missing_motivation`, `missing_desired_behavior`, `empty_description`, `missing_change_summary`, `missing_testing_information`, `undocumented_breaking_change`, `missing_linked_issue`.
+
+## Waiting states
+
+Use `inactive_days` to narrow a waiting state by elapsed time. Check which party the evidence identifies before treating inactivity as abandonment.
+
+The available states are `waiting_for_maintainer`, `waiting_for_contributor`, `waiting_for_review`, `blocked`, `awaiting_information`, `potentially_abandoned`, `recently_active`, `exempt`, `resolved`, `unknown`.
+
 ## Describe an action
 
 Use `action.type` with one of the following combinations.

@@ -1,44 +1,189 @@
-.landscape {position:relative;isolation:isolate;overflow:hidden;background:white;border-radius:20px;margin:36px 0 50px}
-.landscape img {object-fit:cover;object-position:80% center;z-index:-2}
-.landscape::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#fff 18%,#fffffff7 32%,#ffffffc7 44%,#fff0 69%);z-index:-1}
-.welcome {padding:clamp(42px,5vw,72px) 4.6%}
-.welcome h1 {font-size:clamp(56px,6.2vw,84px);line-height:.96;letter-spacing:-.056em}
-.welcome p {margin:20px 0 32px;color:#424244;font-size:18px;max-width:390px;line-height:1.48}
-.hero-search {padding:15px 18px;width:min(100%,420px);box-shadow:0 3px 10px #1723490a,0 1px 2px #00000008}
-#guides,.directory {display:grid;grid-template-columns:repeat(4,1fr)}
-#guides a {padding-inline:clamp(16px,2vw,34px);border-left:1px solid var(--color-rule)}
-#guides a:first-child {border:none;padding-left:0}
-#guides a:last-child {padding-right:0}
-#guides a>svg {color:#165fbf}
-#guides h2 {font:600 21px/1.2 var(--sans);letter-spacing:-.035em;margin:18px 0 8px;display:flex;align-items:center;gap:6px}
-#guides h2 svg {color:#8a8a87;transition:transform .2s}
-#guides a:hover h2 svg {transform:translate(2px,-2px);color:inherit}
-#guides p {font-size:15px;color:var(--color-muted);max-width:230px}
-#library {margin:72px 0 90px;padding-top:54px;border-top:1px solid var(--color-rule)}
-#library h2 {font-size:clamp(36px,4vw,50px);margin-bottom:40px}
-.directory {gap:48px 28px}
-.directory ul {margin-top:14px;color:#515151;font-size:15px}
-.directory a {display:inline-block;padding-block:5px}
-.directory a:hover {text-decoration:underline;text-underline-offset:4px}
-@media(max-width:960px){
- #guides,.directory {grid-template-columns:1fr 1fr;gap:32px}
- #guides a {padding:0;border:0}
- #guides p {max-width:300px}
- .landscape::after {background:linear-gradient(90deg,#fff 10%,#ffffffec 42%,#fff0 95%)}
+.landscape {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: white;
+  border-radius: 20px;
+  margin: 36px 0 50px;
 }
-@media(max-width:660px){
- .landscape {margin:20px 0 24px;border-radius:16px}
- .landscape img {object-position:85% bottom;object-fit:cover;height:52%!important;top:auto!important}
- .landscape::after {background:linear-gradient(white 48%,#ffffffef 54%,#fff0 74%)}
- .welcome {padding:34px 5% clamp(145px,41vw,220px)}
- .welcome h1 {font-size:clamp(38px,10.8vw,62px)}
- .welcome p {font-size:16px;margin:14px 0 22px}
- .hero-search {font-size:14px;padding:13px;gap:8px}
- #guides {display:block}
- #guides a {display:grid;grid-template-columns:26px 1fr;gap:5px 14px;padding-block:21px;border-bottom:1px solid var(--color-rule)}
- #guides h2 {margin:0;justify-content:space-between;font-size:19px}
- #guides p {grid-column:2}
- #library {margin:40px 0 58px;padding:0;border:0}
- #library h2 {margin-bottom:24px}
- .directory {grid-template-columns:1fr}
+.landscape img {
+  object-fit: cover;
+  object-position: 80% center;
+  z-index: -2;
+}
+.landscape::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #fff 18%,
+    #fffffff7 32%,
+    #ffffffc7 44%,
+    #fff0 69%
+  );
+  z-index: -1;
+}
+.welcome {
+  padding: clamp(42px, 5vw, 72px) 4.6%;
+}
+.welcome h1 {
+  font-size: clamp(56px, 6.2vw, 84px);
+  line-height: 0.96;
+  letter-spacing: -0.056em;
+}
+.welcome p {
+  margin: 20px 0 32px;
+  color: #424244;
+  font-size: 18px;
+  max-width: 390px;
+  line-height: 1.48;
+}
+.hero-search {
+  padding: 15px 18px;
+  width: min(100%, 420px);
+  box-shadow:
+    0 3px 10px #1723490a,
+    0 1px 2px #00000008;
+}
+#guides,
+.directory {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+#guides a {
+  padding-inline: clamp(16px, 2vw, 34px);
+  border-left: 1px solid var(--color-rule);
+}
+#guides a:first-child {
+  border: none;
+  padding-left: 0;
+}
+#guides a:last-child {
+  padding-right: 0;
+}
+#guides a > svg {
+  color: #165fbf;
+}
+#guides h2 {
+  font: 600 21px/1.2 var(--sans);
+  letter-spacing: -0.035em;
+  margin: 18px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#guides h2 svg {
+  color: #8a8a87;
+  transition: transform 0.2s;
+}
+#guides a:hover h2 svg {
+  transform: translate(2px, -2px);
+  color: inherit;
+}
+#guides p {
+  font-size: 15px;
+  color: var(--color-muted);
+  max-width: 230px;
+}
+#library {
+  margin: 72px 0 90px;
+  padding-top: 54px;
+  border-top: 1px solid var(--color-rule);
+}
+#library h2 {
+  font-size: clamp(36px, 4vw, 50px);
+  margin-bottom: 40px;
+}
+.directory {
+  gap: 48px 28px;
+}
+.directory ul {
+  margin-top: 14px;
+  color: #515151;
+  font-size: 15px;
+}
+.directory a {
+  display: inline-block;
+  padding-block: 5px;
+}
+.directory a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 960px) {
+  #guides,
+  .directory {
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+  }
+  #guides a {
+    padding: 0;
+    border: 0;
+  }
+  #guides p {
+    max-width: 300px;
+  }
+  .landscape::after {
+    background: linear-gradient(90deg, #fff 10%, #ffffffec 42%, #fff0 95%);
+  }
+}
+@media (max-width: 660px) {
+  .landscape {
+    margin: 20px 0 24px;
+    border-radius: 16px;
+  }
+  .landscape img {
+    object-position: 85% bottom;
+    object-fit: cover;
+    height: 52% !important;
+    top: auto !important;
+  }
+  .landscape::after {
+    background: linear-gradient(white 48%, #ffffffef 54%, #fff0 74%);
+  }
+  .welcome {
+    padding: 34px 5% clamp(145px, 41vw, 220px);
+  }
+  .welcome h1 {
+    font-size: clamp(38px, 10.8vw, 62px);
+  }
+  .welcome p {
+    font-size: 16px;
+    margin: 14px 0 22px;
+  }
+  .hero-search {
+    font-size: 14px;
+    padding: 13px;
+    gap: 8px;
+  }
+  #guides {
+    display: block;
+  }
+  #guides a {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 5px 14px;
+    padding-block: 21px;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  #guides h2 {
+    margin: 0;
+    justify-content: space-between;
+    font-size: 19px;
+  }
+  #guides p {
+    grid-column: 2;
+  }
+  #library {
+    margin: 40px 0 58px;
+    padding: 0;
+    border: 0;
+  }
+  #library h2 {
+    margin-bottom: 24px;
+  }
+  .directory {
+    grid-template-columns: 1fr;
+  }
 }
