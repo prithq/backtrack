@@ -1,0 +1,18 @@
+---
+title: "Monorepo structure"
+description: "pnpm manages local packages and Turborepo orders tasks across applications. Start with the package responsible for the behavior you want to change."
+order: 2
+---
+
+## Applications
+
+- `apps/web` renders public and authenticated product pages.
+- `apps/server` owns API routes, sessions and business services.
+- `apps/worker` consumes queued work.
+- `apps/docs` renders this library from `content`.
+
+## Shared packages
+
+Look in `packages/database` for Prisma, `github` for provider access and `queue` for job contracts. The `shared` and `intelligence` packages contain reusable rules. Configuration and logging live in `config` and `logger`.
+
+For example, trace priority changes from `packages/shared/src/attention.ts` to the inbox service before editing a component. Rebuild shared packages after changes because consumers use compiled output. See [testing](/developers/testing).

@@ -1,0 +1,15 @@
+---
+title: "Intelligence architecture"
+description: "The application separates deterministic analysis, optional provider work and maintenance decisions. Each has a different failure mode."
+order: 6
+---
+
+## Trace a finding
+
+Look in `packages/intelligence` and the server intelligence services for evidence handling. Compare the source revision, supporting fields and confidence. Follow attention ordering independently in `packages/shared/src/attention.ts`.
+
+For example, the age of an unassigned issue can trigger a reminder without model output. A missing description finding answers a different question.
+
+## Trace a preview
+
+Review workspace consent and budgets before worker admission. Compare result identity against current inputs before reuse. A changed model or revision can invalidate a result. Use the [offline fixture workflow](/intelligence/relationships) for semantic testing. Never substitute live contributor data.

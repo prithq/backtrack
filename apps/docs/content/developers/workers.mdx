@@ -1,0 +1,15 @@
+---
+title: "Background workers"
+description: "Workers process synchronization, webhook deliveries, repository metrics and other asynchronous tasks away from web requests."
+order: 5
+---
+
+## Trace durable work
+
+Find the producer, persisted outbox entry and queue contract in `packages/queue`. Follow the job to its consumer in `apps/worker`. Compare the job identifier with the persisted operation before assuming a retry represents new work.
+
+## Diagnose failure
+
+For a delayed import, check Redis connectivity, outbox attempts, worker logs and sync status. `OUTBOX_MAX_ATTEMPTS` limits dispatch attempts. A dispatched job may still fail during processing.
+
+Keep worker and API configuration aligned. Use fixtures for [testing](/developers/testing). Requeuing an uncertain external action requires separate [recovery checks](/developers/actions).

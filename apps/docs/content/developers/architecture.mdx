@@ -1,0 +1,24 @@
+---
+title: "System architecture"
+description: "Backtrack separates interactive requests from background work so a browser session can end while an import continues."
+order: 1
+---
+
+## Trace a request
+
+The Next.js workspace calls the Express API. The API checks the session and workspace, then uses Prisma for durable records. The worker processes queued work with scoped GitHub access.
+
+<Diagram label="The workspace calls the API. The API persists to PostgreSQL and outbox work reaches the worker through Redis." chart="graph TD
+A[Workspace] --> B[API]
+B --> C[PostgreSQL]
+C --> D[Outbox dispatcher]
+D --> E[Redis and BullMQ]
+E --> F[Worker]
+F --> G[GitHub]
+F --> C" />
+
+## Choose a diagnostic
+
+For a missing project, verify installation records before following the [worker](/developers/workers). For a failed page load, inspect the [API response](/developers/api) first. A healthy API can coexist with a stalled queue.
+
+The public docs app builds separately from MDX and has no runtime dependency on this pipeline.

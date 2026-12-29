@@ -1,0 +1,17 @@
+---
+title: "API architecture"
+description: "The Express service turns HTTP requests into validated operations. Route handlers and domain services divide parsing from business decisions."
+order: 3
+---
+
+## Follow a request
+
+Start at `apps/server/src/app.ts`. Find the router in `src/routes`, then inspect session middleware, input schemas and workspace checks in the handler and service. For example, saved views require membership and constrain visibility to the viewer’s personal records and shared workspace views.
+
+## Probe a local service
+
+```sh
+curl -i http://localhost:4000/api/v1/health
+```
+
+This handler runs a database query and returns 503 when the database is unavailable. It cannot validate GitHub access, authentication or workers. Use [isolated integration tests](/developers/testing) for protected operations.
