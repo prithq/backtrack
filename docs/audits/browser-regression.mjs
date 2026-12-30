@@ -70,7 +70,12 @@ export async function verifyCompactWorkspace(page) {
   await page.locator(".triage-table thead input").waitFor({ state: "visible" });
   await page.goto(workspace + "/inbox");
   const start = page.getByRole("button", { name: "Start review" });
-  await start.click();
+  await start.waitFor();
+  assert.equal(await start.count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Review loaded items" }).count(), 0);
+  await start.focus();
+  await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "← Inbox" }).click();
   await start.waitFor();
+  await start.and(page.locator(":focus")).waitFor();
 }

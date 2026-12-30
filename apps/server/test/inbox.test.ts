@@ -477,6 +477,23 @@ describeIntegration("maintenance inbox api", () => {
     }
   });
 
+  it("requires sign-in for focused reads and transitions and excludes removed projects", async () => {
+    assert.equal((await inbox("/focus", "")).status, 401);
+    assert.equal((await post(focusUrl(), { action: "start", previous: null }, "")).status, 401);
+    const where = { id: repositoryB };
+    const db = modules.prisma;
+    const { availability } = await db.repository.findUniqueOrThrow({ where });
+    await db.repository.update({ where, data: { availability: "REMOVED" } });
+    try {
+      const reading = await readFocus(owner.cookie, repositoryB);
+      assert.equal(reading.selected, 0);
+      assert.equal(reading.outstanding, 0);
+      assert.equal(reading.oldest, undefined);
+    } finally {
+      await db.repository.update({ where, data: { availability } });
+    }
+  });
+
   it("care counts requested reviews only with synchronized evidence and preserves private scope", async () => {
     const db = modules.prisma;
     const initial = await readFocus();
