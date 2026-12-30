@@ -282,3 +282,18 @@ it("keeps GitHub handoff separate from decisions and limits completion to the re
   assert.match(end, /End of this review/);
   assert.doesNotMatch(end, /Nothing needs you|Open in GitHub|Dismiss/);
 });
+
+import { FocusSummary } from "../components/inbox/focus";
+
+it("summarizes personal decisions separately from successful actions", () => {
+  const html = renderToStaticMarkup(createElement(FocusSummary, { session: {
+    id: "session", repositoryId: null, total: 5, remaining: 1, status: "finished",
+    done: { reviewed: 1, skipped: 2, deferred: 1, unavailable: 0 },
+    targetMinutes: 10, elapsed: 673, successes: 0, current: null
+  }}));
+  assert.match(html, /Finished early/);
+  assert.match(html, /11:13/);
+  assert.match(html, /1 reviewed/);
+  assert.match(html, /0 of your actions/);
+  assert.doesNotMatch(html, /posted|resolved|saved hours/i);
+});

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { MetricGrid } from "@/components/ui/metric-grid";
 import { Icon } from "@/components/icons";
+import { Focus } from "./focus";
 import { FocusedReview } from "./focused-review";
 import { buttonClass, ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
@@ -307,6 +308,7 @@ export function InboxClient({
           onClick={()=>setReview({ids:items.map(item=>item.id),position:0})}>
           Start review <Icon name="arrowRight" size={17}/>
         </button> : undefined} />
+      <Focus workspace={organizationId} slug={workspace.slug} refresh={sessionToken} inspect={openItem} loaded={items.map(i=>i.id)} />
       {incomplete && !disconnected && !syncing && <p className="mt-3 text-sm text-amber">Coverage is incomplete. Some projects may be paused, unsynced or missing data. <Link className="underline" href={route.settings(workspace.slug)}>Check synchronization</Link></p>}
       {!disconnected && !syncing && summary.totalActive > 0 && (
         <MetricGrid metrics={[
@@ -464,7 +466,7 @@ export function InboxClient({
       {!review && <aside className="today-context min-w-0" aria-label="Project context">
         {!disconnected && context}
         <details>
-          <summary className="flex items-center gap-2 py-2 text-sm font-medium"><Icon name="chevronDown" size={16}/>Session summary</summary>
+          <summary className="flex items-center gap-2 py-2 text-sm font-medium"><Icon name="chevronDown" size={16}/>Recent queue activity</summary>
         <SessionStrip
           userId={userId}
           organizationId={organizationId}

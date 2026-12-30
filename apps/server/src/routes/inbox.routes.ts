@@ -1,8 +1,9 @@
 import { Router } from "express";
 
 import { parseInput } from "../http/validate.js";
-import { requireAuth } from "../middleware/auth.middleware.js";
+import { getAuthContext, requireAuth } from "../middleware/auth.middleware.js";
 import { inboxParamsSchema } from "../inbox/schemas.js";
+import { focus, focusCommand, focusScope } from "../inbox/focus.js";
 import { listInbox } from "../inbox/service.js";
 import { getInboxSessionSummary } from "../inbox/session.js";
 import {
@@ -20,6 +21,20 @@ import {
  * could widen.
  */
 const inboxRouter = Router();
+
+inboxRouter.route("/:organizationId/inbox/focus")
+  .get(requireAuth, async (request, response) => {
+    const { organizationId } = parseInput(inboxParamsSchema.pick({ organizationId: true }), request.params);
+    const scope = parseInput(focusScope, request.query);
+    const data = await focus(organizationId, getAuthContext(request).user.id, scope.repositoryId);
+    response.set("Cache-Control", "private, no-store").json({ success: true, data });
+  })
+  .post(requireAuth, async (request, response) => {
+    const { organizationId } = parseInput(inboxParamsSchema.pick({ organizationId: true }), request.params);
+    const command = parseInput(focusCommand, request.body);
+    const data = await focus(organizationId, getAuthContext(request).user.id, command.repositoryId, command);
+    response.json({ success: true, data });
+  });
 
 /** GET /api/v1/workspaces/:organizationId/inbox?state=&kind=&severity=&limit=&cursor= */
 inboxRouter.get(
