@@ -71,7 +71,9 @@ async function describe(tx: Tx, row: RecordRow, reading: Reading, now: Date): Pr
   }
   return {
     id: row.id,
-    repositoryId: row.repositoryId,
+    repositoryId: row.repositoryId && await tx.repository.count({
+      where: { id: row.repositoryId, organizationId: row.organizationId }
+    }) ? row.repositoryId : null,
     status: z.enum(["active", "completed", "finished", "abandoned"]).parse(row.status),
     targetMinutes: row.targetMinutes,
     elapsed: Math.max(

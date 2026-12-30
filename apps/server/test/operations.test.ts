@@ -159,7 +159,7 @@ describeIntegration("production reliability operations", () => {
     const job = { data: { actionId: pending.id }, attemptsMade: 0, opts: {} } as Parameters<typeof runActionJob>[0];
     await db.gitHubInstallation.update({ where: { id: installationId }, data: { verifiedAt: null } });
     try {
-      for (const route of ["repositories", "inbox", "actions", "notifications", "operations/status",
+      for (const route of ["repositories", "inbox", "inbox/focus", "actions", "notifications", "operations/status",
         "health", "attention", "intelligence/insights"]) {
         const response = await request(prefix + "/" + route, owner.cookie);
         assert.equal(response.status, 200, route);
