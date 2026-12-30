@@ -87,7 +87,7 @@ A typical visit should take less than ten minutes. Sign in or create an account,
 | Activity | What happened? | Follow manual actions and their outcomes, inspect eligible reversals, browse synchronized events and read notifications. |
 | Settings and account | What is connected and who has access? | Manage installations, project sync, notification preferences and workspace selection. |
 
-Focused review walks the loaded items in this browser session. Skip and GitHub handoff leave the item active. Defer and dismiss are personal decisions. GitHub remains the place for discussion, code review and merges. The separate session summary reflects persisted decisions and actions.
+A ten-minute focused session keeps up to five personal tasks across refreshes. The separate loaded-item review follows the current queue filters. Skip and GitHub handoff leave the item active. Defer and dismiss are personal decisions. GitHub remains the place for discussion, code review and merges. The separate session summary reflects persisted decisions and actions.
 
 ## Constraints
 

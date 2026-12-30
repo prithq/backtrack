@@ -128,3 +128,5 @@ POST /api/v1/workspaces/:organizationId/operations/notifications/:eventId/recove
 ## Maintenance communication
 
 [Stage 15D](stage15d-maintenance-writing.md) shares one bounded snapshot resolver across the API and worker. The existing Analysis finding stores the validated synthetic capture. Admission uses the maintenance outbox and usage lifecycle. A workspace request anchors on the first selected fixture repository and binds the whole selected scope to its fingerprint. Read paths reconstruct compatible evidence without scheduling inference. Draft edits stay on the client.
+
+[Contributor care and focused sessions](stage15e-focus.md) reuse deterministic inbox evidence and personal decisions. A private plan persists under the current membership and rechecks access before progress.

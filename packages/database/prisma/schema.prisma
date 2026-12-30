@@ -124,6 +124,7 @@ model Organization {
 }
 
 model Member {
+  focusSessions FocusSession[]
   id             String       @id
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1575,4 +1576,26 @@ model GateReview {
 
   @@index([analysisId, id])
   @@map("gate_review")
+}
+
+/// Private bounded plan. Repository and conversation identifiers are historical
+/// references only. Reconstruct current access and evidence on every read.
+model FocusSession {
+  id             String   @id @default(cuid())
+  memberId       String
+  member         Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  organizationId String
+  userId         String
+  repositoryId   String?
+  startedAt      DateTime @default(now())
+  finishedAt     DateTime?
+  targetMinutes  Int      @default(10)
+  status         String   @default("active")
+  active         Boolean? @default(true)
+  items          Json
+  successes      Int      @default(0)
+
+  @@unique([organizationId, userId, active])
+  @@index([memberId, startedAt])
+  @@map("focus_session")
 }

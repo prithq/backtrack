@@ -31,16 +31,10 @@ export const sectionForSeverity = (severity: AttentionSeverity): InboxSection =>
  * system owns; age then stable resource fields keep refresh-to-refresh order
  * stable without inventing a score.
  */
-export const compareInboxItems = (
-  a: Pick<
-    InboxItemDto,
-    "severity" | "ageDays" | "kind" | "repository" | "number" | "id"
-  >,
-  b: Pick<
-    InboxItemDto,
-    "severity" | "ageDays" | "kind" | "repository" | "number" | "id"
-  >
-): number =>
+type Ranked = Pick<InboxItemDto, "severity" | "ageDays" | "kind" | "number" | "id"> & {
+  repository: InboxItemDto["repository"] | { fullName: string };
+};
+export const compareInboxItems = (a: Ranked, b: Ranked): number =>
   ATTENTION_SEVERITY_RANK[a.severity] - ATTENTION_SEVERITY_RANK[b.severity] ||
   b.ageDays - a.ageDays ||
   (a.kind === b.kind ? 0 : a.kind === "issue" ? -1 : 1) ||

@@ -1,4 +1,4 @@
-import { prisma } from "@backtrack/database";
+import { prisma, type Prisma } from "@backtrack/database";
 import type { Request } from "express";
 
 import { ApiError } from "../errors.js";
@@ -66,6 +66,35 @@ const loadEligibleItem = async (
   return item;
 };
 
+export function persistDeferral(tx: Prisma.TransactionClient, organizationId: string, userId: string,
+  repositoryId: string, issueId: string, until: Date) {
+  return tx.inboxItemState.upsert({
+    where: {
+      organizationId_userId_issueId: {
+        organizationId,
+        userId,
+        issueId
+      }
+    },
+    create: {
+      organizationId,
+      userId,
+      repositoryId,
+      issueId,
+      state: "DEFERRED",
+      deferUntil: until
+    },
+    update: {
+      repositoryId,
+      state: "DEFERRED",
+      deferUntil: until,
+      dismissedReason: null,
+      dismissedSeverity: null,
+      dismissedReasonCode: null
+    }
+  });
+}
+
 export const deferInboxItem = async (
   request: Request,
   organizationId: string,
@@ -79,31 +108,7 @@ export const deferInboxItem = async (
   const now = new Date();
   const until = deferUntil(input, now);
 
-  const row = await prisma.inboxItemState.upsert({
-    where: {
-      organizationId_userId_issueId: {
-        organizationId,
-        userId: context.user.id,
-        issueId
-      }
-    },
-    create: {
-      organizationId,
-      userId: context.user.id,
-      repositoryId: item.repository.id,
-      issueId,
-      state: "DEFERRED",
-      deferUntil: until
-    },
-    update: {
-      repositoryId: item.repository.id,
-      state: "DEFERRED",
-      deferUntil: until,
-      dismissedReason: null,
-      dismissedSeverity: null,
-      dismissedReasonCode: null
-    }
-  });
+  const row = await persistDeferral(prisma, organizationId, context.user.id, item.repository.id, issueId, until);
 
   return {
     id: issueId,
