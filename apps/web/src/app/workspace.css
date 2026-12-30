@@ -1,0 +1,315 @@
+.workspace-shell {
+  --sky: #e8f3ff;
+  --hill: url("../components/dashboard/hill.webp");
+  font-size: 15px;
+}
+.sidebar-hill {
+  flex: none;
+  height: clamp(0px, 100dvh - 745px, 185px);
+  margin: 0 16px 16px;
+  background: var(--hill) 92% center / cover;
+  border-radius: 16px;
+  mask-image: linear-gradient(transparent, #000 28%);
+}
+.workspace-body .page-heading,
+.welcome {
+  background:
+    linear-gradient(90deg, #fff 22%, #fffe 38%, #fff0 72%),
+    var(--hill) right 68% / 90% auto no-repeat;
+  border-radius: 16px;
+  min-height: 138px;
+  padding: 26px 20px 24px 14px;
+  margin: 6px 0 14px;
+}
+.workspace-body .page-heading {
+  background:
+    linear-gradient(90deg, #fff 40%, #ffffffed 63%, #ffffff55),
+    var(--hill) right 65% / cover;
+  min-height: 112px;
+}
+/* Keep scrolling project tabs on the same surface as their content. */
+.workspace-body .page-heading:has(nav.overflow-x-auto) {
+  background: var(--color-paper);
+  padding: 12px 0 0;
+  border-radius: 0;
+}
+.workspace-body .page-heading :is(p, nav) {
+  color: var(--color-ink-soft);
+}
+.workspace-body .page-heading a:not(.bg-blue):not(nav a) {
+  background-color: white;
+}
+.welcome {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.welcome h1,
+.workspace-body .page-heading h1 {
+  font-family: var(--font-display);
+  font-size: clamp(32px, 2.7vw, 43px);
+  line-height: 1.12;
+  font-weight: 560;
+  letter-spacing: -0.045em;
+}
+.welcome :is(h1, p) {
+  max-width: 62%;
+}
+.welcome p {
+  margin-top: 7px;
+  color: #424851;
+  font-size: 16px;
+}
+.metrics {
+  margin: 16px 0 22px;
+}
+.metrics dl > div:first-child {
+  background: var(--sky);
+  border-color: transparent;
+}
+.metrics dt {
+  min-height: 2.8em;
+}
+.home-grid,
+.home-pair,
+.home-tools {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.home-tools {
+  align-content: start;
+  margin-top: 6px;
+}
+.home-pair {
+  grid-template-columns: minmax(0, 1.6fr) minmax(282px, 1fr);
+}
+.dash-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--color-rule);
+  border-radius: 16px;
+  box-shadow: 0 3px 9px #11111105;
+}
+.dash-card h2 {
+  font-size: 20px;
+  font-weight: 620;
+  line-height: 1.24;
+  letter-spacing: -0.04em;
+}
+.dash-card > p {
+  margin-top: 5px;
+  color: var(--color-ink-muted);
+  font-size: 14px;
+}
+.count,
+.priority {
+  display: inline-block;
+  padding: 3px 9px;
+  font-size: 12px;
+  border-radius: 20px;
+  font-weight: 550;
+  letter-spacing: 0;
+  background: var(--sky);
+  vertical-align: middle;
+}
+.count {
+  margin-left: 6px;
+}
+.priority {
+  background: #f2f2f3;
+  white-space: nowrap;
+}
+.priority[data-level="needs_attention"] {
+  background: #fff2cf;
+  color: #805019;
+}
+.priority[data-level="up_next"] {
+  background: #e6f2ff;
+  color: #12519e;
+}
+.inbox-preview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--color-rule);
+  padding: 12px 2px;
+  font-size: 14px;
+}
+.quick,
+.inbox-preview {
+  transition: background-color 0.18s;
+}
+.quick:hover,
+.inbox-preview:hover {
+  background: var(--sky);
+}
+.quick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  margin-top: 9px;
+  font-weight: 520;
+}
+.quick:first-of-type {
+  margin-top: 18px;
+}
+.levels {
+  display: flex;
+  margin: 26px 0;
+  position: relative;
+}
+.levels:before {
+  content: "";
+  position: absolute;
+  height: 1px;
+  background: #b6bcc4;
+  top: 12px;
+  left: 12%;
+  right: 12%;
+}
+.levels button {
+  flex: 1;
+  position: relative;
+  font-size: 12px;
+  font-weight: 500;
+}
+.levels span {
+  display: grid;
+  place-items: center;
+  border: 1px solid #b6bcc4;
+  background: white;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  margin: 0 auto 8px;
+  font-size: 17px;
+  line-height: 1;
+}
+.levels [aria-pressed="true"] span {
+  background: #1268ec;
+  border-color: #1268ec;
+  color: white;
+}
+.dot-chart {
+  display: flex;
+  gap: 2px;
+  height: 120px;
+  margin: 18px 0 8px;
+}
+.dot-chart span {
+  flex: 1;
+  background: #f3f4f6;
+  display: flex;
+  align-items: end;
+  mask-image: repeating-linear-gradient(#000 0 8px, transparent 8px 10px);
+}
+.dot-chart i {
+  width: 100%;
+  background: #1268ed;
+}
+.project-summary {
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+  min-width: 570px;
+  font-variant-numeric: tabular-nums;
+}
+.project-summary thead {
+  background: var(--color-paper-sunk);
+}
+.project-summary thead th {
+  font-size: 13px;
+  color: #505158;
+  font-weight: 500;
+}
+.project-summary :is(td, th) {
+  padding: 11px 12px;
+}
+.project-summary tbody tr + tr {
+  border-top: 1px solid var(--color-rule);
+}
+.project-summary meter {
+  width: 72px;
+  vertical-align: middle;
+}
+@media (min-width: 1200px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr) clamp(252px, 19vw, 310px);
+  }
+}
+@media (max-width: 1199px) and (min-width: 700px) {
+  .home-tools {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .home-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-body .page-heading,
+  .welcome {
+    background:
+      linear-gradient(90deg, #fff 12%, #fffe 44%, #fff5),
+      var(--hill) 91% center / cover;
+    padding: 20px 12px;
+  }
+  .workspace-body .page-heading {
+    background-image:
+      linear-gradient(90deg, #fff 10%, #ffffffed 60%, #ffffffb8),
+      var(--hill);
+  }
+  .welcome :is(h1, p) {
+    max-width: 85%;
+  }
+  .welcome p {
+    font-size: 14px;
+  }
+  .dash-card {
+    padding: 14px;
+  }
+  .inbox-preview {
+    gap: 7px;
+  }
+}
+
+@media (max-width: 680px) {
+  .project-summary,
+  .project-summary tbody {
+    display: block;
+    min-width: 0;
+  }
+  .project-summary thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .project-summary tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px 0;
+  }
+  .project-summary tbody :is(th, td) {
+    padding: 0;
+  }
+  .project-summary th {
+    grid-column: 1/-1;
+  }
+  .project-summary td:before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--color-ink-muted);
+  }
+  .project-summary meter {
+    width: 48px;
+  }
+}

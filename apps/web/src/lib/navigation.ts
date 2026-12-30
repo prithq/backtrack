@@ -43,9 +43,25 @@ export const workspaceNav = (slug: string): { label: string; items: NavItem[] }[
   {
     label: "Workspace",
     items: [
-      { label: "Today", href: route.inbox(slug), icon: "inbox" },
+      { label: "Home", href: route.workspace(slug), icon: "home", exact: true },
+      { label: "Inbox", href: route.inbox(slug), icon: "inbox" },
+      { label: "Overview", href: route.overview(slug), icon: "overview" },
       { label: "Projects", href: route.repositories(slug), icon: "repositories" },
+      { label: "Saved views", href: route.savedViews(slug), icon: "star" }
+    ]
+  },
+  {
+    label: "Review",
+    items: [
+      { label: "Issues", href: route.issues(slug), icon: "issues" },
+      { label: "Pull requests", href: route.pulls(slug), icon: "pulls" },
       { label: "Contributions", href: route.insights(slug), icon: "contributors" },
+      { label: "Comparison", href: route.comparison(slug), icon: "insights" }
+    ]
+  },
+  {
+    label: "Maintenance",
+    items: [
       { label: "Autopilot", href: route.autopilot(slug), icon: "autopilot" },
       { label: "Activity", href: route.actions(slug), icon: "activity" }
     ]

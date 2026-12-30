@@ -20,7 +20,7 @@ const allowed = <T extends string>(value: string | undefined, values: readonly T
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { workspace } = await params;
   return {
-    title: "Today",
+    title: "Inbox",
     alternates: { canonical: route.inbox(workspace) }
   };
 }

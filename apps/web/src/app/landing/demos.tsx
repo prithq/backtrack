@@ -13,8 +13,8 @@ const steps = [
   ],
   [
     "See what needs attention.",
-    "Open Today to find the conversations waiting on you across projects.",
-    "Today · orchard/core",
+    "Open the Inbox to find the conversations waiting on you across projects.",
+    "Inbox · orchard/core",
     "Fix cache invalidation",
     "Waiting 4 days for review",
   ],

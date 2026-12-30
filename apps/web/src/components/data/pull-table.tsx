@@ -28,7 +28,7 @@ export function PullTable({
 }) {
   if (items.length === 0) {
     return (
-      <div className="rounded-sm border border-rule bg-paper-sunk px-4 py-8 text-center">
+      <div className="rounded-lg border border-rule bg-paper-sunk px-4 py-8 text-center">
         <p className="text-sm font-medium text-ink">No pull requests match this view</p>
         <p className="mt-1 text-xs text-ink-muted">
           The API returned an empty page. Change the filters, or synchronize the
@@ -39,7 +39,7 @@ export function PullTable({
   }
 
   return (
-    <div className="min-w-0 overflow-x-auto">
+    <div className="min-w-0 overflow-x-auto rounded-lg border border-rule">
       <table className="triage-table w-full min-w-[760px] border-collapse text-left text-xs">
         <caption className="sr-only">
           Pull requests with state, author, branches, size, and last update.

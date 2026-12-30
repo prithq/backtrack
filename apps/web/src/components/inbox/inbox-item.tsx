@@ -58,7 +58,7 @@ export function InboxItemRow({
   return (
     <li className="group relative border-b border-rule last:border-b-0">
       <div className="flex items-start gap-2 py-4 px-3 transition-colors group-hover:bg-paper-sunk/45 sm:gap-3 sm:px-5">
-        <Icon name={item.kind === "pull" ? "pulls" : "issues"} size={19} className="mt-1 shrink-0 text-ink-soft"/>
+        <Icon name={item.kind === "pull" ? "pulls" : "issues"} size={19} className={item.kind === "pull" ? "mt-1 shrink-0 text-[#7854b6]" : "mt-1 shrink-0 text-[#3369dc]"}/>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="sr-only">

@@ -9,13 +9,13 @@ export default function WorkspaceNotFound() {
     <>
       <PageHeader
         breadcrumbs={[{ label: "Not found" }]}
-        title="Workspace not found"
-        description="This address does not resolve to a workspace the signed-in account belongs to."
+        title="Page not found"
+        description="This page is unavailable to the signed-in account."
       />
       <div className="mt-10">
         <StatePanel
-          title="Nothing to read here"
-          description="The workspace may have been renamed or removed, or this account may not be a member. Backtrack does not reveal whether a workspace exists to someone outside it."
+          title="Check the link and your account"
+          description="The workspace, repository or action may be unavailable, or you may need to switch accounts."
           action={
             <>
               <ButtonLink href="/" variant="accent">

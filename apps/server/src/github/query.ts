@@ -406,175 +406,145 @@ export const listActivity = async (
 
   const timeFilter = since ? { gte: since } : undefined;
 
-  const [issues, pulls, comments, reviews] = await Promise.all([
-    wants("issue_opened") || wants("issue_closed")
-      ? prisma.issue.findMany({
-          where: {
-            organizationId,
-            repositoryId: repository.id,
-            deletedAt: null,
-            pullRequest: { is: null },
-            ...(timeFilter ? { remoteCreatedAt: timeFilter } : {})
-          },
-          orderBy: { remoteCreatedAt: "desc" },
-          take,
-          select: {
-            id: true,
-            number: true,
-            title: true,
-            htmlUrl: true,
-            state: true,
-            remoteCreatedAt: true,
-            remoteClosedAt: true,
-            authorId: true,
-            author: { select: { login: true } }
-          }
-        })
-      : Promise.resolve([]),
-    wants("pull_request_opened") || wants("pull_request_merged")
-      ? prisma.pullRequest.findMany({
-          where: {
-            organizationId,
-            repositoryId: repository.id,
-            deletedAt: null,
-            ...(timeFilter ? { remoteCreatedAt: timeFilter } : {})
-          },
-          orderBy: { remoteCreatedAt: "desc" },
-          take,
-          select: {
-            id: true,
-            mergedAt: true,
-            htmlUrl: true,
-            remoteCreatedAt: true,
-            authorId: true,
-            author: { select: { login: true } },
-            issue: { select: { number: true, title: true } }
-          }
-        })
-      : Promise.resolve([]),
-    wants("comment")
-      ? prisma.issueComment.findMany({
-          where: {
-            organizationId,
-            repositoryId: repository.id,
-            deletedAt: null,
-            ...(timeFilter ? { remoteCreatedAt: timeFilter } : {})
-          },
-          orderBy: { remoteCreatedAt: "desc" },
-          take,
-          select: {
-            id: true,
-            htmlUrl: true,
-            remoteCreatedAt: true,
-            authorId: true,
-            author: { select: { login: true } },
-            issue: { select: { number: true, title: true } }
-          }
-        })
-      : Promise.resolve([]),
-    wants("review")
-      ? prisma.pullRequestReview.findMany({
-          where: {
-            organizationId,
-            repositoryId: repository.id,
-            ...(timeFilter ? { submittedAt: timeFilter } : {})
-          },
-          orderBy: { submittedAt: "desc" },
-          take,
-          select: {
-            id: true,
-            state: true,
-            htmlUrl: true,
-            submittedAt: true,
-            authorId: true,
-            author: { select: { login: true } },
-            pullRequest: {
-              select: {
-                id: true,
-                htmlUrl: true,
-                issue: { select: { number: true, title: true } }
-              }
-            }
-          }
-        })
-      : Promise.resolve([])
-  ]);
+  const scope = { organizationId, repositoryId: repository.id };
+  const author = { authorId: true, author: { select: { login: true } } };
+  const subject = { select: { number: true, title: true } };
 
+  // Each event has its own clock. A first page of recently opened issues
+  // cannot tell us which older issues were closed most recently.
+  const stream = async <T>(
+    kind: (typeof ACTIVITY_KINDS)[number],
+    read: () => Promise<T[]>,
+    count: () => Promise<number>
+  ) => {
+    if (!wants(kind)) return { rows: [], total: 0 };
+    const rows = await read();
+    return { rows, total: rows.length < take ? rows.length : await count() };
+  };
+
+  const issueEvents = (closed: boolean) => {
+    const where: Prisma.IssueWhereInput = {
+      ...scope,
+      deletedAt: null,
+      pullRequest: { is: null },
+      ...(closed ? { remoteClosedAt: { not: null, gte: since } } : { remoteCreatedAt: timeFilter })
+    };
+    return stream(
+      closed ? "issue_closed" : "issue_opened",
+      () => prisma.issue.findMany({
+        where,
+        orderBy: [closed ? { remoteClosedAt: "desc" } : { remoteCreatedAt: "desc" }, { id: "asc" }],
+        take,
+        select: {
+          id: true, number: true, title: true, htmlUrl: true,
+          remoteCreatedAt: true, remoteClosedAt: true, ...author
+        }
+      }),
+      () => prisma.issue.count({ where })
+    );
+  };
+
+  const pullEvents = (merged: boolean) => {
+    const where: Prisma.PullRequestWhereInput = {
+      ...scope,
+      deletedAt: null,
+      ...(merged ? { mergedAt: { not: null, gte: since } } : { remoteCreatedAt: timeFilter })
+    };
+    return stream(
+      merged ? "pull_request_merged" : "pull_request_opened",
+      () => prisma.pullRequest.findMany({
+        where,
+        orderBy: [merged ? { mergedAt: "desc" } : { remoteCreatedAt: "desc" }, { id: "asc" }],
+        take,
+        select: {
+          id: true, mergedAt: true, htmlUrl: true, remoteCreatedAt: true,
+          issue: subject, ...author
+        }
+      }),
+      () => prisma.pullRequest.count({ where })
+    );
+  };
+
+  const commentFilter = { ...scope, deletedAt: null, remoteCreatedAt: timeFilter };
+  const reviewFilter = { ...scope, submittedAt: { not: null, gte: since } };
+  const streams = await Promise.all([
+    issueEvents(false),
+    issueEvents(true),
+    pullEvents(false),
+    pullEvents(true),
+    stream(
+      "comment",
+      () => prisma.issueComment.findMany({
+        where: commentFilter,
+        orderBy: [{ remoteCreatedAt: "desc" }, { id: "asc" }],
+        take,
+        select: { id: true, htmlUrl: true, remoteCreatedAt: true, issue: subject, ...author }
+      }),
+      () => prisma.issueComment.count({ where: commentFilter })
+    ),
+    stream(
+      "review",
+      () => prisma.pullRequestReview.findMany({
+        where: reviewFilter,
+        orderBy: [{ submittedAt: "desc" }, { id: "asc" }],
+        take,
+        select: {
+          id: true, htmlUrl: true, submittedAt: true, ...author,
+          pullRequest: { select: { htmlUrl: true, issue: subject } }
+        }
+      }),
+      () => prisma.pullRequestReview.count({ where: reviewFilter })
+    )
+  ]);
+  const [opened, closed, pulls, merges, comments, reviews] = streams;
+  const total = streams.reduce((sum, entry) => sum + entry.total, 0);
   const items: ActivityItem[] = [];
 
-  for (const issue of issues) {
-    if (wants("issue_opened")) {
+  for (const { rows, kind } of [
+    { rows: opened.rows, kind: "issue_opened" },
+    { rows: closed.rows, kind: "issue_closed" }
+  ]) {
+    for (const issue of rows) {
+      const opening = kind === "issue_opened";
+      const occurredAt = opening ? issue.remoteCreatedAt : issue.remoteClosedAt;
+      if (!occurredAt) continue;
+      // Ingestion records the author, not the person closing or merging.
       items.push({
-        kind: "issue_opened",
-        occurredAt: issue.remoteCreatedAt,
+        kind,
+        occurredAt,
         repositoryId: repository.id,
-        actorLogin: issue.author?.login ?? null,
-        actorId: issue.authorId,
+        actorLogin: opening ? issue.author?.login ?? null : null,
+        actorId: opening ? issue.authorId : null,
         subject: {
-          type: "issue",
-          id: issue.id,
-          number: issue.number,
-          title: issue.title,
-          url: issue.htmlUrl
-        }
-      });
-    }
-
-    if (wants("issue_closed") && issue.remoteClosedAt) {
-      items.push({
-        kind: "issue_closed",
-        occurredAt: issue.remoteClosedAt,
-        repositoryId: repository.id,
-        actorLogin: issue.author?.login ?? null,
-        actorId: issue.authorId,
-        subject: {
-          type: "issue",
-          id: issue.id,
-          number: issue.number,
-          title: issue.title,
-          url: issue.htmlUrl
+          type: "issue", id: issue.id, number: issue.number, title: issue.title, url: issue.htmlUrl
         }
       });
     }
   }
 
-  for (const pull of pulls) {
-    if (wants("pull_request_opened")) {
+  for (const { rows, kind } of [
+    { rows: pulls.rows, kind: "pull_request_opened" },
+    { rows: merges.rows, kind: "pull_request_merged" }
+  ]) {
+    for (const pull of rows) {
+      const opening = kind === "pull_request_opened";
+      const occurredAt = opening ? pull.remoteCreatedAt : pull.mergedAt;
+      if (!occurredAt) continue;
       items.push({
-        kind: "pull_request_opened",
-        occurredAt: pull.remoteCreatedAt,
+        kind,
+        occurredAt,
         repositoryId: repository.id,
-        actorLogin: pull.author?.login ?? null,
-        actorId: pull.authorId,
+        actorLogin: opening ? pull.author?.login ?? null : null,
+        actorId: opening ? pull.authorId : null,
         subject: {
-          type: "pull_request",
-          id: pull.id,
-          number: pull.issue.number,
-          title: pull.issue.title,
-          url: pull.htmlUrl
-        }
-      });
-    }
-
-    if (wants("pull_request_merged") && pull.mergedAt) {
-      items.push({
-        kind: "pull_request_merged",
-        occurredAt: pull.mergedAt,
-        repositoryId: repository.id,
-        actorLogin: pull.author?.login ?? null,
-        actorId: pull.authorId,
-        subject: {
-          type: "pull_request",
-          id: pull.id,
-          number: pull.issue.number,
-          title: pull.issue.title,
-          url: pull.htmlUrl
+          type: "pull_request", id: pull.id, number: pull.issue.number,
+          title: pull.issue.title, url: pull.htmlUrl
         }
       });
     }
   }
 
-  for (const comment of comments) {
+  for (const comment of comments.rows) {
     items.push({
       kind: "comment",
       occurredAt: comment.remoteCreatedAt,
@@ -591,10 +561,11 @@ export const listActivity = async (
     });
   }
 
-  for (const review of reviews) {
+  for (const review of reviews.rows) {
+    if (!review.submittedAt) continue;
     items.push({
       kind: "review",
-      occurredAt: review.submittedAt ?? new Date(0),
+      occurredAt: review.submittedAt,
       repositoryId: repository.id,
       actorLogin: review.author?.login ?? null,
       actorId: review.authorId,
@@ -612,7 +583,7 @@ export const listActivity = async (
 
   const page = items.slice(query.offset, query.offset + query.limit);
 
-  return paginate(page, items.length, query.limit, query.offset);
+  return paginate(page, total, query.limit, query.offset);
 };
 
 // ---------------------------------------------------------------------------

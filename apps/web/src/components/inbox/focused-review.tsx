@@ -23,7 +23,7 @@ export function FocusedReview({item, position, total, busy, onExit, onNext, onDi
   }, [position]);
   return <section className="mx-auto mt-8 max-w-[690px]">
     <div className="flex items-center justify-between gap-3 text-sm">
-      <Button onClick={onExit} variant="ghost">← Today</Button>
+      <Button onClick={onExit} variant="ghost">← Inbox</Button>
       <span aria-live="polite">{position < total ? `Item ${position + 1} of ${total}` : "End of review"}</span>
     </div>
     <progress className="mt-2 h-1 w-full accent-ink" aria-label="Position in loaded items" max={total} value={Math.min(total,position+1)} />
