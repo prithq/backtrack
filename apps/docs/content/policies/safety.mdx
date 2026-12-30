@@ -1,0 +1,19 @@
+---
+title: "Automation safety and current limitations"
+description: "A policy cannot grant a GitHub permission or bypass the maintenance action pipeline."
+order: 8
+---
+
+## Check the boundaries
+
+Confirm that the installation is active, the repository is accessible and the policy revision is valid. Review target compatibility and any permission warnings. For instance, a label action for an issue cannot be transferred to a pull request by changing its description.
+
+## Stop on uncertain state
+
+Missing configuration, failed reads and stale revisions call for investigation. Check Contents access and refresh the [policy](/policies/shadow) before interpreting a result.
+
+<Warning>
+
+The main branch provides no unrestricted autonomous execution. A recorded suggestion is never proof that an operation ran. Verify actual requests in [Activity](/concepts/history).
+
+</Warning>

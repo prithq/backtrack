@@ -1,0 +1,15 @@
+---
+title: "Action execution pipeline"
+description: "The action pipeline coordinates a human request, durable state and a remote GitHub operation. Shadow evaluations remain outside this path."
+order: 7
+---
+
+## Follow execution
+
+Start in `apps/server/src/actions`. Check the action mapping, target state, authorization and idempotency. Follow the committed record through outbox dispatch to worker ownership. An execution token fences completion so stale workers cannot finalize a newer attempt.
+
+## Investigate an unknown outcome
+
+Suppose GitHub accepted an assignment just before the connection failed. Compare the current assignee, stored operation and recovery state before allowing another attempt. A local timeout cannot establish remote failure.
+
+A supported reversal is another tracked operation. Verify reconciliation and duplicate delivery with injected clients in [tests](/developers/testing). Live write and undo remain unverified.

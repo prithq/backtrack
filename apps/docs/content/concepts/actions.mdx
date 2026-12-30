@@ -1,0 +1,21 @@
+---
+title: "Maintenance actions"
+description: "A maintenance action requests a specific GitHub change and records its outcome for the workspace."
+order: 7
+---
+
+## Check the target
+
+Confirm the repository, issue or pull number and current state. Supported operations include issue assignment, unassignment, adding or removing an issue label, and closing or reopening issues and pull requests. Availability depends on access and target state.
+
+## Follow the result
+
+For example, adding an existing label requires the exact label name. Review the proposed change before confirming. Check **Activity** for the result and verify GitHub before retrying an uncertain request.
+
+<Warning>
+
+A submitted request may still be queued. Live write and undo behavior remains unverified in the recorded audit. Use a designated test project for validation.
+
+</Warning>
+
+Read [action safety](/security/actions) before enabling write permissions.

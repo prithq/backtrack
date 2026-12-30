@@ -1,0 +1,15 @@
+---
+title: "Action safety"
+description: "Human requests and policy evaluations have distinct effects. Review the intended change before submitting a manual action."
+order: 6
+---
+
+## Verify authority and state
+
+Check the active workspace, target number, installation access and current GitHub state. A merged pull request cannot be treated like an ordinary closed conversation. A valid policy match cannot override state guards.
+
+## Handle uncertainty
+
+If a request times out, look for its [activity record](/security/history) and compare remote state. For example, a label may have reached GitHub just before a connection dropped. Avoid submitting another request while reconciliation is pending.
+
+Shadow Mode stays read-only. Live action and undo verification remains outstanding.

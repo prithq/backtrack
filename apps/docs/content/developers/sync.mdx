@@ -1,0 +1,15 @@
+---
+title: "GitHub synchronization"
+description: "Initial imports, webhooks and reconciliation keep local records aligned with a GitHub installation."
+order: 4
+---
+
+## Follow an import
+
+Start with the installation’s selected repositories. Follow the sync run into the worker, which reads paginated data and normalizes issues and pull requests separately. Compare source numbers and states before comparing totals. A GitHub issues response can contain pull requests.
+
+## Follow an event
+
+The API verifies a delivery and records its identity and pending work. Duplicate delivery IDs allow repeat events to be recognized. The worker updates affected records. Reconciliation can revisit data after missed events within configured windows.
+
+Inspect `GITHUB_SYNC_WINDOW_DAYS` and `GITHUB_SYNC_OVERLAP_HOURS` when investigating gaps. The historical direct-read check did not establish live webhook or queued import reliability. See [verification status](/project/availability).

@@ -1,0 +1,21 @@
+---
+title: "Prerequisites"
+description: "The full local stack uses Node.js 24, pnpm 11.1.1, PostgreSQL, Redis and separate API, web and worker processes."
+order: 1
+---
+
+## Prepare your machine
+
+Use a fresh checkout, a POSIX shell, OpenSSL and a local Docker daemon. These guides follow the CI versions PostgreSQL 16 and Redis 7.2. Reserve ports 3000, 4000, 55593 and 56593 for local development.
+
+```sh
+node --version
+pnpm --version
+docker version
+```
+
+## Choose the smallest setup
+
+Reading or building this documentation requires only the JavaScript toolchain. For example, run `pnpm --filter @backtrack/docs dev` after installing dependencies and open `http://localhost:3001`.
+
+For the application, continue to [local installation](/hosting/installation). GitHub credentials are optional for email sign-in.

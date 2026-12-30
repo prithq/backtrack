@@ -1,0 +1,15 @@
+---
+title: "Action history and undo"
+description: "Activity preserves what happened to a maintenance request. Undo requests a compensating change when the original action remains reversible."
+order: 10
+---
+
+## Trace an operation
+
+Find the target and action in **Activity**. Check who requested it and whether execution succeeded. A failed or uncertain outcome needs investigation before a second attempt.
+
+## Check reversibility
+
+For example, reversing an added issue label would remove that label. Check whether another maintainer changed it since the original request. Use Undo only when offered and verify the follow-up record separately.
+
+Undo cannot rewind intervening discussions or restore every remote state. Live compensation still requires controlled validation. See the [execution pipeline](/developers/actions) for recovery behavior.

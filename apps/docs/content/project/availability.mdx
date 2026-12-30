@@ -1,0 +1,21 @@
+---
+title: "Feature availability"
+description: "This guide describes main at revision cb7b2ba. Implementation, historical observations and end-to-end verification have different meanings."
+order: 2
+---
+
+## Implemented in the baseline
+
+Workspace membership, repository imports, Today, saved views, health snapshots, notifications, evidence analysis, policy validation and Shadow Mode have application code. Manual action processing and compensating requests also have implementation paths.
+
+## Observed in a controlled live read
+
+The earlier audit compared a direct GitHub App read-only synchronization with GitHub using an isolated database. That check covered a particular repository and revision. It did not exercise the full browser and queue path.
+
+## Preview or pending verification
+
+- Semantic comparisons, Contribution Gate and maintenance writing have synthetic preview workflows.
+- Browser installation, live webhook delivery, queued synchronization and remote write and undo need separate live verification.
+- Contributor-care sessions and Graduated Autopilot remain outside this baseline.
+
+For an evaluation, begin with a read-only project and compare a known issue. Review [limitations](/project/limitations) before relying on a workflow.

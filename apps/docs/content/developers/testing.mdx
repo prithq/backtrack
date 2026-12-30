@@ -1,0 +1,31 @@
+---
+title: "Testing"
+description: "Use a dedicated checkout and disposable PostgreSQL and Redis instances. Tests can clear data."
+order: 8
+---
+
+## Isolate the services
+
+Follow [local installation](/hosting/installation) through the build. Stop development processes, leave GitHub credentials blank and confirm the ports belong to the disposable containers. In a clean shell set explicit test targets.
+
+```sh
+export DATABASE_ADAPTER=postgres
+export DATABASE_URL=postgresql://postgres@127.0.0.1:55593/backtrack_test
+export DIRECT_URL="$DATABASE_URL" TEST_DATABASE_URL="$DATABASE_URL"
+export REDIS_URL=redis://127.0.0.1:56593
+export TEST_REDIS_URL="$REDIS_URL"
+```
+
+## Run checks
+
+```sh
+pnpm db:validate
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm --filter @backtrack/web test
+pnpm --filter @backtrack/server test:unit
+pnpm --filter @backtrack/server test:integration
+```
+
+Read skipped counts and infrastructure errors separately. For example, a unit test of a mocked webhook cannot verify live delivery. Include browser checks for navigation, keyboard access and empty states when [contributing](/developers/contributing).

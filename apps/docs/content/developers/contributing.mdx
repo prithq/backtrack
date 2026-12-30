@@ -1,0 +1,15 @@
+---
+title: "Contributing"
+description: "A useful contribution identifies a reproducible problem, explains its impact and demonstrates the correction in isolation."
+order: 9
+---
+
+## Prepare a change
+
+Check existing issues on GitHub. Work on a branch from an agreed baseline. For example, reproduce a filter mismatch with a small synthetic fixture and add a regression check before changing the query. Keep unrelated formatting and credentials out of the patch.
+
+## Document the result
+
+Run the relevant [checks](/developers/testing). Report exact commands, failures and skipped coverage. Include desktop and mobile captures for visual changes without exposing workspace data.
+
+For documentation edits, change the matching file under `apps/docs/content`. Preserve its title, description and section order metadata. Run `pnpm --filter @backtrack/docs build` and check the rendered article and search result before submitting.

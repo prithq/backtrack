@@ -1,0 +1,15 @@
+---
+title: "AI configuration and usage limits"
+description: "Workspace intelligence separates embeddings, structured decisions and text generation so an operator can limit each use."
+order: 7
+---
+
+## Decide what to enable
+
+Keep provider credentials unset for local fixture testing. Use `AI_PROVIDER=fake` only in the isolated [sample setup](/intelligence/relationships). Configuring a provider in workspace settings does not start a repository scan.
+
+## Read the budget
+
+Deployment limits include `AI_DAILY_REQUESTS` and `AI_DAILY_TOKENS`. The lower applicable workspace or deployment ceiling wins. Reservations are counted per UTC day. For example, a workspace cap of 50 requests still limits a deployment allowing 100. A batch can represent multiple questions in one request.
+
+Review [AI consent](/security/consent) before configuring a provider. Budget accounting cannot guarantee a particular invoice.

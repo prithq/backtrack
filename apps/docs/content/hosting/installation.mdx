@@ -1,0 +1,41 @@
+---
+title: "Local installation"
+description: "Start an empty Backtrack instance on disposable services. Use a fresh checkout and a shell without inherited deployment credentials."
+order: 2
+---
+
+## Start local dependencies
+
+On a trusted, single-user development machine with free ports, run these commands from the repository root. The containers accept passwordless local connections and remove their data when stopped.
+
+```sh
+docker run --rm -d --name bt-local-pg -p 127.0.0.1:55593:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=backtrack_test postgres:16-alpine
+docker run --rm -d --name bt-local-redis -p 127.0.0.1:56593:6379 redis:7.2-alpine
+docker exec bt-local-pg pg_isready -U postgres -d backtrack_test
+docker exec bt-local-redis redis-cli ping
+```
+
+Wait for PostgreSQL to accept connections and Redis to return `PONG`.
+
+## Configure the checkout
+
+Only run this in a fresh clone without a root `.env` or `.env.new`. Keep the generated file private.
+
+```sh
+pnpm install --frozen-lockfile
+umask 077
+sed "s/^BETTER_AUTH_SECRET=.*/BETTER_AUTH_SECRET=$(openssl rand -hex 32)/" .env.example > .env.new
+mv -n .env.new .env
+```
+
+## Initialize the database
+
+Confirm both database URLs target `backtrack_test` on port 55593, `DATABASE_ADAPTER=postgres` and Redis uses port 56593. Leave GitHub fields blank.
+
+```sh
+pnpm db:generate
+pnpm --filter @backtrack/database exec prisma migrate deploy
+pnpm build
+```
+
+Continue to [running the applications](/hosting/running). Stop the applications before retiring these disposable containers. Never reuse these settings for production.

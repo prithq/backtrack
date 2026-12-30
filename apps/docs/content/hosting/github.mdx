@@ -1,0 +1,21 @@
+---
+title: "GitHub App configuration"
+description: "Configure repository access separately from OAuth sign-in. Use a dedicated development installation and start with read-only access."
+order: 6
+---
+
+## Set server credentials
+
+Supply `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET` privately to the required services. The private key is the full quoted PEM with line breaks preserved. A fingerprint or OAuth client secret cannot replace it.
+
+Optional GitHub login uses `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Leave these blank for email-only development.
+
+## Route installation and events
+
+Use the API origin with installation callback path `/api/v1/github/installations/callback`. Webhooks need publicly reachable HTTPS at `/api/v1/github/webhooks`. Preserve the request body for signature verification.
+
+Supported events include `installation`, `installation_repositories`, `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `label`, `milestone` and `push`.
+
+## Check the installation
+
+Review [permissions](/security/permissions), connect only the test project and compare a known issue. A successful manual read alone cannot validate webhook delivery or queue processing.

@@ -1,0 +1,17 @@
+---
+title: "Attention signals"
+description: "Deterministic rules turn dates, labels and assignment state into priorities. No AI credentials are needed."
+order: 5
+---
+
+## Check thresholds
+
+- An unassigned issue enters Up next at 14 days and Needs attention at 30 days.
+- A security-labelled issue can reach Needs attention at seven days. An issue idle for 60 days can appear in Watch.
+- A non-draft pull request reaches Up next at seven days and Needs attention at 14 days. Drafts can enter Watch at 30 days.
+
+## Interpret a match
+
+An eight-day-old pull request can qualify by age even if someone already reviewed it. Read the review conversation before asking for another review.
+
+The engine prioritizes urgency and age before tie breakers. A dismissed item can return when its primary reason changes or urgency rises. See [Today](/concepts/inbox) for triage options.

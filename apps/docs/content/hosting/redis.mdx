@@ -1,0 +1,19 @@
+---
+title: "Redis and BullMQ"
+description: "BullMQ schedules work through Redis. A healthy API can still show stale data if the worker cannot consume jobs."
+order: 5
+---
+
+## Check connectivity
+
+Set `REDIS_URL=redis://127.0.0.1:56593` for the disposable setup. Verify that the API and worker use the same target.
+
+```sh
+docker exec bt-local-redis redis-cli ping
+```
+
+## Investigate a backlog
+
+A `PONG` confirms connectivity. Check worker logs, failed jobs and persisted outbox state to establish progress. For example, an import waiting behind retries may have no new repository rows yet.
+
+The repository Compose file uses persistent Redis on 6379. Keep it separate from tests. See [background workers](/developers/workers) before replaying anything.

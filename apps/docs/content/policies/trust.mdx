@@ -1,0 +1,18 @@
+---
+title: "Autopilot trust levels"
+description: "The policy schema records four levels of intent. The evaluator limits effective trust to observation or suggestion."
+order: 7
+---
+
+## Choose the smallest level
+
+- `observe` records a match. Start here when trying a new condition.
+- `suggest` describes a possible next action for a person to review.
+- `act_with_undo` expresses a future preference for reversible execution.
+- `act` expresses a future preference for direct execution.
+
+## Check effective trust
+
+If a rule overrides `defaults.trust` with `act`, the evaluator caps the request at `suggest`. A label still requires a separate human decision and the required permissions.
+
+Graduated Autopilot remains outside this baseline. See [automation safety](/policies/safety) before interpreting the Autopilot screen.

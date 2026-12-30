@@ -1,0 +1,25 @@
+---
+title: "Environment variables"
+description: "The API and worker read the root environment. Browser configuration lives separately so that private credentials stay server-side."
+order: 3
+---
+
+## Configure services
+
+Use `.env.example` from the same checkout. Check exported shell variables too, as they can override file values.
+
+- `DATABASE_URL` connects the runtime. `DIRECT_URL` selects the Prisma CLI database. Choose `DATABASE_ADAPTER=postgres` for local PostgreSQL.
+- `REDIS_URL` selects the queue service. Use the same instance for producers and consumers.
+- Generate a private `BETTER_AUTH_SECRET`. Point `BETTER_AUTH_URL` at the API. Match `FRONTEND_URL` and `CORS_ORIGIN` to the browser origin.
+
+## Configure the browser
+
+For a different API, use `apps/web/.env.example` to create `apps/web/.env.local` and set `NEXT_PUBLIC_API_URL`. Rebuild after changing public values. For local sign-in, use localhost consistently on ports 3000 and 4000.
+
+<Warning>
+
+Public Next.js values ship to browsers. Never put a private key, token or database URL in them.
+
+</Warning>
+
+See [GitHub credentials](/hosting/github) and [AI usage limits](/intelligence/configuration) for optional integrations.

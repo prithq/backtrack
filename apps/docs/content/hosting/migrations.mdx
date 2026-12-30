@@ -1,0 +1,24 @@
+---
+title: "Database migrations"
+description: "Committed Prisma migrations bring a database to the schema expected by the selected revision."
+order: 8
+---
+
+## Inspect pending changes
+
+Confirm `DIRECT_URL` before running the CLI. On the disposable database, inspect migration status and compare pending files with `packages/database/prisma/migrations`.
+
+```sh
+pnpm --filter @backtrack/database exec prisma migrate status
+```
+
+## Apply to a disposable database
+
+```sh
+pnpm --filter @backtrack/database exec prisma migrate deploy
+pnpm db:generate
+```
+
+Run status again. For example, if a migration failed midway, inspect its record and database state before attempting recovery. Reserve `pnpm db:migrate` for authoring migrations on scratch infrastructure.
+
+Never reset a shared database to resolve drift. Review backup and rollback requirements before [deployment](/hosting/deployment).

@@ -1,0 +1,15 @@
+---
+title: "Introduction to policy as code"
+description: "A repository policy records the team’s maintenance rules alongside the project. Maintainers can review a proposed change in a pull request before adopting it."
+order: 1
+---
+
+## Start with an observation
+
+For example, your team might want a reminder when a bug lacks reproduction steps. Choose the finding that represents the omission and narrow it to bug reports. Observe matches before suggesting a label.
+
+## Follow the revision
+
+Backtrack reads `.backtrack.yml` from the repository root on the default branch. The validated revision gives each evaluation a reference point. A local edit alone has no effect.
+
+Start with [writing a policy](/policies/writing). Policy evaluation stays in Shadow Mode and never performs a GitHub action.

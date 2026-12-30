@@ -1,0 +1,38 @@
+---
+title: "Writing .backtrack.yml"
+description: "Preview a rule for bug reports that need reproduction steps. You’ll need Contents read access and a project with contribution evidence."
+order: 2
+---
+
+## Add a rule
+
+Create `.backtrack.yml` at the root of a test project. This example suggests a label only when a bug carries the corresponding high-confidence finding.
+
+```yaml
+version: 1
+mode: shadow
+defaults:
+  trust: suggest
+rules:
+  - id: clarify-bug
+    description: Ask for steps to reproduce a bug
+    when:
+      resource:
+        kind: issue
+        labels_any: [bug]
+      intelligence:
+        type: contribution_quality
+        finding: missing_reproduction_steps
+        min_confidence: high
+    action:
+      type: issue.add_label
+      label: needs-info
+```
+
+## Verify the preview
+
+Review the change through your usual Git workflow. Once it reaches the default branch, open the project’s **Policy** tab, refresh the policy and check the revision. Inspect an evaluation against a known issue. Compare its labels and evidence with the rule.
+
+> The example describes an intended change. No label is applied by Shadow Mode.
+
+If the rule fails validation, compare each field with the [configuration reference](/policies/reference).
