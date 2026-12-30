@@ -94,6 +94,9 @@ export interface ConnectedInstallation {
   createdAt: Date;
 }
 
+// Prisma persists session expiry as UTC timestamp(3) without a time zone.
+export const sessionIsCurrent = Prisma.sql`s."expiresAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')`;
+
 export async function completeInstallationCallback(
   request: Request, token: string, code: string, connect?: typeof githubAuthorityClient
 ): Promise<ConnectedInstallation> {
@@ -113,7 +116,7 @@ export async function completeInstallationCallback(
         JOIN session s ON s."userId" = m."userId"
         WHERE m."organizationId" = ${organizationId} AND m."userId" = ${userId}
         AND a."providerId" = 'github' AND a."accountId" = ${String(githubUserId)}
-        AND s.id = ${sessionId} AND s."expiresAt" > CURRENT_TIMESTAMP FOR SHARE OF m,a,s`;
+        AND s.id = ${sessionId} AND ${sessionIsCurrent} FOR SHARE OF m,a,s`;
       if (roles.length !== 1 || !parseMemberRoles(roles[0].role).some(r => r === "owner" || r === "admin")) {
         throw new ApiError(403, "FORBIDDEN", "Current workspace management access is required.");
       }

@@ -125,6 +125,25 @@ describeIntegration("installation callback reconnect", () => {
     installation: { id: Number(fixture.githubInstallationId) }
   });
 
+  for (const zone of ["UTC", "Asia/Kolkata", "America/New_York"]) {
+    it("checks session expiry strictly in UTC with PostgreSQL set to " + zone, async () => {
+      const { sessionIsCurrent } = await import("../src/github/installations.js");
+      await actor();
+      await modules.prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT set_config('TimeZone', ${zone}, true)`;
+        // Transaction time stays fixed across both statements, including equality.
+        for (const seconds of [-60, 0, 60]) {
+          await tx.$executeRaw`UPDATE session SET "expiresAt" =
+            date_trunc('milliseconds', CURRENT_TIMESTAMP AT TIME ZONE 'UTC') +
+            ${seconds} * INTERVAL '1 second' WHERE "userId" = ${fixture.userId}`;
+          const rows = await tx.$queryRaw<{ valid: boolean }[]>`
+            SELECT ${sessionIsCurrent} AS valid FROM session s WHERE s."userId" = ${fixture.userId}`;
+          assert.deepEqual(rows, [{ valid: seconds > 0 }]);
+        }
+      });
+    });
+  }
+
   it("clears deletedAt, restores repositories and accepts webhooks after reconnect", async () => {
     // Simulate the GitHub App being removed, which soft-removes the installation
     // and its repositories.
