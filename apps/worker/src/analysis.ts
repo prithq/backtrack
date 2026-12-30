@@ -57,10 +57,26 @@ function schedule(tx: Tx, analysisId: string, attempt: number) {
   }});
 }
 
+const verifiedInstallation = { status: "ACTIVE", verifiedAt: { not: null }, deletedAt: null } satisfies Prisma.GitHubInstallationWhereInput;
+
+function hasVerifiedInstallation(tx: Tx, { organizationId, repositoryId }: Scope) {
+  return tx.repository.count({
+    where: {
+      id: repositoryId, organizationId,
+      installation: verifiedInstallation
+    }
+  });
+}
+
 // Internal fixture entry point only. No caller-provided text crosses this boundary.
 export async function requestSynthetic(scope: Scope, revision: Revision, operation: Operation) {
   return prisma.$transaction(async tx => {
     await lockWorkspace(tx, scope.organizationId);
+    // Reject quarantined projects here. The composite foreign key still rejects
+    // an absent repository or one belonging to a different workspace on insert.
+    if (await tx.repository.count({
+      where: { id: scope.repositoryId, organizationId: scope.organizationId, NOT: { installation: verifiedInstallation } }
+    })) throw new Error("Repository unavailable");
     const config = await configured(tx, scope, operation, revision);
     if (!config) throw new Error("AI disabled or capability unavailable");
     const { data, dedupeKey } = config;
@@ -86,6 +102,7 @@ export async function requestSynthetic(scope: Scope, revision: Revision, operati
 export function readSynthetic(scope: Scope, revision: Revision, operation: Operation) {
   return prisma.$transaction(async tx => {
     await lockWorkspace(tx, scope.organizationId);
+    if (!await hasVerifiedInstallation(tx, scope)) return null;
     const config = await configured(tx, scope, operation, revision);
     if (!config) return null;
     return tx.analysis.findFirst({ where: config.completed, orderBy: { id: "asc" } });
@@ -173,6 +190,7 @@ async function reserve(
       await tx.analysis.updateMany({ where: pending,
         data: { status: "FAILED", failure, completedAt: new Date() } });
     };
+    if (!await hasVerifiedInstallation(tx, row)) return fail("configuration");
     const revision = row.revision;
     if ((revision !== 1 && revision !== 2) ||
         (operation !== "embed" && operation !== "generate" && operation !== "decide"))

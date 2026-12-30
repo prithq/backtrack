@@ -125,7 +125,7 @@ export async function communicationPlan(
       organizationId,
       id: target.kind === "workspace" ? undefined : repositoryId,
       fullName: "fixture-org/fixture-repo",
-      installation: { status: "ACTIVE" },
+      installation: { status: "ACTIVE", deletedAt: null, verifiedAt: { not: null } },
       availability: "AVAILABLE",
       isActive: true,
       isArchived: false

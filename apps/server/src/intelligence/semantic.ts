@@ -94,7 +94,7 @@ export function maintenance({ organizationId, repositoryId }: Scope, intent: Int
     }
     await lockWorkspace(tx, organizationId);
     const repository = await tx.repository.findFirst({ where: { id: repositoryId, organizationId,
-      fullName: "fixture-org/fixture-repo", installation: { status: "ACTIVE" },
+      fullName: "fixture-org/fixture-repo", installation: { status: "ACTIVE", deletedAt: null, verifiedAt: { not: null } },
       availability: "AVAILABLE", isActive: true, isArchived: false }, select: { id: true, gateRequireEnvironment:true } });
     if (!repository) return { state: "unavailable" };
     const settings = await tx.workspaceAI.findUnique({ where: { organizationId },
