@@ -154,7 +154,7 @@ export const scanRepositoryAttention = async (
   now = new Date()
 ): Promise<{ items: number; transitions: number }> => {
   const repository = await client.repository.findUnique({
-    where: { id: repositoryId },
+    where: { installation: { verifiedAt: { not: null } }, id: repositoryId },
     select: {
       id: true,
       organizationId: true,
@@ -303,7 +303,7 @@ export const scanAttentionBatch = async (
   }
 
   const repositories = await client.repository.findMany({
-    where: { availability: "AVAILABLE", isActive: true },
+    where: { installation: { verifiedAt: { not: null } }, availability: "AVAILABLE", isActive: true },
     // `nulls: "first"` means a never-scanned repository goes before the rest.
     orderBy: { attentionScannedAt: { sort: "asc", nulls: "first" } },
     take: REPOSITORY_BATCH_SIZE,

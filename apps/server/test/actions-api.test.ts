@@ -9,6 +9,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -113,7 +114,7 @@ describeIntegration("write-safe triage api", () => {
         organizationId,
         accountLogin: "actions-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: session.userId,
+        ...verifiedInstallation(session.userId),
         permissions: { issues: "write", metadata: "read" },
         permissionsUpdatedAt: new Date()
       }

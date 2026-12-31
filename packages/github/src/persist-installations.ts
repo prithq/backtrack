@@ -36,6 +36,7 @@ const readInstallation = (
   payload: unknown
 ): {
   githubInstallationId: bigint;
+  accountId: bigint | null;
   accountLogin: string | null;
   permissions: Record<string, string> | null;
 } | null => {
@@ -58,6 +59,7 @@ const readInstallation = (
 
   return {
     githubInstallationId: BigInt(installation.id),
+    accountId: account && typeof account.id === "number" ? BigInt(account.id) : null,
     accountLogin:
       account && typeof account.login === "string" ? account.login : null,
     permissions:
@@ -81,7 +83,7 @@ export const applyInstallationEvent = async (
 
   const existing = await client.gitHubInstallation.findUnique({
     where: { githubInstallationId: parsed.githubInstallationId },
-    select: { id: true, organizationId: true, status: true, deletedAt: true }
+    select: { id: true, organizationId: true, status: true, deletedAt: true, verifiedAt: true, verifiedAccountId: true }
   });
 
   // An installation we never linked (for example created on GitHub before the
@@ -94,6 +96,17 @@ export const applyInstallationEvent = async (
     };
   }
 
+  if (!existing.verifiedAt) {
+    return { outcome: "ignored", reason: input.action === "unsuspend"
+      ? "unverified installation; stale unsuspend ignored" : "installation verification required" };
+  }
+  if (parsed.accountId && parsed.accountId !== existing.verifiedAccountId) {
+    await client.gitHubInstallation.updateMany({
+      where: { id: existing.id, verifiedAccountId: existing.verifiedAccountId },
+      data: { verifiedAt: null }
+    });
+    return { outcome: "ignored", reason: "installation account changed" };
+  }
   const accountLoginData = parsed.accountLogin
     ? { accountLogin: parsed.accountLogin }
     : {};
@@ -120,8 +133,8 @@ export const applyInstallationEvent = async (
         // Conditional transition: if another worker already deleted it, this
         // update matches nothing and only the winner deactivates repositories.
         const updated = await tx.gitHubInstallation.updateMany({
-          where: { id: existing.id, status: { not: "DELETED" } },
-          data: { status: "DELETED", deletedAt: new Date() }
+          where: { id: existing.id, verifiedAt: existing.verifiedAt, status: { not: "DELETED" } },
+          data: { status: "DELETED", deletedAt: new Date(), verifiedAt: null }
         });
 
         if (updated.count !== 1) {
@@ -178,6 +191,7 @@ export const applyInstallationEvent = async (
         const updated = await tx.gitHubInstallation.updateMany({
           where: {
             id: existing.id,
+            verifiedAt: existing.verifiedAt,
             status: { in: ["ACTIVE", "SUSPENDED"] },
             deletedAt: null
           },
@@ -223,6 +237,7 @@ export const applyInstallationEvent = async (
         const updated = await tx.gitHubInstallation.updateMany({
           where: {
             id: existing.id,
+            verifiedAt: existing.verifiedAt,
             status: "SUSPENDED",
             deletedAt: null
           },
@@ -252,85 +267,12 @@ export const applyInstallationEvent = async (
     }
 
     case "created": {
-      // `installation.created` is the explicit reinstall signal. It may restore
-      // a DELETED installation, unlike unsuspend. A duplicate `created` for an
-      // already ACTIVE installation only refreshes metadata.
-      const wasRemoved =
-        existing.status === "DELETED" || existing.deletedAt !== null;
-      const wasSuspended = existing.status === "SUSPENDED";
-
-      if (wasRemoved) {
-        const restored = await client.$transaction(async (tx) => {
-          const updated = await tx.gitHubInstallation.updateMany({
-            where: {
-              id: existing.id,
-              OR: [{ status: "DELETED" }, { deletedAt: { not: null } }]
-            },
-            data: {
-              status: "ACTIVE",
-              suspendedAt: null,
-              deletedAt: null,
-              reinstatedAt: new Date(),
-              ...metadataData
-            }
-          });
-
-          if (updated.count !== 1) {
-            return false;
-          }
-
-          await restoreInstallationRepositories(tx, existing.id);
-          return true;
-        });
-
-        if (!restored) {
-          return {
-            outcome: "ignored",
-            reason: "installation was already restored by a concurrent event"
-          };
-        }
-
-        return { outcome: "processed", detail: "installation reinstalled" };
+      // Only fresh human proof may reconnect a deleted installation.
+      if (existing.status !== "ACTIVE") {
+        return { outcome: "ignored", reason: "installation is unavailable" };
       }
-
-      if (wasSuspended) {
-        const restored = await client.$transaction(async (tx) => {
-          const updated = await tx.gitHubInstallation.updateMany({
-            where: {
-              id: existing.id,
-              status: "SUSPENDED",
-              deletedAt: null
-            },
-            data: {
-              status: "ACTIVE",
-              suspendedAt: null,
-              ...metadataData
-            }
-          });
-
-          if (updated.count !== 1) {
-            return false;
-          }
-
-          await restoreInstallationRepositories(tx, existing.id);
-          return true;
-        });
-
-        if (!restored) {
-          return {
-            outcome: "ignored",
-            reason: "installation state changed concurrently"
-          };
-        }
-
-        return {
-          outcome: "processed",
-          detail: "installation reactivated"
-        };
-      }
-
       await client.gitHubInstallation.updateMany({
-        where: { id: existing.id, status: "ACTIVE" },
+        where: { id: existing.id, verifiedAt: existing.verifiedAt, status: "ACTIVE" },
         data: metadataData
       });
 
@@ -351,7 +293,7 @@ export const applyInstallationEvent = async (
       }
 
       await client.gitHubInstallation.updateMany({
-        where: { id: existing.id, status: { not: "DELETED" } },
+        where: { id: existing.id, verifiedAt: existing.verifiedAt, status: { not: "DELETED" } },
         data: metadataData
       });
 
@@ -373,9 +315,7 @@ export const applyInstallationEvent = async (
  * Restores repositories after an unsuspend/reinstall. Opt-in is restored only
  * for repositories the user had explicitly activated before removal.
  *
- * Exported so the installation-callback path can reuse exactly the same rules:
- * a browser reconnect and a GitHub `installation.created` delivery must never
- * diverge.
+ * Only a verified reconnect or unsuspension may call this helper.
  */
 export const restoreInstallationRepositories = async (
   client: Prisma.TransactionClient,
@@ -421,8 +361,8 @@ export const applyInstallationRepositoriesEvent = async (
   }
 
   const installation = await client.gitHubInstallation.findUnique({
-    where: { githubInstallationId: parsed.githubInstallationId },
-    select: { id: true, organizationId: true, status: true, deletedAt: true }
+    where: { githubInstallationId: parsed.githubInstallationId, verifiedAt: { not: null } },
+    select: { id: true, organizationId: true, status: true, deletedAt: true, verifiedAt: true, verifiedAccountId: true }
   });
 
   if (!installation) {
@@ -434,6 +374,10 @@ export const applyInstallationRepositoriesEvent = async (
 
   const record = asRecord(input.payload);
 
+  if (installation.status !== "ACTIVE" || installation.deletedAt ||
+      (parsed.accountId && parsed.accountId !== installation.verifiedAccountId)) {
+    return { outcome: "ignored", reason: "installation unavailable" };
+  }
   if (input.action === "added") {
     const added = Array.isArray(record?.repositories_added)
       ? record.repositories_added
@@ -551,10 +495,11 @@ export const upsertRepositoryFromGitHub = async (
         githubRepositoryId
       }
     },
-    select: { id: true, wasActiveBeforeRemoval: true }
+    select: { id: true, installationId: true, wasActiveBeforeRemoval: true }
   });
 
   if (existing) {
+    if (existing.installationId !== input.installationId) throw new Error("Repository association requires review");
     return client.repository.update({
       where: { id: existing.id },
       data: {

@@ -64,6 +64,8 @@ mv -n .env.new .env
 
 **3. Prepare the database and start the apps.** Before applying migrations, confirm that both `DATABASE_URL` and `DIRECT_URL` point to the disposable `backtrack_test` database on `127.0.0.1:55593`. The [example environment](.env.example) uses Redis on port `56593`.
 
+**Upgrading an existing installation?** Stop older API and worker processes before applying the migration. Existing GitHub App installations require owner verification after the upgrade. See the [installation authorization guide](docs/installation-authorization.md).
+
 ```sh
 pnpm db:generate
 pnpm --filter @backtrack/database exec prisma migrate deploy
@@ -80,7 +82,7 @@ A new workspace starts empty. You can explore the interface with an email accoun
 GitHub sign-in identifies you. A **GitHub App installation** grants access to the repositories you select.
 
 1. Follow the [GitHub App setup guide](apps/docs/content/hosting/github.mdx). For a first trial, use one test repository with read-only access.
-2. As a workspace owner or administrator, open **Settings** and install the App for the selected repository.
+2. Review the [installation authorization requirements](docs/installation-authorization.md#who-can-connect-an-installation). As a workspace owner or administrator, open **Settings** and install the App for the selected repository.
 3. Activate the repository and keep the worker running. Check **Projects** for synchronization progress, then open **Inbox**.
 
 If the Inbox stays empty, check whether synchronization finished and whether any open conversations meet the [attention rules](apps/docs/content/concepts/signals.mdx).

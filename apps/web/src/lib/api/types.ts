@@ -209,6 +209,7 @@ export interface SyncRun {
 }
 
 export interface Installation {
+  verified: boolean;
   id: string;
   githubInstallationId: string;
   organizationId: string;

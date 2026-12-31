@@ -12,6 +12,7 @@ import {
   createFixture,
   destroyFixture,
   loadModules,
+  verifiedInstallation,
   type Fixture,
   type TestModules
 } from "./helpers.js";
@@ -556,7 +557,7 @@ describeIntegration("api tenant isolation", () => {
           organizationId: body.data.id,
           accountLogin: name,
           accountType: "ORGANIZATION",
-          connectedByUserId: session.userId
+          ...verifiedInstallation(session.userId)
         },
         select: { id: true }
       });

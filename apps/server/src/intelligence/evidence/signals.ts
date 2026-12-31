@@ -1,4 +1,4 @@
-import { prisma } from "@backtrack/database";
+import { prisma } from "../../repository-access.js";
 
 import type { InboxItemDto, InboxSignalDto } from "../../inbox/types.js";
 import { findingDecisions, stalenessDecisions, type DecisionRow } from "./decisions.js";

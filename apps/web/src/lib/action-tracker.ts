@@ -1,7 +1,7 @@
 "use client";
 
 import type { ActionRecord } from "@/lib/api/types";
-import { api } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
 
 /**
  * A small browser-side watcher for asynchronous actions.
@@ -47,7 +47,8 @@ const persist = (userId: string) => {
   try {
     window.localStorage.setItem(
       storageKey(userId),
-      JSON.stringify(cache.get(userId) ?? [])
+      JSON.stringify((cache.get(userId) ?? []).map(({ actionId, organizationId, repositoryId }) =>
+        ({ actionId, organizationId, repositoryId })))
     );
   } catch {
     // Storage can be disabled; polling still works for this tab.
@@ -64,14 +65,16 @@ const load = (userId: string): TrackedAction[] => {
   try {
     const raw = window.localStorage.getItem(storageKey(userId));
     const parsed = raw ? (JSON.parse(raw) as TrackedAction[]) : [];
-    const now = Date.now();
-    const kept = parsed.filter(
-      (entry) =>
-        !entry.terminalAt || now - new Date(entry.terminalAt).getTime() < 120_000
-    );
-    cache.set(userId, kept);
-    persist(userId);
-    return kept;
+    // Never render stored repository snapshots. Reauthorize every reference
+    // with the current session, including entries written by older clients.
+    cache.set(userId, []);
+    window.localStorage.removeItem(storageKey(userId));
+    for (const { actionId, organizationId, repositoryId } of parsed.slice(0, 50)) {
+      void api.getAction(organizationId, repositoryId, actionId).then((action) => {
+        if (!terminal(action.status)) trackAction(userId, organizationId, action);
+      }).catch(() => undefined);
+    }
+    return [];
   } catch {
     cache.set(userId, []);
     return [];
@@ -133,7 +136,11 @@ const pollAll = async () => {
                   syncError: false
                 });
               })
-              .catch(() => {
+              .catch((error) => {
+                if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+                  remove(userId, entry.actionId);
+                  return;
+                }
                 update(userId, entry.actionId, { syncError: true });
               })
           );

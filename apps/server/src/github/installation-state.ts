@@ -16,6 +16,9 @@ export const hashStateToken = (token: string): string =>
   createHash("sha256").update(token).digest("hex");
 
 export interface InstallationStateRecord {
+  sessionHash: string | null;
+  githubUserId: bigint | null;
+  installationId: bigint | null;
   id: string;
   organizationId: string;
   userId: string;
@@ -63,7 +66,7 @@ export const consumeStateToken = async (
   }
 
   const claimed = await prisma.gitHubInstallationState.updateMany({
-    where: { tokenHash, consumedAt: null },
+    where: { tokenHash, consumedAt: null, expiresAt: { gt: now } },
     data: { consumedAt: now }
   });
 
@@ -75,6 +78,9 @@ export const consumeStateToken = async (
     ok: true,
     state: {
       id: existing.id,
+      sessionHash: existing.sessionHash,
+      githubUserId: existing.githubUserId,
+      installationId: existing.installationId,
       organizationId: existing.organizationId,
       userId: existing.userId,
       expiresAt: existing.expiresAt

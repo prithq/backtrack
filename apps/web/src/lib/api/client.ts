@@ -314,8 +314,8 @@ export const api = {
   listInstallations: (organizationId: string) =>
     apiFetch<Installation[]>(installationsPath(organizationId)),
 
-  startInstallation: (organizationId: string) =>
-    apiFetch<InstallStart>(`${installationsPath(organizationId)}/start`, { method: "POST" }),
+  startInstallation: (organizationId: string, installationId?: string) =>
+    apiFetch<InstallStart>(`${installationsPath(organizationId)}/start`, { method: "POST", body: { installationId } }),
 
   reconcileInstallation: (organizationId: string, installationId: string) =>
     apiFetch<{ added: number; updated: number; deactivated: number; total: number }>(

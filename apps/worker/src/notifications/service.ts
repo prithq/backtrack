@@ -134,7 +134,7 @@ export const processActionCompleted = async (
   event: ActionCompletedEvent
 ): Promise<number> => {
   const action = await client.maintenanceAction.findUnique({
-    where: { id: event.actionId },
+    where: { id: event.actionId, repository: { installation: { verifiedAt: { not: null } } } },
     select: {
       id: true,
       organizationId: true,
@@ -225,7 +225,7 @@ const loadGithubSubject = async (
   event: GithubActivityEvent
 ): Promise<GithubSubject | null> => {
   const repository = await client.repository.findFirst({
-    where: { id: event.repositoryId, organizationId: event.organizationId },
+    where: { installation: { verifiedAt: { not: null } }, id: event.repositoryId, organizationId: event.organizationId },
     select: {
       id: true,
       name: true,
@@ -408,7 +408,7 @@ export const processAttentionTransition = async (
   event: AttentionTransitionEvent
 ): Promise<number> => {
   const repository = await client.repository.findFirst({
-    where: { id: event.repositoryId, organizationId: event.organizationId },
+    where: { installation: { verifiedAt: { not: null } }, id: event.repositoryId, organizationId: event.organizationId },
     select: { id: true, name: true, fullName: true, organizationId: true }
   });
 

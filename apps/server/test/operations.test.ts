@@ -7,6 +7,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -75,7 +76,7 @@ describeIntegration("production reliability operations", () => {
     const installation = await modules.prisma.gitHubInstallation.create({
       data: {
         id: uniqueId("installation"), githubInstallationId: BigInt(Date.now() * 1000), organizationId,
-        accountLogin: "ops", accountType: "ORGANIZATION", connectedByUserId: owner.userId,
+        accountLogin: "ops", accountType: "ORGANIZATION", ...verifiedInstallation(owner.userId),
         permissions: { issues: "write" }, permissionsUpdatedAt: new Date()
       }
     });
@@ -125,6 +126,76 @@ describeIntegration("production reliability operations", () => {
     await modules.prisma.organization.deleteMany({ where: { id: { in: [organizationId, otherOrganizationId] } } });
     await modules.prisma.outboxEvent.deleteMany({ where: { id: notificationId } });
     await modules.prisma.user.deleteMany({ where: { id: { in: [owner.userId, member.userId, outsider.userId] } } });
+  });
+
+  it("quarantines repository reads, snapshots, recovery and queued work without losing history", async () => {
+    const db = modules.prisma;
+    const action = await db.maintenanceAction.findUniqueOrThrow({
+      where: { id: actionId }, include: { repository: true }
+    });
+    const { installationId } = action.repository;
+    const { repositoryId } = action;
+    const prefix = "/api/v1/workspaces/" + organizationId;
+    const path = "repositories/" + repositoryId;
+    const pending = await db.maintenanceAction.create({
+      data: {
+        organizationId, repositoryId, actorUserId: owner.userId, action: "ISSUE_CLOSE",
+        targetType: "ISSUE", targetIssueId: action.targetIssueId, targetNumber: 1,
+        targetTitle: action.targetTitle, targetHtmlUrl: action.targetHtmlUrl,
+        targetStateAtRequest: "open", idempotencyKey: uniqueId("pending"), requestPayload: {}
+      }
+    });
+    const run = await db.syncRun.create({ data: { organizationId, repositoryId, type: "INITIAL" } });
+    const notice = await db.notification.create({ data: {
+      organizationId, recipientUserId: owner.userId, category: "ACTION_COMPLETION",
+      type: "action.failed", title: "Private snapshot", body: "Reliability",
+      repositoryId, actionId, dedupeKey: uniqueId("notice")
+    } });
+    const { runActionJob } = await import("../../worker/src/processors/actions.processor.js");
+    const { processSyncRun } = await import("../../worker/src/processors/sync.processor.js");
+    const { processActionCompleted } = await import("../../worker/src/notifications/service.js");
+    let attempts = 0;
+    const deps = { client: db, getInstallationOctokit: async () => { attempts++; return null; } };
+    const job = { data: { actionId: pending.id }, attemptsMade: 0, opts: {} } as Parameters<typeof runActionJob>[0];
+    await db.gitHubInstallation.update({ where: { id: installationId }, data: { verifiedAt: null } });
+    try {
+      for (const route of ["repositories", "inbox", "inbox/focus", "actions", "notifications", "operations/status",
+        "health", "attention", "intelligence/insights"]) {
+        const response = await request(prefix + "/" + route, owner.cookie);
+        assert.equal(response.status, 200, route);
+        const body = await response.text();
+        for (const value of [repositoryId, "ops/repo", "Reliability", actionId, "Private snapshot"]) {
+          assert.equal(body.includes(value), false, route);
+        }
+      }
+      for (const route of [path, path + "/issues", path + "/sync-runs", path + "/policy",
+        path + "/health", "actions/" + actionId, "intelligence/items/" + action.targetIssueId,
+        "github/installations/" + installationId + "/reconciliation"]) {
+        assert.equal((await request(prefix + "/" + route, owner.cookie)).status, 404, route);
+      }
+      for (const route of ["operations/actions/" + actionId + "/recover",
+        "operations/notifications/" + notificationId + "/recover", "notifications/" + notice.id + "/read"]) {
+        assert.equal((await request(prefix + "/" + route, owner.cookie, "POST")).status, 404, route);
+      }
+      const management = prefix + "/github/installations";
+      assert.equal((await (await request(management, member.cookie)).json()).data.length, 0);
+      assert.equal((await (await request(management, owner.cookie)).json()).data[0].verified, false);
+      await runActionJob(job, deps);
+      await processSyncRun({ repositoryId, syncRunId: run.id, type: "INITIAL", since: new Date() }, deps);
+      assert.equal(await processActionCompleted(db, { kind: "action.completed", actionId }), 0);
+      assert.equal((await db.syncRun.findUniqueOrThrow({ where: { id: run.id } })).status, "PENDING");
+      assert.equal((await db.maintenanceAction.findUniqueOrThrow({ where: { id: actionId } })).errorCode, "GITHUB_OUTCOME_UNKNOWN");
+      await db.gitHubInstallation.update({ where: { id: installationId }, data: { verifiedAt: new Date() } });
+      await runActionJob(job, deps);
+      assert.equal(attempts, 0);
+      assert.equal((await db.maintenanceAction.findUniqueOrThrow({ where: { id: pending.id } })).status, "PENDING");
+      assert.equal((await request(prefix + "/" + path, owner.cookie)).status, 200);
+    } finally {
+      await db.gitHubInstallation.update({ where: { id: installationId }, data: { verifiedAt: new Date(0) } });
+      await db.maintenanceAction.delete({ where: { id: pending.id } });
+      await db.syncRun.delete({ where: { id: run.id } });
+      await db.notification.delete({ where: { id: notice.id } });
+    }
   });
 
   it("protects operational status by authentication, role, and tenant", async () => {

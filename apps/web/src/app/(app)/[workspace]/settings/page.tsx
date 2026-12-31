@@ -45,7 +45,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
   ]);
   const canManage = canManageWorkspace(workspace.memberRole);
   const reports = await Promise.all(
-    installations.map((installation) =>
+    installations.filter((installation) => installation.verified).map((installation) =>
       getInstallationReconciliation(workspace.id, installation.id).catch(() => null)
     )
   );
@@ -127,8 +127,11 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                         </div>
                       </div>
                       <div className="flex min-w-0 flex-wrap items-center gap-4">
-                        <Tag tone={statusTone[installation.status]}>
-                          {installation.status === "ACTIVE"
+                        {!installation.verified && canManage ? (
+                          <ConnectInstallationButton organizationId={workspace.id} installationId={installation.id} />
+                        ) : null}
+                        <Tag tone={installation.verified ? statusTone[installation.status] : "neutral"}>
+                          {!installation.verified ? "Verification required" : installation.status === "ACTIVE"
                             ? "Active"
                             : installation.status === "SUSPENDED"
                               ? "Suspended"
@@ -144,6 +147,11 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                       </div>
                     </div>
 
+                    {!installation.verified ? (
+                      <p className="mt-3 text-xs leading-5 text-ink-soft">
+                        Repository data is hidden. Verify as the GitHub account owner or an organisation owner to restore access.
+                      </p>
+                    ) : null}
                     <details className="mt-3"><summary className="text-sm font-medium">Installation access and reconciliation ↓</summary>
                     {report ? (
                       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-3 text-2xs text-ink-muted">
@@ -162,7 +170,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                             {report.recommendedAction}
                           </span>
                         </span>
-                        {canManage ? (
+                        {canManage && installation.status === "ACTIVE" ? (
                           <span className="ml-auto">
                             <ReconcileInstallationButton
                               organizationId={workspace.id}
@@ -171,7 +179,7 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
                           </span>
                         ) : null}
                       </div>
-                    ) : canManage ? (
+                    ) : canManage && installation.verified && installation.status === "ACTIVE" ? (
                       <div className="mt-3 border-t border-rule pt-3">
                         <ReconcileInstallationButton
                           organizationId={workspace.id}
@@ -201,12 +209,16 @@ export default async function SettingsPage({ params }: { params: Promise<Params>
           description="Activate a project to collect data. Sync requests an update. Pausing keeps the existing history."
         />
         <div className="mt-5">
+          {repositories.length === 0 && installations.some((item) => !item.verified) ? (
+            <p className="text-xs text-ink-soft">Verify your GitHub installation to see its repositories.</p>
+          ) : (
           <RepositoryAccess
             organizationId={workspace.id}
             workspaceSlug={workspace.slug}
             repositories={repositories}
             canManage={canManage}
           />
+          )}
         </div>
       </section>
 

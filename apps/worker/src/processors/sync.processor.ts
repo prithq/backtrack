@@ -51,7 +51,7 @@ const loadRepositoryRef = async (
   client: typeof prisma = prisma
 ): Promise<SyncRepositoryRef | null> => {
   const repository = await client.repository.findUnique({
-    where: { id: repositoryId },
+    where: { installation: { verifiedAt: { not: null } }, id: repositoryId },
     select: {
       id: true,
       organizationId: true,
@@ -97,7 +97,7 @@ const assertRepositoryActive = async (
   const repository = await loadRepositoryRef(repositoryId, client);
 
   if (!repository) {
-    throw new RepositorySyncInactiveError("repository no longer exists");
+    throw new RepositorySyncInactiveError("installation was removed or verification is unavailable");
   }
 
   if (repository.installationDeletedAt != null) {
@@ -149,7 +149,7 @@ const execute = async (
     deps.getInstallationOctokit ?? getInstallationOctokitForApp;
 
   const run = await client.syncRun.findUnique({
-    where: { id: context.syncRunId },
+    where: { id: context.syncRunId, repositoryId: context.repositoryId, repository: { installation: { verifiedAt: { not: null } } } },
     select: { status: true }
   });
 
@@ -422,7 +422,7 @@ export const incrementalSyncJob = async (job: Job): Promise<void> => {
   ) satisfies IncrementalRepositorySyncPayload;
 
   const repository = await prisma.repository.findUnique({
-    where: { id: payload.repositoryId },
+    where: { installation: { verifiedAt: { not: null } }, id: payload.repositoryId },
     select: { syncCheckpointAt: true, lastSuccessfulSyncAt: true }
   });
 
@@ -460,7 +460,7 @@ export const reconcileJob = async (job: Job): Promise<void> => {
   ) satisfies ReconcileRepositoryPayload;
 
   const repository = await prisma.repository.findUnique({
-    where: { id: payload.repositoryId },
+    where: { installation: { verifiedAt: { not: null } }, id: payload.repositoryId },
     select: { syncCheckpointAt: true }
   });
 
@@ -512,6 +512,7 @@ export const recoverStaleReconciliationRuns = async (
 
   const runs = await client.syncRun.findMany({
     where: {
+      repository: { installation: { verifiedAt: { not: null } } },
       type: "RECONCILIATION",
       status: { in: ["PENDING", "RUNNING"] },
       activeReconciliationKey: { not: null }
@@ -622,6 +623,7 @@ export const fanOutReconciliation = async (options: {
     // A late `installation_repositories.added` can restore availability while
     // the installation is still terminal; never schedule it for domain writes.
     installation: {
+      verifiedAt: { not: null },
       status: "ACTIVE",
       deletedAt: null
     },

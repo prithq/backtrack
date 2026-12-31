@@ -37,7 +37,7 @@ export const resolveInstallationByGithubId = async (
   githubInstallationId: bigint
 ): Promise<{ id: string; organizationId: string; status: string } | null> => {
   const installation = await client.gitHubInstallation.findUnique({
-    where: { githubInstallationId },
+    where: { githubInstallationId, verifiedAt: { not: null } },
     select: { id: true, organizationId: true, status: true }
   });
 
@@ -54,7 +54,7 @@ export const resolveRepository = async (
   input: { githubInstallationId: bigint; githubRepositoryId: bigint }
 ): Promise<ResolvedRepository | null> => {
   const installation = await client.gitHubInstallation.findUnique({
-    where: { githubInstallationId: input.githubInstallationId },
+    where: { githubInstallationId: input.githubInstallationId, verifiedAt: { not: null } },
     select: {
       id: true,
       organizationId: true,

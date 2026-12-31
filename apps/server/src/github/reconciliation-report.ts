@@ -1,5 +1,5 @@
 import { env } from "@backtrack/config";
-import { prisma } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
 import type { Request } from "express";
 
 import { ApiError } from "../errors.js";

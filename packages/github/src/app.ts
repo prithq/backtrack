@@ -1,6 +1,7 @@
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
 
+import { prisma } from "@backtrack/database";
 import { env } from "@backtrack/config";
 import { logger } from "@backtrack/logger";
 
@@ -34,7 +35,6 @@ export const readGitHubAppCredentials = (): GitHubAppCredentials | null => {
 
   if (!Number.isSafeInteger(appId) || appId <= 0) {
     logger.error(
-      { configuredAppId: rawAppId },
       "GITHUB_APP_ID is not a positive integer; GitHub features are disabled"
     );
     return null;
@@ -75,7 +75,20 @@ export const getInstallationOctokitForApp = async (
   }
 
   try {
-    return await githubApp.getInstallationOctokit(installationId);
+    const where = { githubInstallationId: BigInt(installationId), status: "ACTIVE" as const, deletedAt: null };
+    const row = await prisma.gitHubInstallation.findUnique({
+      where: { ...where, verifiedAt: { not: null } }, select: { verifiedAt: true }
+    });
+    if (!row?.verifiedAt) return null;
+    const client = await githubApp.getInstallationOctokit(installationId);
+    // Check every page and retry, including long-running synchronization.
+    client.hook.before("request", async () => {
+      const current = await prisma.gitHubInstallation.findUnique({
+        where: { ...where, verifiedAt: row.verifiedAt }, select: { id: true }
+      });
+      if (!current) throw new Error("GitHub installation verification changed");
+    });
+    return client;
   } catch (error) {
     if (
       typeof error === "object" &&

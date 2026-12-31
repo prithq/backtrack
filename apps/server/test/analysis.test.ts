@@ -54,6 +54,18 @@ integration("synthetic analysis", () => {
     assert.equal(await db.analysis.count({ where: { repositoryId: fixture.repositoryId } }), 0);
   });
 
+  it("rejects new and queued analysis after installation quarantine without reserving usage", async () => {
+    const { id } = await ai.requestSynthetic(fixture, 1, "generate");
+    await db.gitHubInstallation.update({
+      where: { id: fixture.installationId }, data: { verifiedAt: null }
+    });
+    await assert.rejects(ai.requestSynthetic(fixture, 2, "generate"), /Repository unavailable/);
+    assert.equal(await ai.readSynthetic(fixture, 1, "generate"), null);
+    await run(id);
+    assert.equal((await get(id)).status, "FAILED");
+    assert.equal(await db.analysisUsage.count({ where: { analysisId: id } }), 0);
+  });
+
   it("publishes concurrent duplicate requests once and runs both operations through BullMQ", async t => {
     const fetch = t.mock.method(globalThis, "fetch", () => { throw Error("unexpected network"); });
     const { startAnalysisWorker } = await import("../../worker/src/lifecycle.ts");

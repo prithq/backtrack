@@ -271,6 +271,20 @@ describeIntegration("github webhook ingestion", () => {
     await cleanup();
   });
 
+  it("does not retain or dispatch private payloads for an unverified installation", async () => {
+    await modules.prisma.gitHubInstallation.update({
+      where: { id: fixture.installationId }, data: { verifiedAt: null }
+    });
+    const deliveryId = randomUUID();
+    const result = await postWebhook(api, { event: "issues", payload: issuePayload(fixture), deliveryId });
+    assert.equal(result.status, 202);
+    assert.equal(await modules.prisma.webhookDelivery.count({ where: { deliveryId } }), 0);
+    assert.equal(await modules.prisma.outboxEvent.count({
+      where: { dedupeKey: `webhook-delivery:${deliveryId}` }
+    }), 0);
+    await cleanup();
+  });
+
   it("persists the inbox row and one outbox row atomically", async () => {
     const deliveryId = randomUUID();
 
@@ -1070,7 +1084,7 @@ describeIntegration("installation lifecycle", () => {
     await destroyFixture(modules.prisma, fixture);
   });
 
-  it("restores the same rows on reinstall without duplicates", async () => {
+  it("retains history but requires human reauthorization after deletion", async () => {
     await github.applyInstallationEvent(modules.prisma, {
       action: "deleted",
       payload: installationPayload("deleted")
@@ -1094,14 +1108,14 @@ describeIntegration("installation lifecycle", () => {
       }
     });
 
-    assert.equal(readd.outcome, "processed");
+    assert.equal(readd.outcome, "ignored");
 
     const existing = await github.applyInstallationEvent(modules.prisma, {
       action: "created",
       payload: installationPayload("created")
     });
 
-    assert.equal(existing.outcome, "processed");
+    assert.equal(existing.outcome, "ignored");
 
     const repositories = await modules.prisma.repository.findMany({
       where: { organizationId: fixture.organizationId }
@@ -1109,18 +1123,18 @@ describeIntegration("installation lifecycle", () => {
 
     assert.equal(repositories.length, 1, "reinstall must not duplicate the row");
     assert.equal(repositories[0].id, fixture.repositoryId);
-    assert.equal(repositories[0].availability, "AVAILABLE");
+    assert.equal(repositories[0].availability, "REMOVED");
     assert.equal(
       repositories[0].isActive,
-      true,
-      "the user's prior opt-in must be restored"
+      false,
+      "webhooks cannot restore the prior opt-in"
     );
 
     const installation = await modules.prisma.gitHubInstallation.findUnique({
       where: { id: fixture.installationId }
     });
-    assert.equal(installation?.status, "ACTIVE");
-    assert.equal(installation?.deletedAt, null);
+    assert.equal(installation?.status, "DELETED");
+    assert.equal(installation?.verifiedAt, null);
 
     await destroyFixture(modules.prisma, fixture);
   });
@@ -1163,13 +1177,13 @@ describeIntegration("installation lifecycle", () => {
       }
     });
 
-    assert.equal(readded.outcome, "processed");
+    assert.equal(readded.outcome, "ignored");
 
     const repository = await modules.prisma.repository.findUnique({
       where: { id: fixture.repositoryId }
     });
-    assert.equal(repository?.availability, "AVAILABLE");
-    assert.equal(repository?.isActive, true, "prior opt-in is restored on re-add");
+    assert.equal(repository?.availability, "REMOVED");
+    assert.equal(repository?.isActive, false, "prior opt-in stays quarantined");
 
     installation = await modules.prisma.gitHubInstallation.findUnique({
       where: { id: fixture.installationId }

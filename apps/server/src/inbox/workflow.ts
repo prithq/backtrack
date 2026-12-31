@@ -1,4 +1,4 @@
-import { prisma, type Prisma } from "@backtrack/database";
+import { prisma, type AccessTransaction } from "../repository-access.js";
 import type { Request } from "express";
 
 import { ApiError } from "../errors.js";
@@ -66,7 +66,7 @@ const loadEligibleItem = async (
   return item;
 };
 
-export function persistDeferral(tx: Prisma.TransactionClient, organizationId: string, userId: string,
+export function persistDeferral(tx: AccessTransaction, organizationId: string, userId: string,
   repositoryId: string, issueId: string, until: Date) {
   return tx.inboxItemState.upsert({
     where: {

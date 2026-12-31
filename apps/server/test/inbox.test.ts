@@ -8,6 +8,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -285,7 +286,7 @@ describeIntegration("maintenance inbox api", () => {
         organizationId,
         accountLogin: "inbox-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: owner.userId,
+        ...verifiedInstallation(owner.userId),
         permissions: { issues: "write", metadata: "read" },
         permissionsUpdatedAt: new Date()
       }
@@ -297,7 +298,7 @@ describeIntegration("maintenance inbox api", () => {
         organizationId: outsiderOrganizationId,
         accountLogin: "outside-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: outsider.userId
+        ...verifiedInstallation(outsider.userId)
       }
     });
 
@@ -558,6 +559,21 @@ describeIntegration("maintenance inbox api", () => {
     const session = (
       await send({ action: "start", previous: null, repositoryId: repositoryB }, member.cookie)
     ).session!;
+    const { installationId } = await db.repository.findUniqueOrThrow({ where: { id: repositoryB } });
+    const installation = await db.gitHubInstallation.findUniqueOrThrow({ where: { id: installationId } });
+    await db.gitHubInstallation.update({ where: { id: installationId }, data: { verifiedAt: null } });
+    try {
+      const hidden = await readFocus(member.cookie);
+      assert.equal(hidden.session?.current?.state, "unavailable");
+      assert.equal(hidden.session?.current?.evidence, undefined);
+      assert.equal(hidden.session?.repositoryId, null);
+      const defer = { action: "defer", sessionId: session.id, position: 1 };
+      assert.equal((await post(focusUrl(), defer, member.cookie)).status, 409);
+    } finally {
+      await db.gitHubInstallation.update({
+        where: { id: installationId }, data: { verifiedAt: installation.verifiedAt }
+      });
+    }
     const future = await focus(
       organizationId,
       member.userId,

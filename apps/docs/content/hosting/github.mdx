@@ -8,13 +8,21 @@ order: 6
 
 Supply `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET` privately to the required services. The private key is the full quoted PEM with line breaks preserved. A fingerprint or OAuth client secret cannot replace it.
 
-Optional GitHub login uses `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Leave these blank for email-only development.
+GitHub sign-in uses `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` with the callback `/api/auth/callback/github`. Email-only development works without these credentials, but installation verification requires a linked GitHub identity.
+
+For installation verification, configure `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` from the repository GitHub App. Organization ownership checks require read access to organization members. An owner may need to approve permission changes.
 
 ## Route installation and events
 
-Use the API origin with installation callback path `/api/v1/github/installations/callback`. Webhooks need publicly reachable HTTPS at `/api/v1/github/webhooks`. Preserve the request body for signature verification.
+Use the API origin configured in `BETTER_AUTH_URL`. Set the App setup URL to that origin plus `/api/v1/github/installations/callback` and its OAuth callback URL to the same origin plus `/api/v1/github/installations/authorize`. Leave automatic authorization during installation off. Backtrack starts the authorization step after setup.
+
+Keep callback query strings out of logs. Webhooks need publicly reachable HTTPS at `/api/v1/github/webhooks`. Preserve the request body for signature verification.
 
 Supported events include `installation`, `installation_repositories`, `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `label`, `milestone` and `push`.
+
+## Upgrade existing installations
+
+Stop older API and worker processes before applying the installation authorization migration. Existing links retain their history but repository data stays hidden until an eligible owner completes [verification](/security/installation).
 
 ## Check the installation
 

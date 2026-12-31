@@ -7,6 +7,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -114,7 +115,7 @@ describeIntegration("saved views api", () => {
         organizationId,
         accountLogin: "views-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: owner.userId
+        ...verifiedInstallation(owner.userId)
       }
     });
 

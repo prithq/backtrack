@@ -7,6 +7,7 @@ import {
   assertIntegrationPrerequisites,
   integrationGate,
   loadModules,
+  verifiedInstallation,
   uniqueEmail,
   uniqueId,
   uniqueSlug,
@@ -329,7 +330,7 @@ describeIntegration("evidence-based maintenance intelligence api", () => {
         organizationId,
         accountLogin: "inbox-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: owner.userId,
+        ...verifiedInstallation(owner.userId),
         permissions: { issues: "write", metadata: "read" },
         permissionsUpdatedAt: new Date()
       }
@@ -341,7 +342,7 @@ describeIntegration("evidence-based maintenance intelligence api", () => {
         organizationId: outsiderOrganizationId,
         accountLogin: "outside-org",
         accountType: "ORGANIZATION",
-        connectedByUserId: outsider.userId
+        ...verifiedInstallation(outsider.userId)
       }
     });
 

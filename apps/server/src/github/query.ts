@@ -1,5 +1,5 @@
 import type { Prisma } from "@backtrack/database";
-import { prisma } from "@backtrack/database";
+import { prisma } from "../repository-access.js";
 import type { Request } from "express";
 import { z } from "zod";
 

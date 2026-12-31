@@ -146,7 +146,7 @@ const requireRepository = async (
     : await resolveRepositoryByRepoId(client, ids.githubRepositoryId);
 
   if (!repository) {
-    throw new IgnorableDelivery("repository is not linked to a workspace");
+    throw new IgnorableDelivery("repository installation is not linked or verified");
   }
 
   if (repository.installationDeletedAt !== null) {
@@ -194,6 +194,7 @@ const resolveRepositoryByRepoId = async (
       installation: {
         select: {
           githubInstallationId: true,
+          verifiedAt: true,
           status: true,
           deletedAt: true
         }
@@ -204,7 +205,7 @@ const resolveRepositoryByRepoId = async (
 
   // Ambiguous (same GitHub repository linked to two workspaces through
   // different installations): refuse rather than guess a tenant.
-  if (rows.length !== 1) {
+  if (rows.length !== 1 || !rows[0].installation.verifiedAt) {
     return null;
   }
 
