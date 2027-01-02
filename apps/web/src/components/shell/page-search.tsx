@@ -65,8 +65,11 @@ export function PageSearch({ pages }: { pages: NavItem[] }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing)
-                dialog.current?.querySelector("a")?.click();
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              // Closing the modal restores focus to its opener. Don't let
+              // the same Enter keystroke activate that button again.
+              e.preventDefault();
+              dialog.current?.querySelector("a")?.click();
             }}
             className="min-w-0 flex-1 rounded-sm p-2"
           />
