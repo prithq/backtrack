@@ -18,7 +18,7 @@ bulk issue actions, action history and in-app notifications are implemented.
   against real workflows. See [design questions](../DESIGN.md).
 - **Triage.** Explore review and merge permissions, bulk retry and export.
   These operations need clear confirmation and recovery behavior.
-- **Automation.** Graduated Autopilot is experimental work outside this
+- **Automation.** Graduated Autopilot has a disabled execution foundation in this
   baseline. Any initial execution proposal is limited to adding or removing
   issue labels. Full Act is unsupported.
 - **Intelligence.** Repository evidence and inbox ranking remain deterministic.
