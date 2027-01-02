@@ -1,12 +1,14 @@
 ---
 title: "Feature availability"
-description: "This guide describes main at revision cb7b2ba. Implementation, historical observations and end-to-end verification have different meanings."
+description: "Check which workflows are available, use synthetic examples or still need live verification."
 order: 2
 ---
 
 ## Implemented in the baseline
 
-Workspace membership, repository imports, Today, saved views, health snapshots, notifications, evidence analysis, policy validation and Shadow Mode have application code. Manual action processing and compensating requests also have implementation paths.
+Workspace membership, repository imports, the Maintenance Inbox, saved views, health snapshots, notifications, evidence analysis, policy validation and Shadow Mode have application code. Manual action processing and compensating requests also have implementation paths.
+
+[Contributor care and focused sessions](/concepts/inbox) use synchronized data. Review, skip and defer decisions are private. A saved session resumes in the same workspace. GitHub connections require [installation owner verification](/hosting/github).
 
 ## Observed in a controlled live read
 
@@ -16,6 +18,6 @@ The earlier audit compared a direct GitHub App read-only synchronization with Gi
 
 - Semantic comparisons, Contribution Gate and maintenance writing have synthetic preview workflows.
 - Browser installation, live webhook delivery, queued synchronization and remote write and undo need separate live verification.
-- Contributor-care sessions and Graduated Autopilot remain outside this baseline.
+- Automatic policy execution is disabled. Autopilot shows simulations only.
 
 For an evaluation, begin with a read-only project and compare a known issue. Review [limitations](/project/limitations) before relying on a workflow.
