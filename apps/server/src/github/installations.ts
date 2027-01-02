@@ -111,13 +111,15 @@ export async function completeInstallationCallback(
   try {
     return await prisma.$transaction(async tx => {
       // Serialize against membership revocation, account unlink and logout.
-      const roles = await tx.$queryRaw<{ role: string }[]>`
-        SELECT m.role FROM member m JOIN account a ON a."userId" = m."userId"
+      const roles = await tx.$queryRaw<{ role: string; accountId: string }[]>`
+        SELECT m.role, a."accountId" FROM member m JOIN account a ON a."userId" = m."userId"
         JOIN session s ON s."userId" = m."userId"
         WHERE m."organizationId" = ${organizationId} AND m."userId" = ${userId}
-        AND a."providerId" = 'github' AND a."accountId" = ${String(githubUserId)}
+        AND a."providerId" = 'github'
         AND s.id = ${sessionId} AND ${sessionIsCurrent} FOR SHARE OF m,a,s`;
-      if (roles.length !== 1 || !parseMemberRoles(roles[0].role).some(r => r === "owner" || r === "admin")) {
+      // Check every linked GitHub identity, including links added during OAuth.
+      if (roles.length !== 1 || roles[0].accountId !== String(githubUserId) ||
+          !parseMemberRoles(roles[0].role).some(r => r === "owner" || r === "admin")) {
         throw new ApiError(403, "FORBIDDEN", "Current workspace management access is required.");
       }
       if (state.expiresAt.getTime() <= Date.now()) throw invalid();
