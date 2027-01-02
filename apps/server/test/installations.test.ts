@@ -409,7 +409,7 @@ describeIntegration("installation callback reconnect", () => {
     await assert.rejects(start(request), /linked GitHub/);
   });
 
-  for (const operation of ["demotion", "revocation", "unlink", "logout"]) {
+  for (const operation of ["demotion", "revocation", "unlink", "second account", "logout"]) {
     it("rechecks ownership following " + operation + " during GitHub verification", async () => {
       const request = await actor();
       const { completeInstallationCallback } = await import("../src/github/installations.js");
@@ -422,6 +422,9 @@ describeIntegration("installation callback reconnect", () => {
           if (operation === "demotion") await other.member.updateMany({ where, data: { role: "member" } });
           if (operation === "revocation") await other.member.deleteMany({ where });
           if (operation === "unlink") await other.account.deleteMany({ where });
+          if (operation === "second account") await other.account.create({
+            data: { ...where, id: uniqueId("account"), accountId: "3", providerId: "github" }
+          });
           if (operation === "logout") await other.session.deleteMany({ where });
           return authority(id);
         }), /management access/);
