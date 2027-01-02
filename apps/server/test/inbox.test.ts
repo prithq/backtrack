@@ -597,7 +597,10 @@ describeIntegration("maintenance inbox api", () => {
       data: { state: "OPEN", remoteUpdatedAt: original.remoteUpdatedAt }
     });
     await db.repository.update({ where: { id: repositoryB }, data: { isActive: false } });
-    assert.equal((await readFocus(member.cookie)).session?.current?.evidence, undefined);
+    const inactive = await readFocus(member.cookie);
+    assert.equal(inactive.session?.current?.evidence, undefined);
+    assert.equal(inactive.session?.repositoryId, null);
+    assert.equal((await post(focusUrl(), { ...command, action: "defer" }, member.cookie)).status, 409);
     const closed = await send({ ...command, action: "advance" }, member.cookie);
     assert.equal(closed.session?.done.unavailable, 1);
     await db.repository.update({ where: { id: repositoryB }, data: { isActive: true } });

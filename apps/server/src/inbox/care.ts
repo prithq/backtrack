@@ -40,6 +40,13 @@ export function planCare(findings: CareFinding[]) {
   };
 }
 
+export const careRepository = {
+  isActive: true,
+  isArchived: false,
+  availability: "AVAILABLE",
+  installation: { status: "ACTIVE", deletedAt: null }
+} as const;
+
 export async function readCare(
   tx: AccessTransaction,
   organizationId: string,
@@ -51,10 +58,7 @@ export async function readCare(
     where: {
       organizationId,
       id: repositoryId ?? undefined,
-      isActive: true,
-      isArchived: false,
-      availability: "AVAILABLE",
-      installation: { status: "ACTIVE", deletedAt: null }
+      ...careRepository
     },
     orderBy: { id: "asc" },
     take: projectsLimit + 1,
