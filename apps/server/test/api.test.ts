@@ -172,6 +172,23 @@ describeIntegration("api integration", () => {
     assert.equal(response.status, 404);
   });
 
+  it("keeps malformed request bodies out of error logs", async (t) => {
+    const { logger } = await import("@backtrack/logger");
+    const warnings = t.mock.method(logger, "warn", () => {});
+    const marker = "synthetic-private-marker";
+    const response = await fetch(`${api.baseUrl}/api/v1/workspaces`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: `{"private":"${marker}",`
+    });
+    assert.equal(response.status, 400);
+    assert.doesNotMatch(await response.text(), new RegExp(marker));
+    assert.equal(warnings.mock.callCount(), 1);
+    const [fields] = warnings.mock.calls[0].arguments;
+    assert.doesNotMatch(JSON.stringify(fields), new RegExp(marker));
+    assert.equal(Object.hasOwn(fields, "err"), false);
+  });
+
   it("does not leak secrets in responses", async () => {
     const session = await signUp(api.baseUrl, "Leak Check");
     createdUserIds.push(session.userId);
