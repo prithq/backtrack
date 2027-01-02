@@ -45,6 +45,8 @@ export interface PolicyRuleResult {
   matched: boolean;
   conditions: PolicyConditionResult[];
   evidenceRefs: PolicyEvidenceRef[];
+  /** Stable hash of the rule's conditions and evidence references. */
+  evidenceSignature: string;
   configuredTrust: PolicyTrustLevel;
   effectivePermission: "observe" | "suggest";
   executionEligibility: PolicyExecutionEligibility;

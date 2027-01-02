@@ -8,7 +8,6 @@ import {
   actionTargetType,
   actionsForPermissions,
   isGitHubAppConfigured,
-  OUTBOX_EVENT_TYPES,
   reversalFor,
   type ActionCode,
   type InstallationPermissions
@@ -20,6 +19,12 @@ import { fetchInstallationDetails } from "../github/app.js";
 import { requireMembership } from "../auth/workspace.js";
 import { parseInput } from "../http/validate.js";
 import { getAuthContext } from "../middleware/auth.middleware.js";
+import {
+  ACTION_INTENT_INCLUDE,
+  actionRequestPayload,
+  persistActionIntent,
+  type ActionIntentRow
+} from "./intent.js";
 import {
   ACTION_LABELS,
   ACTION_TO_DB,
@@ -57,17 +62,9 @@ const STALE_RUNNING_MS = 2 * 60 * 1_000;
 
 export const ACTIONS_PER_MINUTE_LIMIT = ACTIONS_PER_MINUTE;
 
-type ActionRow = Prisma.MaintenanceActionGetPayload<{
-  include: {
-    actor: { select: { id: true; name: true } };
-    repository: { select: { name: true; fullName: true } };
-  };
-}>;
+type ActionRow = ActionIntentRow;
 
-const ACTOR_INCLUDE = {
-  actor: { select: { id: true, name: true } },
-  repository: { select: { name: true, fullName: true } }
-} as const;
+const ACTOR_INCLUDE = ACTION_INTENT_INCLUDE;
 
 const permissionsFrom = (value: unknown): InstallationPermissions | null => {
   if (typeof value !== "object" || value === null) return null;
@@ -502,59 +499,35 @@ export const createAction = async (
 
   await assertRateLimit(organizationId, context.user.id);
 
-  const requestPayload = {
-    ...(input.action === "issue.assign" || input.action === "issue.unassign"
-      ? { login: input.login }
-      : {}),
-    ...(input.action === "issue.add_label" || input.action === "issue.remove_label"
-      ? { label: input.label }
-      : {})
-  };
+  const requestPayload = actionRequestPayload(input);
 
   let created: ActionRow;
 
   try {
-    created = await prisma.$transaction(async (tx) => {
-      const row = await tx.maintenanceAction.create({
-        data: {
-          organizationId,
-          repositoryId,
-          actorUserId: context.user.id,
-          action: ACTION_TO_DB[input.action],
-          targetType: TARGET_TO_DB[input.targetType],
-          targetIssueId: target.id,
-          targetNumber: target.number,
-          targetTitle: target.title,
-          targetHtmlUrl: target.htmlUrl,
-          targetStateAtRequest: state,
-          idempotencyKey,
-          requestPayload: requestPayload as Prisma.InputJsonValue,
-          expectedState:
-            "expectedState" in input ? (input.expectedState ?? null) : null,
-          expectedUpdatedAt: input.expectedUpdatedAt
-            ? new Date(input.expectedUpdatedAt)
-            : target.remoteUpdatedAt,
-          reversible: reversalFor(input.action) !== null,
-          undoOfActionId: options.undoOfActionId ?? null,
-          batchId: options.batch?.id ?? null,
-          batchRequestedCount: options.batch?.requestedCount ?? null,
-          batchSkippedCount: options.batch?.skippedCount ?? null
-        },
-        include: ACTOR_INCLUDE
-      });
-
-      await tx.outboxEvent.create({
-        data: {
-          eventType: OUTBOX_EVENT_TYPES.requestAction,
-          dedupeKey: `action:${row.id}`,
-          payload: { actionId: row.id },
-          status: "PENDING",
-          availableAt: new Date()
-        }
-      });
-
-      return row;
-    });
+    created = await prisma.$transaction(async (tx) =>
+      persistActionIntent(tx, {
+        organizationId,
+        repositoryId,
+        actorUserId: context.user.id,
+        action: ACTION_TO_DB[input.action],
+        targetType: TARGET_TO_DB[input.targetType],
+        targetIssueId: target.id,
+        targetNumber: target.number,
+        targetTitle: target.title,
+        targetHtmlUrl: target.htmlUrl,
+        targetStateAtRequest: state,
+        idempotencyKey,
+        requestPayload,
+        expectedState:
+          "expectedState" in input ? (input.expectedState ?? null) : null,
+        expectedUpdatedAt: input.expectedUpdatedAt
+          ? new Date(input.expectedUpdatedAt)
+          : target.remoteUpdatedAt,
+        reversible: reversalFor(input.action) !== null,
+        undoOfActionId: options.undoOfActionId ?? null,
+        batch: options.batch
+      })
+    );
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const winner = await existingByKey(organizationId, idempotencyKey);
