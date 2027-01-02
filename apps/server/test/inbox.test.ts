@@ -478,6 +478,24 @@ describeIntegration("maintenance inbox api", () => {
     }
   });
 
+  it("rejects foreign and opaque browser origins before workspace writes", async () => {
+    const attempt = (origin: string) => fetch(api.baseUrl + focusUrl(), {
+      method: "POST",
+      headers: { origin, cookie: owner.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ action: "start", previous: null })
+    });
+    for (const origin of ["https://untrusted.invalid", "null"]) {
+      assert.equal((await attempt(origin)).status, 403);
+    }
+    assert.equal((await readFocus()).session, null);
+    // A trusted request still reaches normal session validation.
+    const { env } = await import("@backtrack/config");
+    const response = await fetch(api.baseUrl + focusUrl(), {
+      method: "POST", headers: { origin: new URL(env.FRONTEND_URL).origin }
+    });
+    assert.equal(response.status, 401);
+  });
+
   it("requires sign-in for focused reads and transitions and excludes removed projects", async () => {
     assert.equal((await inbox("/focus", "")).status, 401);
     assert.equal((await post(focusUrl(), { action: "start", previous: null }, "")).status, 401);

@@ -5,6 +5,7 @@ import { toNodeHandler } from "better-auth/node";
 
 import { env } from "@backtrack/config";
 
+import { ApiError } from "./errors.js";
 import { auth } from "./auth/index.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 import {
@@ -47,6 +48,18 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 // raw-body reader and MUST be mounted before express.json(). It is also public:
 // authenticity comes from the HMAC signature, not a session.
 app.use("/api/v1", webhookRouter);
+
+// CORS governs response visibility. Reject untrusted browser writes before
+// parsing bodies, including simple form submissions to bodyless routes.
+const workspaceOrigin = new URL(env.FRONTEND_URL).origin;
+app.use("/api/v1/workspaces", (request, _response, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return next();
+  const origin = request.get("origin");
+  if (origin !== undefined ? origin !== workspaceOrigin : request.get("sec-fetch-site") === "cross-site") {
+    return next(new ApiError(403, "FORBIDDEN", "Untrusted workspace request origin."));
+  }
+  next();
+});
 
 app.use("/api/v1/workspaces", workspaceAI);
 app.use(express.json({ limit: "1mb" }));
