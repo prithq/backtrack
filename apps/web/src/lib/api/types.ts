@@ -1299,6 +1299,8 @@ export interface PolicyRuleResult {
   matched: boolean;
   conditions: PolicyConditionResult[];
   evidenceRefs: PolicyEvidenceRef[];
+  /** Present on newer evaluations; older stored results can omit it. */
+  evidenceSignature?: string;
   configuredTrust: PolicyTrustLevel;
   effectivePermission: "observe" | "suggest";
   executionEligibility: PolicyExecutionEligibility;

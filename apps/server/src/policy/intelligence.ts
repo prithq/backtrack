@@ -306,25 +306,33 @@ const toResource = (
   };
 };
 
+const unavailableCandidate = (resource: PolicyResourceInput): PolicyCandidate => ({
+  resource,
+  intelligence: {
+    qualityAvailable: false,
+    qualityFindings: [],
+    qualityStatus: null,
+    stalenessAvailable: false,
+    stalenessState: null,
+    stalenessConfidence: null,
+    waitingSinceDays: null,
+    relationshipsAvailable: false,
+    relationships: []
+  }
+});
+
 /**
- * Loads policy candidates from the current inbox and enriches the selected
- * page with bounded Stage 10 evidence. Fixed queries: bases, two comment
- * samples, reviews, decisions, and one relationship-candidate set. No per-item
- * query is issued.
+ * Enriches a bounded issue set with Stage 10 evidence. Fixed queries: bases,
+ * two comment samples, reviews, decisions, and one relationship-candidate set.
+ * Used by both the policy page and the single-resource execution validator.
  */
-export const loadPolicyCandidates = async (
+const loadPolicyCandidatesForIssueIds = async (
   organizationId: string,
   repositoryId: string,
-  limit: number,
+  issueIds: string[],
+  fallbacks: Map<string, PolicyResourceInput>,
   now: Date
 ): Promise<PolicyCandidate[]> => {
-  const source = await loadInboxSource(organizationId, {
-    repositoryId,
-    state: "active",
-    limit
-  });
-  const items = buildInboxItems(source, now).slice(0, limit);
-  const issueIds = items.map((item) => item.id);
   if (issueIds.length === 0) return [];
 
   const [bases, comments, reviews, decisions, relationshipCandidates] =
@@ -351,39 +359,19 @@ export const loadPolicyCandidates = async (
     reviewsById.set(issueId, list);
   }
 
-  return items.map((item) => {
-    const base = baseById.get(item.id);
+  return issueIds.flatMap((issueId) => {
+    const base = baseById.get(issueId);
     if (!base) {
-      return {
-        resource: {
-          id: item.id,
-          kind: item.kind,
-          number: item.number,
-          title: item.title,
-          htmlUrl: item.htmlUrl,
-          state: item.state,
-          labels: item.labels
-        },
-        intelligence: {
-          qualityAvailable: false,
-          qualityFindings: [],
-          qualityStatus: null,
-          stalenessAvailable: false,
-          stalenessState: null,
-          stalenessConfidence: null,
-          waitingSinceDays: null,
-          relationshipsAvailable: false,
-          relationships: []
-        }
-      };
+      const fallback = fallbacks.get(issueId);
+      return fallback ? [unavailableCandidate(fallback)] : [];
     }
 
     const resource = toResource(
       base,
-      commentsById.get(item.id) ?? [],
-      reviewsById.get(item.id) ?? []
+      commentsById.get(issueId) ?? [],
+      reviewsById.get(issueId) ?? []
     );
-    const rows = decisions.get(item.id) ?? [];
+    const rows = decisions.get(issueId) ?? [];
     const quality = assessQuality(
       {
         kind: resource.kind,
@@ -420,7 +408,7 @@ export const loadPolicyCandidates = async (
       relationshipDecisions(rows)
     );
 
-    return {
+    return [{
       resource: {
         id: resource.id,
         kind: resource.kind,
@@ -450,6 +438,67 @@ export const loadPolicyCandidates = async (
           status: relationship.status
         }))
       }
-    };
+    }];
   });
+};
+
+/**
+ * Loads policy candidates from the current inbox. The page is bounded and the
+ * evidence queries are fixed; no per-item query is issued.
+ */
+export const loadPolicyCandidates = async (
+  organizationId: string,
+  repositoryId: string,
+  limit: number,
+  now: Date
+): Promise<PolicyCandidate[]> => {
+  const source = await loadInboxSource(organizationId, {
+    repositoryId,
+    state: "active",
+    limit
+  });
+  const items = buildInboxItems(source, now).slice(0, limit);
+  const fallbacks = new Map(
+    items.map((item) => [
+      item.id,
+      {
+        id: item.id,
+        kind: item.kind,
+        number: item.number,
+        title: item.title,
+        htmlUrl: item.htmlUrl,
+        state: item.state,
+        labels: item.labels
+      } satisfies PolicyResourceInput
+    ])
+  );
+
+  return loadPolicyCandidatesForIssueIds(
+    organizationId,
+    repositoryId,
+    [...fallbacks.keys()],
+    fallbacks,
+    now
+  );
+};
+
+/**
+ * Fresh single-resource evidence for execution validation. The resource does
+ * not have to be on the current inbox page; it must still belong to the
+ * repository and have stored evidence.
+ */
+export const loadPolicyCandidateForIssue = async (
+  organizationId: string,
+  repositoryId: string,
+  issueId: string,
+  now: Date
+): Promise<PolicyCandidate | null> => {
+  const [candidate] = await loadPolicyCandidatesForIssueIds(
+    organizationId,
+    repositoryId,
+    [issueId],
+    new Map(),
+    now
+  );
+  return candidate ?? null;
 };

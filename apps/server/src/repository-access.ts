@@ -18,7 +18,7 @@ const scopes: Partial<Record<Prisma.ModelName, object>> = {
   SyncRun: associated, MaintenanceAction: associated,
   IntelligenceDecision: associated, InboxItemState: associated,
   RepositoryPolicy: associated, PolicyRevision: associated,
-  PolicyEvaluationRun: associated, PolicyEvaluation: associated, Analysis: associated, RelationshipReview: associated, GateReview: { analysis: associated },
+  PolicyExecution: associated, PolicyEvaluationRun: associated, PolicyEvaluation: associated, Analysis: associated, RelationshipReview: associated, GateReview: { analysis: associated },
   AttentionNotificationState: associated,
   // Orphan snapshots and workspace filters can contain unscoped private data.
   Notification: {
