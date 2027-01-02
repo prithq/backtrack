@@ -15,6 +15,7 @@ import type {
   PolicyTrustLevel,
   QualityFindingCode
 } from "./schema.js";
+import { policyRuleEvidenceSignature } from "./signature.js";
 
 const CONFIDENCE_RANK = { low: 1, moderate: 2, high: 3 } as const;
 
@@ -69,7 +70,7 @@ const evaluateRule = (
   rule: PolicyRuleConfig,
   index: number,
   input: PolicyEvaluationInput
-): PolicyRuleResult => {
+): Omit<PolicyRuleResult, "evidenceSignature"> => {
   const configuredTrust = trustFor(rule, input.policy.defaults?.trust ?? "observe");
   const base = {
     ruleId: rule.id,
@@ -397,7 +398,13 @@ export const evaluatePolicy = (
   input: PolicyEvaluationInput
 ): PolicyEvaluationOutput => {
   const rules = input.policy.rules;
-  const results = rules.map((rule, index) => evaluateRule(rule, index, input));
+  const results: PolicyRuleResult[] = rules.map((rule, index) => {
+    const result = evaluateRule(rule, index, input);
+    return {
+      ...result,
+      evidenceSignature: policyRuleEvidenceSignature(result)
+    };
+  });
   const matched = results.filter((result) => result.matched);
   const withActions = matched.filter((result) => result.proposedAction !== null);
   const actionTypes = [...new Set(withActions.map((result) => result.proposedAction!.type))];

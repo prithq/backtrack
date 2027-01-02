@@ -38,6 +38,7 @@ model User {
   inboxItemStates       InboxItemState[]
   intelligenceDecisions IntelligenceDecision[]   @relation("IntelligenceDecisionActor")
   policyEvaluationRuns PolicyEvaluationRun[]      @relation("PolicyEvaluationTriggeredBy")
+  policyExecutions     PolicyExecution[]           @relation("PolicyExecutionActor")
 
   @@unique([email])
   @@map("user")
@@ -115,6 +116,7 @@ model Organization {
   policyRevisions       PolicyRevision[]
   policyEvaluationRuns  PolicyEvaluationRun[]
   policyEvaluations     PolicyEvaluation[]
+  policyExecutions      PolicyExecution[]
 
   installations      GitHubInstallation[]
   installationStates GitHubInstallationState[]
@@ -292,6 +294,7 @@ model Repository {
   policyRevisions           PolicyRevision[]
   policyEvaluationRuns      PolicyEvaluationRun[]
   policyEvaluations         PolicyEvaluation[]
+  policyExecutions          PolicyExecution[]
 
   @@unique([organizationId, githubRepositoryId])
   @@unique([id, organizationId])
@@ -608,6 +611,7 @@ model Issue {
   inboxItemStates InboxItemState[]
   intelligenceDecisions IntelligenceDecision[] @relation("IntelligenceDecisionSubject")
   policyEvaluations     PolicyEvaluation[]
+  policyExecutions      PolicyExecution[]
 
   // A conversation is identified by its repository-scoped number. Issues and
   // pull requests share one number sequence on GitHub, so this is the only key
@@ -1030,8 +1034,11 @@ model MaintenanceAction {
   updatedAt   DateTime @updatedAt
 
   notifications Notification[]
+  policyExecution PolicyExecution? @relation("PolicyExecutionAction")
+  compensationExecution PolicyExecution? @relation("PolicyExecutionCompensation")
 
   @@unique([organizationId, idempotencyKey])
+  @@unique([id, organizationId])
   @@index([repositoryId, createdAt])
   @@index([targetIssueId, createdAt])
   @@index([status, createdAt])
@@ -1400,6 +1407,7 @@ model PolicyRevision {
 
   runs        PolicyEvaluationRun[]
   evaluations PolicyEvaluation[]
+  executions  PolicyExecution[]
 
   @@unique([repositoryId, contentSha, validationVersion])
   @@unique([id, organizationId])
@@ -1469,6 +1477,9 @@ model PolicyEvaluation {
   evaluatedAt        DateTime
   createdAt          DateTime               @default(now())
 
+  executions         PolicyExecution[]
+
+  @@unique([id, organizationId])
   @@index([repositoryId, evaluatedAt])
   @@index([runId])
   @@index([issueId])
@@ -1608,4 +1619,98 @@ model FocusSession {
   @@unique([organizationId, userId, active])
   @@index([memberId, startedAt])
   @@map("focus_session")
+}
+
+// ---------------------------------------------------------------------------
+// Stage 12: execution foundation
+//
+// A PolicyExecution is the explicit bridge between an immutable policy
+// evaluation and the existing MaintenanceAction/outbox worker. It records the
+// exact evaluation, policy revision, evidence fingerprint, action fingerprint,
+// approval mode, and lifecycle. It is not a second executor.
+// ---------------------------------------------------------------------------
+
+enum PolicyExecutionMode {
+  HUMAN
+  AUTOMATED
+}
+
+enum PolicyExecutionStatus {
+  APPROVED
+  QUEUED
+  EXECUTING
+  COMPLETED
+  FAILED
+  UNKNOWN
+  INVALIDATED
+  EXPIRED
+  CANCELLED
+  COMPENSATION_PENDING
+  COMPENSATED
+  COMPENSATION_FAILED
+}
+
+model PolicyExecution {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositoryId   String
+  repository     Repository   @relation(fields: [repositoryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  evaluationId String
+  evaluation   PolicyEvaluation @relation(fields: [evaluationId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  policyRevisionId String
+  policyRevision   PolicyRevision @relation(fields: [policyRevisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  ruleId String
+
+  issueId String
+  issue   Issue  @relation(fields: [issueId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  action     GitHubActionType
+  targetType GitHubActionTargetType
+  requestPayload Json
+  actionFingerprint String
+  evidenceSignature String
+
+  mode   PolicyExecutionMode
+  status PolicyExecutionStatus @default(APPROVED)
+
+  approvedByUserId String?
+  approvedBy       User?   @relation("PolicyExecutionActor", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  expiresAt        DateTime?
+
+  /// Non-null while this resource/action has an active execution. Cleared on
+  /// every terminal state so a later approval can run.
+  activeLockKey String?
+  /// Deterministic automation dedupe key. Human executions leave this null.
+  dedupeKey     String?
+  idempotencyKey String
+
+  maintenanceActionId String? @unique
+  maintenanceAction   MaintenanceAction? @relation("PolicyExecutionAction", fields: [maintenanceActionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  compensationActionId String? @unique
+  compensationAction   MaintenanceAction? @relation("PolicyExecutionCompensation", fields: [compensationActionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  safetyChecks Json?
+  blockedReason String?
+  failureReason String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, activeLockKey])
+  @@unique([organizationId, dedupeKey])
+  @@unique([maintenanceActionId, organizationId])
+  @@unique([compensationActionId, organizationId])
+  @@index([repositoryId, createdAt])
+  @@index([evaluationId])
+  @@index([issueId])
+  @@index([activeLockKey])
+  @@index([maintenanceActionId])
+  @@index([compensationActionId])
+  @@map("policy_execution")
 }

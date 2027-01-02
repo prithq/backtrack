@@ -24,6 +24,9 @@ import type {
 export const POLICY_SAFETY_VERSION = "policy-safety/v1";
 export const AUTONOMOUS_EXECUTION_ENABLED = false;
 
+export type ActionRisk = "low" | "medium" | "high";
+export type CompensationKind = "none" | "state_only";
+
 export interface PolicyActionDefinition {
   code: ActionCode;
   label: string;
@@ -32,13 +35,26 @@ export interface PolicyActionDefinition {
   targetType: ActionTargetType;
   reversible: boolean;
   undoAvailable: boolean;
-  automaticExecutionSupported: false;
-  humanApprovalRequired: true;
+  /// Action-level eligibility for the narrow Stage 12 automation allowlist.
+  automationEligible: boolean;
+  risk: ActionRisk;
+  compensation: CompensationKind;
+  compensationLimitations: string[];
+  automaticExecutionSupported: boolean;
+  humanApprovalRequired: boolean;
   safetyClass: "reversible_write" | "irreversible_write";
 }
 
+const COMPENSATION_LIMITATIONS = [
+  "Compensation restores the affected GitHub state only.",
+  "Notifications, timeline events, label-triggered workflows, and external reactions are not undone."
+];
+
 const definition = (code: ActionCode): PolicyActionDefinition => {
   const reversal = reversalFor(code);
+  const labelAction =
+    code === "issue.add_label" || code === "issue.remove_label";
+  const closeAction = code.endsWith(".close") || code.endsWith(".reopen");
   return {
     code,
     label: ACTION_LABELS[code],
@@ -47,8 +63,12 @@ const definition = (code: ActionCode): PolicyActionDefinition => {
     targetType: actionTargetType(code),
     reversible: reversal !== null,
     undoAvailable: reversal !== null,
-    automaticExecutionSupported: false,
-    humanApprovalRequired: true,
+    automationEligible: labelAction,
+    risk: labelAction ? "low" : closeAction ? "high" : "medium",
+    compensation: reversal !== null ? "state_only" : "none",
+    compensationLimitations: COMPENSATION_LIMITATIONS,
+    automaticExecutionSupported: labelAction,
+    humanApprovalRequired: !labelAction,
     safetyClass: reversal !== null ? "reversible_write" : "irreversible_write"
   };
 };
