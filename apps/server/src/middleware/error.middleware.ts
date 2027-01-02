@@ -67,7 +67,7 @@ const messageFor = (error: unknown, status: number, code: string): string => {
 
 export const errorMiddleware: ErrorRequestHandler = (
   error,
-  _req,
+  req,
   res,
   _next
 ) => {
@@ -75,10 +75,18 @@ export const errorMiddleware: ErrorRequestHandler = (
   const apiError = error instanceof ApiError ? error : null;
   const code = apiError?.code ?? authErrorCode(error) ?? "INTERNAL_ERROR";
 
+  // Parser errors can carry the complete body. Upstream errors may also
+  // contain headers, query strings or credentials. Log only local metadata.
+  const fields = {
+    status,
+    method: req.method,
+    route: typeof req.route?.path === "string" ? req.route.path : undefined,
+    code: apiError?.code ?? (status === 400 ? "VALIDATION_ERROR" : "INTERNAL_ERROR")
+  };
   if (status >= 500) {
-    logger.error({ err: error }, "Unhandled request error");
+    logger.error(fields, "Unhandled request error");
   } else {
-    logger.warn({ err: error, status, code }, "Request rejected");
+    logger.warn(fields, "Request rejected");
   }
 
   // Never leak stack traces, SQL, tokens, or upstream payloads.
