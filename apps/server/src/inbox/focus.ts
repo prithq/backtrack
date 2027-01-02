@@ -4,7 +4,7 @@ import { prisma, type AccessTransaction } from "../repository-access.js";
 import { idSchema, type FocusView, type FocusSessionView, type Disposition } from "@backtrack/shared";
 import { ApiError } from "../errors.js";
 import { requireMembership } from "../auth/workspace.js";
-import { readCare } from "./care.js";
+import { careRepository, readCare } from "./care.js";
 import { deferUntil, persistDeferral } from "./workflow.js";
 
 export const focusScope = z.strictObject({ repositoryId: idSchema.optional() });
@@ -72,7 +72,7 @@ async function describe(tx: Tx, row: RecordRow, reading: Reading, now: Date): Pr
   return {
     id: row.id,
     repositoryId: row.repositoryId && await tx.repository.count({
-      where: { id: row.repositoryId, organizationId: row.organizationId }
+      where: { id: row.repositoryId, organizationId: row.organizationId, ...careRepository }
     }) ? row.repositoryId : null,
     status: z.enum(["active", "completed", "finished", "abandoned"]).parse(row.status),
     targetMinutes: row.targetMinutes,
